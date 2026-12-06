@@ -35,16 +35,28 @@
   import GdnRw from "./GdnRw.svelte";
   import GdnDelta from "./GdnDelta.svelte";
   import GdnGate from "./GdnGate.svelte";
-  import SequenceMechanism from "./SequenceMechanism.svelte";
+  import AttnMatrix from "./AttnMatrix.svelte";
+  import GqaCache from "./GqaCache.svelte";
+  import KvGrowth from "./KvGrowth.svelte";
+  import Receptive from "./Receptive.svelte";
+  import MoeBalance from "./MoeBalance.svelte";
+  import ResidualStream from "./ResidualStream.svelte";
+  import SinkProb from "./SinkProb.svelte";
+  import ConvWindow from "./ConvWindow.svelte";
+  import NopeLayers from "./NopeLayers.svelte";
+  import Mxfp4Block from "./Mxfp4Block.svelte";
+  import SharedKvLayers from "./SharedKvLayers.svelte";
+  import CsaHca from "./CsaHca.svelte";
+  import PleTable from "./PleTable.svelte";
+  import MhcStreams from "./MhcStreams.svelte";
+  import MambaState from "./MambaState.svelte";
   const MAP = { attention: Attention, gqa: Gqa, kvcache: KvCache, mask: Mask, delta: Delta, qsa: Qsa, rope: Rope, mrope: Mrope,
     glu: Glu, moe: Moe, prepost: PrePost, gr: Gr, ngram: Ngram, patch: Patch, mla: Mla,
     "softcap": Softcap, "gated-attn": GatedAttn, "qknorm": QkNorm, "partial-rope": PartialRope, "abspos": AbsPos, "rmsnorm": RmsNorm, "embedding": Embedding, "lmhead": LmHead, "tied": Tied, "mlm": Mlm, "projector": Projector, "window-attn": WindowAttn, "deepstack": DeepStack, "mtp": Mtp, "quant": Quant, "muon": Muon,
     "gdn-memory": GdnMemory, "gdn-rw": GdnRw, "gdn-delta": GdnDelta, "gdn-gate": GdnGate,
-    "compressed-attn": SequenceMechanism, "shared-kv": SequenceMechanism, "per-layer-embedding": SequenceMechanism,
-    mhc: SequenceMechanism, mamba2: SequenceMechanism, "attention-sink": SequenceMechanism,
-    "short-conv": SequenceMechanism, nope: SequenceMechanism, mxfp4: SequenceMechanism };
+    "attn-matrix": AttnMatrix, "gqa-cache": GqaCache, "kv-growth": KvGrowth, "receptive": Receptive, "moe-balance": MoeBalance, "residual-stream": ResidualStream, "attention-sink": SinkProb, "short-conv": ConvWindow, "nope": NopeLayers, "mxfp4": Mxfp4Block, "shared-kv": SharedKvLayers, "compressed-attn": CsaHca, "per-layer-embedding": PleTable, "mhc": MhcStreams, "mamba2": MambaState };
   let { name } = $props();
   const C = $derived(MAP[name]);
 </script>
 
-{#if C === SequenceMechanism}<SequenceMechanism {name} />{:else if C}<C />{/if}
+{#if C}<C />{/if}

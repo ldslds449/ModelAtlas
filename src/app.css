@@ -4,7 +4,7 @@
   --accent:#26231f; --accent-fg:#fffefb;
   --attn:#7a4cc2; --attn-bg:#f1eafb;
   --mlp:#b0670b; --mlp-bg:#fcf1e1;
-  /* 同一色相的變體（每層結構色條用）：越淺 = 看的範圍越小或越便宜。attn-2 sliding／window，attn-3 線性、卷積、Mamba；mlp-2 dense FFN */
+  /* 同一色相的變體（每層結構色條用）：越淺 = 看的範圍越小或越便宜；Cells 另外用格子高度區分（-2 約六成高、-3 約三成高），不只靠深淺。attn-2 sliding／window，attn-3 線性、卷積、Mamba；mlp-2 dense FFN */
   --attn-2:#a483e0; --attn-3:#c9b3f0; --mlp-2:#dca259;
   --norm:#147a6e; --norm-bg:#e2f4f1;
   --emb:#2f5bd3; --emb-bg:#e6ecfb;

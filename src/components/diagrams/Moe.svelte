@@ -3,7 +3,7 @@
   import Tex from "./Tex.svelte";
   const pick = new Set([2, 5]);
 </script>
-<Figure viewBox="0 0 320 124" caption="router 替 token 打分，只跑分數最高的 k 個 expert（這裡 8 選 2），輸出依分數加權相加">
+<Figure title="router 挑 expert" viewBox="0 0 320 124" caption="router 替 token 打分，只跑分數最高的 k 個 expert（這裡 8 選 2），輸出依分數加權相加">
   <rect class="b" x="134" y="4" width="52" height="20" rx="5" /><text x="160" y="18" text-anchor="middle">token</text>
   <path class="arr" d="M 160 24 V 34" /><rect class="b norm" x="124" y="34" width="72" height="20" rx="5" /><text x="160" y="48" text-anchor="middle">router</text>
   {#each Array(8) as _, i}

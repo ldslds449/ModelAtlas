@@ -28,7 +28,7 @@
   // 示意：E 格裡亮 k 格；expert 太多時縮成一條比例
   const cells = $derived(m && m.E <= 256
     ? Array.from({ length: m.E }, (_, i) => i < m.k ? { color: "mlp", solid: true } : { color: "line", solid: true }) : null);
-  const shared = $derived(m?.sharedI ? Array.from({ length: m.sharedN || 1 }, () => ({ color: "mlp-2", solid: true })) : []);
+  const shared = $derived(m?.sharedI ? Array.from({ length: m.sharedN || 1 }, () => ({ color: "mlp", ring: true })) : []);
   // 一排放幾格：用實體像素算，和 Cells 的取整方式一樣
   let vw = $state(0);
   // 量整個 .viz 的寬度，扣掉右邊「+ shared」的位置
@@ -83,7 +83,7 @@
   .viz:has(.bar) .main{flex:1}
   .lgd i{width:8px;height:8px;border-radius:var(--r-xs);background:var(--line);display:inline-block}
   .lgd i.on{background:var(--mlp)}
-  .lgd i.sh{background:var(--mlp-2)}
+  .lgd i.sh{background:var(--mlp-bg);box-shadow:inset 0 0 0 1.5px var(--mlp)}
   .plus{font-size:var(--fs-label);line-height:8px;color:var(--muted)}
   .lgd{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:var(--fs-label);color:var(--muted)}
   .lgd span{display:inline-flex;align-items:center;gap:5px}

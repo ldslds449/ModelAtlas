@@ -26,7 +26,7 @@ export const CATEGORIES = ["Attention 與序列混合", "位置編碼", "FFN 與
 export const TERMS = [
   /* ---------- Attention 與序列混合 ---------- */
   {
-    id: "attention", name: "Self-Attention", abbr: "", cat: "Attention 與序列混合", diagram: "attention",
+    id: "attention", name: "Self-Attention", abbr: "", cat: "Attention 與序列混合", diagram: ["attention", "attn-matrix"],
     aliases: ["Self-Attention", "self-attention", "雙向 attention", "full attention"],
     summary: "每個 token 用 query 和所有（可見的）token 的 key 算相似度，softmax 後拿 value 加權平均。",
     what: "把輸入分別投影成 Q、K、V，每個 head 各自算 softmax(QKᵀ/√d)·V，再把所有 head 接起來投影回 hidden。Decoder 用 causal mask，每個 token 只能看自己和前面的 token；encoder（BERT）沒有 mask，可以看整句。計算量和序列長度平方成正比。",
@@ -38,7 +38,7 @@ export const TERMS = [
     related: ["gqa", "kvcache", "rope"],
   },
   {
-    id: "gqa", name: "Grouped-Query Attention", abbr: "GQA", cat: "Attention 與序列混合", diagram: "gqa",
+    id: "gqa", name: "Grouped-Query Attention", abbr: "GQA", cat: "Attention 與序列混合", diagram: ["gqa", "gqa-cache"],
     aliases: ["Grouped-Query Attention", "GQA", "MQA", "MHA", "Multi-Head Attention", "Multi-Query Attention"],
     summary: "多個 query head 共用同一組 key / value head，KV cache 按比例變小。",
     what: "MHA 每個 query head 都有自己的 K、V；GQA 把 query head 分組，每組共用一個 KV head（實作上用 repeat_kv 複製）。KV cache 和讀取的記憶體頻寬按 nkv / nh 縮小，品質接近 MHA。nkv = nh 就是 MHA，nkv = 1 是 MQA。",
@@ -65,7 +65,7 @@ export const TERMS = [
     related: ["gqa", "kvcache", "rope"],
   },
   {
-    id: "kvcache", name: "KV cache", abbr: "", cat: "Attention 與序列混合", diagram: "kvcache",
+    id: "kvcache", name: "KV cache", abbr: "", cat: "Attention 與序列混合", diagram: ["kvcache", "kv-growth"],
     aliases: ["KV cache"],
     summary: "生成時把每個 token 的 K、V 存起來，下一個 token 只要算自己的 Q、K、V。",
     what: "自回歸生成時，前面 token 的 key 和 value 不會再變，所以存起來重複使用，每一步只要算新 token。代價是記憶體隨序列長度線性成長，長 context 時常常比權重還大，也是 decode 速度的瓶頸（每一步都要讀完整個 cache）。GQA、sliding window、linear attention、稀疏 attention 都是在減少這塊。",
@@ -78,7 +78,7 @@ export const TERMS = [
     related: ["gqa", "gdn", "sliding"],
   },
   {
-    id: "sliding", name: "Sliding window attention", abbr: "SWA", cat: "Attention 與序列混合", diagram: "mask",
+    id: "sliding", name: "Sliding window attention", abbr: "SWA", cat: "Attention 與序列混合", diagram: ["mask", "receptive", "kv-growth"],
     aliases: ["Sliding window attention", "sliding window", "SWA"],
     summary: "每個 token 只看前面固定數量的 token，KV cache 有上限。",
     what: "attention mask 除了 causal 以外，再限制距離：超過 window 的 token 看不到。KV cache 只需要保留最近 window 個 token，遠處資訊靠一層層往上傳遞。常和全域 attention 層交錯使用（Gemma 2 每兩層交替、Gemma 3 每 6 層 1 層全域）。",
@@ -215,7 +215,7 @@ export const TERMS = [
     related: ["moe"],
   },
   {
-    id: "moe", name: "Mixture of Experts", abbr: "MoE", cat: "FFN 與 MoE", diagram: "moe",
+    id: "moe", name: "Mixture of Experts", abbr: "MoE", cat: "FFN 與 MoE", diagram: ["moe", "moe-balance"],
     aliases: ["Mixture of Experts", "MoE", "expert", "shared expert", "router", "top-k routing"],
     summary: "FFN 換成很多個小 FFN（expert），router 替每個 token 只挑幾個來跑。",
     what: "許多 MoE 讓 router 替每個 token 打分，用 top-k routing 選出分數最高的 k 個 expert，再依 router 權重加總這些 expert 的輸出。Shared expert 是每個 token 都會執行的共用 FFN，輸出也會加進結果。「A3B」這類名稱指每個 token 實際啟用的參數量。載入整個模型時，還要為所有 expert 的權重保留空間。",
@@ -230,7 +230,7 @@ export const TERMS = [
 
   /* ---------- Residual 與 Norm ---------- */
   {
-    id: "residual", name: "Residual connection", abbr: "", cat: "Residual 與 Norm", diagram: "prepost",
+    id: "residual", name: "Residual connection", abbr: "", cat: "Residual 與 Norm", diagram: ["residual-stream", "prepost"],
     aliases: ["residual stream", "Residual", "residual"],
     summary: "每個 sub-block 的輸出加回輸入，形成一條貫穿所有層的「residual stream」。",
     what: "h ← h + Block(h)。梯度可以直接沿著加法回傳，深層網路才訓練得動。可以把 residual stream 想成各層共用的工作記憶：每層讀出一部分、算完再寫回去。",
@@ -474,7 +474,7 @@ export const TERMS = [
     related: ["residual","gr"],
   },
   {
-    id: "mamba2", name: "Mamba-2", abbr: "SSM", cat: "Attention 與序列混合", diagram: "mamba2",
+    id: "mamba2", name: "Mamba-2", abbr: "SSM", cat: "Attention 與序列混合", diagram: ["mamba2", "kv-growth"],
     aliases: ["Mamba-2","Selective state-space scan","選擇性狀態空間模型"],
     summary: "把序列資訊寫入每層固定大小的狀態，讀入新 token 時更新一次。",
     what: "選擇性狀態空間模型會從當前 token 算出更新步長與讀寫係數。短卷積先混合附近的 token，接著狀態更新把一部分舊資訊留下並寫入新內容。Nemotron Hybrid 同時有 Mamba-2 和 attention 層，因此摘要可能同時顯示固定狀態與 KV cache。",

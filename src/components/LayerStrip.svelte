@@ -3,7 +3,7 @@
   import { app, focusGraph, canFind } from "../lib/app.svelte.js";
   import { layerRows } from "../lib/layers.js";
   import { px } from "../lib/pixel.svelte.js";
-  import Cells from "./Cells.svelte";
+  import Cells, { levelOf } from "./Cells.svelte";
 
   const rows = $derived(layerRows(app.spec));
   const count = (r, k) => r.cells.filter(c => c === k).length;
@@ -45,7 +45,7 @@
           {#each Object.entries(r.legend) as [k, l]}
             {@const ok = l.find && canFind(l.find, !!r.vision)}
             <button type="button" class="it" disabled={!ok} onclick={() => focusGraph(l.find, !!r.vision)} title={ok ? "在計算圖上看" : ""}>
-              <i style:background="var(--{l.color})"></i>{l.name} <b>× {count(r, k)}</b>
+              <i class="sw l{levelOf(l)}" style:--c="var(--{l.color})"></i>{l.name} <b>× {count(r, k)}</b>
               {#if !uniform(r)}<span class="rg">第 {ranges(r, k)} 層</span>{/if}
             </button>
           {/each}
@@ -68,6 +68,9 @@
   .it:not(:disabled):hover{color:var(--accent)}
   .it:focus-visible{outline:2px solid var(--accent);border-radius:var(--r-xs)}
   .it i{width:10px;height:10px;border-radius:var(--r-xs);display:inline-block}
+  /* 圖例色塊和格子一樣用高度區分變體：底部對齊、上面留淺色軌道 */
+  .it i.sw{width:8px;height:12px;background:linear-gradient(to top,var(--c) var(--f),color-mix(in srgb,var(--line) 45%,transparent) var(--f))}
+  .it i.l1{--f:100%} .it i.l2{--f:60%} .it i.l3{--f:30%}
   .it i.dot{border-radius:50%;background:var(--fg);width:6px;height:6px}
   .it b{font-weight:600;font-variant-numeric:tabular-nums}
   .rg{color:var(--muted);font-size:var(--fs-meta)}

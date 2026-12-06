@@ -2,7 +2,7 @@
   import Figure from "./Figure.svelte";
   const cols = [["Pre-LN", ["Norm", "Block", "+"]], ["Post-LN", ["Block", "+", "Norm"]]];
 </script>
-<Figure viewBox="0 0 320 132" caption="Pre-LN 的 residual 路徑（虛線）上沒有 norm；Post-LN 在加完之後才 normalize">
+<Figure title="Norm 放在哪" viewBox="0 0 320 132" caption="Pre-LN 的 residual 路徑（虛線）上沒有 norm；Post-LN 在加完之後才 normalize">
   {#each cols as [title, steps], k}
     {@const x = 40 + k * 160}
     <text x={x + 40} y="10" text-anchor="middle" class="m">{title}</text>

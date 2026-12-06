@@ -3,7 +3,7 @@
  * 預設從 spec 推：s.layerTypes（attention 種類）、s.ffnTypes（dense / MoE）、s.moe；
  * 架構檔可以提供 layers(s) 覆寫，回傳同樣格式：
  *   [{ label, cells: [key, ...], legend: {key: {name, color, find?}}, marks?: {層號: 說明} }, ...]
- *   color 是 app.css 的顏色 token 名稱（attn、attn-2、attn-3、mlp、mlp-2…；同一列的變體用同色相的深淺區分，見 app.css），find 是「在圖上看」用的 label 正規表示式
+ *   color 是 app.css 的顏色 token 名稱（attn、attn-2、attn-3、mlp、mlp-2…；同一列的變體用同色相的深淺 + 格子高度區分，見 app.css 和 Cells.svelte），find 是「在圖上看」用的 label 正規表示式
  */
 import { archOf } from "./model.js";
 

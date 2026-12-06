@@ -2,7 +2,7 @@
   import Figure from "./Figure.svelte";
   const N = 8, c = 11, W = 3;
 </script>
-<Figure viewBox="0 0 320 120" caption="列是 query、行是 key；有顏色的格子代表看得到。左：causal，右：sliding window = 3">
+<Figure title="看得到哪些 token" viewBox="0 0 320 120" caption="列是 query、行是 key；有顏色的格子代表看得到。左：causal，右：sliding window = 3">
   {#each [0, 1] as k}
     <text x={30 + k * 160 + N * c / 2} y="10" text-anchor="middle" class="m">{k ? "sliding window" : "causal"}</text>
     {#each Array(N) as _, i}{#each Array(N) as _, j}

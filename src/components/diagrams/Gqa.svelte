@@ -2,7 +2,7 @@
   import Figure from "./Figure.svelte";
   const cols = ["var(--attn)", "var(--mlp)"];
 </script>
-<Figure viewBox="0 0 320 110" caption="GQA：8 個 query head 分成 2 組，每組共用 1 個 KV head（MHA 是 8 對 8，MQA 是 8 對 1）">
+<Figure title="head 怎麼分組" viewBox="0 0 320 110" caption="GQA：8 個 query head 分成 2 組，每組共用 1 個 KV head（MHA 是 8 對 8，MQA 是 8 對 1）">
   <text x="4" y="24" class="m">Q heads</text><text x="4" y="94" class="m">KV heads</text>
   {#each Array(8) as _, i}
     {@const x = 70 + i * 30}

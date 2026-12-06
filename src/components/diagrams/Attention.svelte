@@ -3,7 +3,7 @@
   import Tex from "./Tex.svelte";
   const w = [0.15, 0.2, 0.25, 0.4];
 </script>
-<Figure viewBox="0 0 320 130" caption="第 4 個 token 的輸出 = 前 4 個 token 的 value 依 softmax 權重相加；第 5 個被 causal mask 擋掉">
+<Figure title="一個 token 怎麼看前文" viewBox="0 0 320 130" caption="第 4 個 token 的輸出 = 前 4 個 token 的 value 依 softmax 權重相加；第 5 個被 causal mask 擋掉">
   <rect class="b attn" x="128" y="8" width="64" height="24" rx="5" /><Tex x={160} y={24} anchor="middle" tex={"\\text{輸出 } o_4"} />
   {#each [0,1,2,3,4] as i}
     {@const x = 28 + i * 62}
