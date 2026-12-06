@@ -1,4 +1,4 @@
-<!-- 提示區塊：左邊一條色線 + 淡底色。detail 有內容時可以展開看細節。 -->
+<!-- 提示區塊：淡色邊框 + 淡底色 + 圖示。detail 有內容時可以展開看細節。 -->
 <script>
   /** @type {{kind?: "warn"|"info"|"err", title: string, children?: import("svelte").Snippet, detail?: import("svelte").Snippet, actions?: import("svelte").Snippet, open?: boolean}} */
   let { kind = "warn", title, children, detail, actions, detailLabel = "哪些資料受影響", open = $bindable(false) } = $props();
@@ -25,17 +25,17 @@
 </div>
 
 <style>
-  .callout{border-left:3px solid var(--c);background:var(--cb);border-radius:0 6px 6px 0;padding:7px 12px;font-size:.82rem;display:flex;flex-direction:column;gap:2px}
+  .callout{border:1px solid color-mix(in srgb,var(--c) 28%,var(--line));background:var(--cb);border-radius:var(--r);padding:8px 12px;font-size:var(--fs-label);display:flex;flex-direction:column;gap:2px}
   .warn{--c:var(--warn);--cb:color-mix(in srgb,var(--warn-bg) 70%,var(--panel))}
   .err{--c:var(--err);--cb:var(--err-bg)}
   .info{--c:var(--edge);--cb:var(--panel)}
   .head{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}
   .ic{width:15px;height:15px;flex:none;margin-top:2px;fill:none;stroke:var(--c);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
   .body{flex:1 1 260px;min-width:0}
-  .title{font-weight:600;color:var(--c);margin-right:6px}
+  .title{font-weight:500;color:var(--c);margin-right:6px}
   .text{color:var(--fg)}
   .actions{display:flex;gap:6px;flex-wrap:wrap}
   details{margin-left:23px}
-  summary{cursor:pointer;color:var(--muted);width:fit-content;font-size:.78rem}
+  summary{cursor:pointer;color:var(--muted);width:fit-content;font-size:var(--fs-label)}
   .detail{padding:4px 0 2px;color:var(--fg)}
 </style>

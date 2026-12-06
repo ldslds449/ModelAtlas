@@ -2,11 +2,11 @@ import { prod, fmtEps } from "./format.js";
 import { actName, archOf } from "./model.js";
 /* 參數分布：依 tensor 名稱分類 */
 export const PCATS = [
-  ["vocab","詞表（embedding + LM head）","emb"],
-  ["attn","Attention / 序列混合","attn"],
+  ["vocab","Vocab（embedding + LM head）","emb"],
+  ["attn","Attention / sequence mixing","attn"],
   ["ffn","FFN / MoE","mlp"],
-  ["vision","視覺編碼器 + projector","rope"],
-  ["other","Norm 與其他","norm"]];
+  ["vision","Vision encoder + projector","rope"],
+  ["other","Norm / other","norm"]];
 export function pcat(name){
   if (/(^|\.)(visual|vision_tower|vision_model)\.|multi_modal_projector/.test(name)) return "vision";
   const parts = name.split("."), mod = parts.slice(0,-1).join(".");
@@ -25,6 +25,15 @@ export function paramBreakdown(list){
   }
   return {by,total,experts,lookup};
 }
+const EN_LABEL = {
+  架構: "Architecture", 視覺: "Vision", 序列混合: "Sequence mixing", 其他: "Other",
+  模型類別: "Model class", 層數: "Layers", 最長位置: "Max position", "共用 embedding": "Tied embedding",
+  類型: "Type", 位置編碼: "Position encoding", 結構: "Structure", 激活: "Activation", "expert 大小": "Expert size",
+  編碼器: "Encoder", 輸入: "Input", 輸出: "Output", "輸出 gate": "Output gate", 位置: "Placement", 縮放: "Scale", 每張圖: "Per image",
+  // 英文標籤統一句首大寫；model_type、head_dim 是 config 的欄位名稱，保持原樣
+  hidden: "Hidden", vocab: "Vocab", heads: "Heads", intermediate: "Intermediate", "dense intermediate": "Dense intermediate",
+  "shared expert": "Shared expert", "sliding window": "Sliding window", residual: "Residual", "soft-cap": "Soft-cap", "logit soft-cap": "Logit soft-cap",
+};
 export function detailSections(s){
   const yes = b => b ? "是" : "否", sec = [];
   const attnKind = (nh,nkv) => nkv===nh ? "MHA" : nkv===1 ? "MQA" : `GQA（每 ${nh/nkv} 個 Q 共用 1 組 KV）`;
@@ -62,7 +71,9 @@ export function detailSections(s){
       ["每張圖",`${v.proj==="gemma3"?v.mmTokens:v.select==="full"?v.N+1:v.N} 個 token`]);
     sec.push(["視覺",rows]);
   }
-  return sec.map(([t,rows])=>[t,rows.filter(r=>r && r[1]!=null && r[1]!=="" && !String(r[1]).includes("undefined"))]);
+  // 標題和欄位名稱一律用英文（值保留中文說明）；架構檔的 sections() 也走這裡
+  const en = k => EN_LABEL[k] ?? k;
+  return sec.map(([t,rows])=>[en(t),rows.filter(r=>r && r[1]!=null && r[1]!=="" && !String(r[1]).includes("undefined")).map(([k,...v])=>[en(k),...v])]);
 }
 
 /**
@@ -72,13 +83,14 @@ export function dimsOf(s){
   const A = archOf(s);
   if (A.dims) return A.dims(s).filter(Boolean);
   const k = n => n>=1024 && n%1024===0 ? `${n/1024}K` : n.toLocaleString();
-  const d = [["hidden", s.H], ["層數", s.L],
-    ["Attention", s.nkv && s.nkv!==s.nh ? `${s.nh} Q / ${s.nkv} KV × ${s.hd}` : `${s.nh} heads × ${s.hd}`],
+  const d = [["hidden", s.H], ["Layers", s.L],
+    s.nkv && s.nkv!==s.nh ? ["Attention", `${s.nh} Q / ${s.nkv} KV × ${s.hd}`, `${s.nh} 個 query head、${s.nkv} 組 key/value head，每個 head ${s.hd} 維`]
+      : ["Attention", `${s.nh} heads × ${s.hd}`, `${s.nh} 個 head，每個 head ${s.hd} 維`],
     s.moe ? ["MoE", `${s.moe.E} 選 ${s.moe.k} · ${s.moe.I}`, `${s.moe.E} 個 expert，每個 token 用 ${s.moe.k} 個；expert intermediate ${s.moe.I}${s.moe.sharedI?`，shared ${s.moe.sharedI}`:""}`]
-      : ["FFN", `${s.H} → ${s.I}`],
+      : ["FFN", `${s.H} → ${s.I}`, `hidden ${s.H} 放大到 intermediate ${s.I} 再投影回來`],
     ["vocab", s.V?.toLocaleString?.() ?? s.V], s.maxPos && ["context", k(s.maxPos)]];
   if (s.lin) d.splice(3, 0, ["DeltaNet", `${s.lin.nv} heads × ${s.lin.dv}`]);
-  if (s.vis) d.push(["視覺", `${s.vis.depth} 層 × ${s.vis.D}`, s.vis.name]);
+  if (s.vis) d.push(["Vision", `${s.vis.depth} 層 × ${s.vis.D}`, s.vis.name]);
   return d.filter(r => r && r[1]!=null && !String(r[1]).includes("undefined"));
 }
 
@@ -86,6 +98,16 @@ export function dimsOf(s){
  * MoE 的數字：list 是權重清單（邏輯權重或模板推算）。expert 參數從 tensor 名稱算（.experts.，不含 shared），
  * 所以有 header 時用的是實際權重。
  */
+/**
+ * 不算進主模型的權重：視覺編碼器（純文字模型才排除）和 MTP。
+ * MTP 有兩種存法：mtp.*，或像 DeepSeek-V3 那樣接在語言模型最後一層後面（model.layers.{num_hidden_layers}.*）。
+ */
+export function isExtraTensor(name, s, { vision = !s?.vis } = {}) {
+  if (/^mtp\.|(^|\.)mtp\./.test(name)) return true;
+  if (vision && /(^|\.)(visual|vision_tower|vision_model)\.|multi_modal_projector/.test(name)) return true;
+  const m = !/visual|vision/.test(name) && /(?:^|\.)(?:model|language_model)\.layers\.(\d+)\./.exec(name);
+  return !!(m && s?.L && +m[1] >= s.L);
+}
 export function moeStats(s, list) {
   const m = s.moe;
   if (!m) return null;
@@ -93,7 +115,7 @@ export function moeStats(s, list) {
   let experts = 0, shared = 0, router = 0, total = 0, lookup = 0;
   for (const t of list) {
     const n = prod(t.shape); total += n;
-    if (/(^|\.)(visual|vision_tower|vision_model)\.|multi_modal_projector|^mtp\./.test(t.name)) { total -= n; continue; }
+    if (isExtraTensor(t.name, s, { vision: true })) { total -= n; continue; }
     if (/\.experts\./.test(t.name) && !/shared/.test(t.name)) experts += n;
     else if (/shared_expert/.test(t.name)) shared += n;
     else if (/\.(gate|router)\.weight$|block_sparse_moe\.gate/.test(t.name)) router += n;

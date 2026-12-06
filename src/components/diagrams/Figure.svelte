@@ -16,9 +16,10 @@
 <style>
   figure{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 10px 6px}
   svg{display:block;width:100%;height:auto;max-height:220px;overflow:visible}
-  .ttl{font-size:.74rem;font-weight:600;color:var(--fg);margin-bottom:6px}
-  figcaption{font-size:.72rem;color:var(--muted);margin-top:4px;text-align:center}
-  svg :global(text){font-family:var(--font-body);font-size:10px;fill:var(--fg)}
+  .ttl{font-size:var(--fs-label);font-weight:500;color:var(--fg);margin-bottom:6px}
+  figcaption{font-size:var(--fs-meta);color:var(--muted);margin-top:4px;text-align:center}
+  /* 圖內文字跟著 viewBox 縮放；主要文字用 meta 字級，次要註記小一號（9 個單位），圖都是照這兩個大小手動排的 */
+  svg :global(text){font-family:var(--font-body);font-size:var(--fs-meta);fill:var(--fg)}
   svg :global(.m){fill:var(--muted);font-size:9px}
   svg :global(.mono){font-family:var(--font-mono)}
   svg :global(.b){fill:var(--panel);stroke:var(--edge);stroke-width:1}

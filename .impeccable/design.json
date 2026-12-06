@@ -1,0 +1,574 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-06T12:49:34.958463+00:00",
+  "title": "Design System: 模型計算圖檢視器",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "紙",
+        "tonalRamp": [
+          "#2b2921",
+          "#4d4838",
+          "#70694d",
+          "#948a60",
+          "#ada585",
+          "#c3beac",
+          "#dbd9d1",
+          "#f4f3f1"
+        ]
+      },
+      "sheet": {
+        "role": "neutral",
+        "displayName": "頁",
+        "tonalRamp": [
+          "#3c3110",
+          "#725a13",
+          "#ae860f",
+          "#f2b603",
+          "#f3c63f",
+          "#ecd283",
+          "#eee2be",
+          "#f8f5ec"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "墨",
+        "tonalRamp": [
+          "#282724",
+          "#46433e",
+          "#656057",
+          "#857c70",
+          "#a19b91",
+          "#bcb9b3",
+          "#d8d7d4",
+          "#f3f2f2"
+        ]
+      },
+      "ink-press": {
+        "role": "primary",
+        "displayName": "按下的墨色",
+        "tonalRamp": [
+          "#292724",
+          "#47433e",
+          "#666056",
+          "#877c6e",
+          "#a29a90",
+          "#bdb8b2",
+          "#d9d7d4",
+          "#f3f2f2"
+        ]
+      },
+      "graphite": {
+        "role": "neutral",
+        "displayName": "石墨",
+        "tonalRamp": [
+          "#282725",
+          "#45433f",
+          "#63605a",
+          "#827c73",
+          "#9e9a94",
+          "#bbb8b4",
+          "#d8d7d5",
+          "#f3f2f2"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "細線",
+        "tonalRamp": [
+          "#2a2822",
+          "#4a453a",
+          "#6c6451",
+          "#8f8266",
+          "#a99f89",
+          "#c1bbae",
+          "#dad8d2",
+          "#f3f3f1"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "尺規線",
+        "tonalRamp": [
+          "#282725",
+          "#46433f",
+          "#646059",
+          "#837d72",
+          "#9f9b93",
+          "#bbb9b4",
+          "#d8d7d4",
+          "#f3f2f2"
+        ]
+      },
+      "embedding-blue": {
+        "role": "tertiary",
+        "displayName": "Embedding 藍",
+        "tonalRamp": [
+          "#182035",
+          "#243461",
+          "#2b4692",
+          "#2d56c8",
+          "#5f7ed3",
+          "#95a8da",
+          "#c6cfe6",
+          "#eef0f6"
+        ]
+      },
+      "embedding-blue-wash": {
+        "role": "tertiary",
+        "displayName": "Embedding 藍 wash"
+      },
+      "attention-violet": {
+        "role": "tertiary",
+        "displayName": "Attention 紫",
+        "tonalRamp": [
+          "#241b31",
+          "#3d2b5a",
+          "#563786",
+          "#6d40b5",
+          "#8f6dc5",
+          "#b29ed1",
+          "#d4cae2",
+          "#f2eff5"
+        ]
+      },
+      "attention-violet-wash": {
+        "role": "tertiary",
+        "displayName": "Attention 紫 wash"
+      },
+      "attention-violet-2": {
+        "role": "tertiary",
+        "displayName": "Attention 紫（淺一階）"
+      },
+      "attention-violet-3": {
+        "role": "tertiary",
+        "displayName": "Attention 紫（淺兩階）"
+      },
+      "mlp-amber": {
+        "role": "tertiary",
+        "displayName": "MLP 琥珀",
+        "tonalRamp": [
+          "#3a2913",
+          "#6c4719",
+          "#a56618",
+          "#e48711",
+          "#e8a24a",
+          "#e6bd89",
+          "#ecd9c1",
+          "#f7f3ed"
+        ]
+      },
+      "mlp-amber-wash": {
+        "role": "tertiary",
+        "displayName": "MLP 琥珀 wash"
+      },
+      "mlp-amber-2": {
+        "role": "tertiary",
+        "displayName": "MLP 琥珀（淺一階）"
+      },
+      "norm-teal": {
+        "role": "tertiary",
+        "displayName": "Norm 青綠",
+        "tonalRamp": [
+          "#163632",
+          "#20645c",
+          "#25988a",
+          "#25d0bc",
+          "#59d9ca",
+          "#92ddd4",
+          "#c5e8e3",
+          "#eef6f5"
+        ]
+      },
+      "norm-teal-wash": {
+        "role": "tertiary",
+        "displayName": "Norm 青綠 wash"
+      },
+      "rope-rose": {
+        "role": "tertiary",
+        "displayName": "RoPE 玫瑰",
+        "tonalRamp": [
+          "#321b24",
+          "#5a2a3d",
+          "#873656",
+          "#b73e6e",
+          "#c76b90",
+          "#d29db2",
+          "#e2cad4",
+          "#f5eff2"
+        ]
+      },
+      "rope-rose-wash": {
+        "role": "tertiary",
+        "displayName": "RoPE 玫瑰 wash"
+      },
+      "shape-slate": {
+        "role": "tertiary",
+        "displayName": "形狀暖灰",
+        "tonalRamp": [
+          "#282725",
+          "#45433f",
+          "#635f59",
+          "#827c73",
+          "#9e9a94",
+          "#bbb8b4",
+          "#d8d7d5",
+          "#f3f2f2"
+        ]
+      },
+      "shape-slate-wash": {
+        "role": "tertiary",
+        "displayName": "形狀石板灰 wash"
+      },
+      "ok-green": {
+        "role": "semantic",
+        "displayName": "成功綠",
+        "tonalRamp": [
+          "#193322",
+          "#265e39",
+          "#2f8e4e",
+          "#33c162",
+          "#64ce87",
+          "#98d7ad",
+          "#c8e5d1",
+          "#eff6f1"
+        ]
+      },
+      "warn-ochre": {
+        "role": "semantic",
+        "displayName": "警示赭",
+        "tonalRamp": [
+          "#3c2a10",
+          "#724b13",
+          "#ae6d0f",
+          "#f29003",
+          "#f3a93f",
+          "#ecc183",
+          "#eedbbe",
+          "#f8f3ec"
+        ]
+      },
+      "warn-ochre-wash": {
+        "role": "tertiary",
+        "displayName": "警示赭 wash"
+      },
+      "err-red": {
+        "role": "semantic",
+        "displayName": "錯誤紅",
+        "tonalRamp": [
+          "#371815",
+          "#66231e",
+          "#9b2a21",
+          "#d62c1f",
+          "#de5e54",
+          "#e0958f",
+          "#e9c6c4",
+          "#f7eeee"
+        ]
+      },
+      "err-red-wash": {
+        "role": "tertiary",
+        "displayName": "錯誤紅 wash"
+      },
+      "night-paper": {
+        "role": "neutral",
+        "displayName": "夜間紙",
+        "tonalRamp": [
+          "#282725",
+          "#46443f",
+          "#646058",
+          "#847d71",
+          "#a09b92",
+          "#bcb9b4",
+          "#d8d7d4",
+          "#f3f2f2"
+        ]
+      },
+      "night-sheet": {
+        "role": "neutral",
+        "displayName": "夜間頁",
+        "tonalRamp": [
+          "#282725",
+          "#46443f",
+          "#646158",
+          "#847f71",
+          "#a09c92",
+          "#bcbab4",
+          "#d8d7d4",
+          "#f3f2f2"
+        ]
+      },
+      "night-ink": {
+        "role": "neutral",
+        "displayName": "夜間墨",
+        "tonalRamp": [
+          "#2b2821",
+          "#4c4538",
+          "#70634d",
+          "#948161",
+          "#ac9e86",
+          "#c3bbac",
+          "#dbd8d1",
+          "#f4f3f1"
+        ]
+      },
+      "night-graphite": {
+        "role": "neutral",
+        "displayName": "夜間石墨",
+        "tonalRamp": [
+          "#282724",
+          "#46433e",
+          "#656058",
+          "#847d71",
+          "#a09b92",
+          "#bcb9b3",
+          "#d8d7d4",
+          "#f3f2f2"
+        ]
+      },
+      "night-hairline": {
+        "role": "neutral",
+        "displayName": "夜間細線",
+        "tonalRamp": [
+          "#282724",
+          "#47433e",
+          "#666057",
+          "#857d70",
+          "#a19b91",
+          "#bcb9b3",
+          "#d8d7d4",
+          "#f3f2f2"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "title": {
+        "displayName": "Title",
+        "purpose": "摘要卡上的模型名稱"
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "規模數字（參數量、權重大小）"
+      },
+      "figure-sm": {
+        "displayName": "Figure small",
+        "purpose": "維度數字"
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "頁面標題，唯一用 600 的地方"
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "介面文字基準"
+      },
+      "reading": {
+        "displayName": "Reading",
+        "purpose": "術語卡白話說明"
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "數字上方標籤、圖例"
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "tensor 名稱、形狀、chip"
+      }
+    },
+    "shadows": [
+      {
+        "name": "popover-menu",
+        "value": "0 1px 2px #0000001a, 0 12px 32px #00000026",
+        "purpose": "模型選單下拉面板"
+      },
+      {
+        "name": "dialog",
+        "value": "0 1px 2px #0000001a, 0 24px 48px #00000033",
+        "purpose": "術語總覽"
+      },
+      {
+        "name": "drawer",
+        "value": "-8px 0 30px #0002",
+        "purpose": "右側術語抽屜"
+      },
+      {
+        "name": "term-popover",
+        "value": "0 6px 24px #0002",
+        "purpose": "術語 popover"
+      }
+    ],
+    "motion": [
+      {
+        "name": "feedback",
+        "value": "120ms",
+        "purpose": "hover、選中的顏色和底色變化"
+      },
+      {
+        "name": "enter",
+        "value": "150ms ease-out",
+        "purpose": "遮罩淡入、箭頭翻轉、開關"
+      },
+      {
+        "name": "drawer",
+        "value": "180ms ease-out",
+        "purpose": "術語抽屜滑入"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "560px"
+      },
+      {
+        "name": "md",
+        "value": "700px"
+      },
+      {
+        "name": "md-calc",
+        "value": "760px"
+      },
+      {
+        "name": "lg",
+        "value": "1180px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "預設按鈕：頁色底、細線、6px 圓角。",
+      "html": "<button class=\"ds-btn\">術語總覽</button>",
+      "css": ".ds-btn{background:var(--panel,#fffefb);color:var(--fg,#1f1d1a);border:1px solid var(--line,#e0dcd3);border-radius:6px;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer;transition:border-color .12s,background-color .12s}.ds-btn:hover{border-color:var(--edge,#8f897e)}.ds-btn:focus-visible{outline:2px solid var(--accent,#26231f);outline-offset:2px}.ds-btn:active{transform:scale(.98)}"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "次要動作，例如關閉。",
+      "html": "<button class=\"ds-btn-ghost\">關閉</button>",
+      "css": ".ds-btn-ghost{background:none;color:var(--muted,#625e57);border:1px solid transparent;border-radius:6px;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer;transition:background-color .12s,color .12s}.ds-btn-ghost:hover{background:var(--bg,#f6f5f1);color:var(--fg,#1f1d1a)}.ds-btn-ghost:focus-visible{outline:2px solid var(--accent,#26231f);outline-offset:2px}"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "custom",
+      "refersTo": "segment-selected",
+      "description": "精度、資料來源、展開程度、縮放共用的分段切換；選中整格變墨色。",
+      "html": "<div class=\"ds-seg\" role=\"radiogroup\"><button aria-checked=\"true\">BF16</button><button aria-checked=\"false\">FP8</button><button aria-checked=\"false\">INT8</button><button aria-checked=\"false\">INT4</button></div>",
+      "css": ".ds-seg{display:inline-flex;border:1px solid var(--line,#e0dcd3);border-radius:6px;overflow:hidden;background:var(--panel,#fffefb)}.ds-seg button{all:unset;cursor:pointer;padding:4px 10px;font-size:.8rem;line-height:1.4;color:var(--muted,#625e57);font-variant-numeric:tabular-nums;transition:background-color .12s,color .12s}.ds-seg button+button{border-left:1px solid var(--line,#e0dcd3)}.ds-seg button:hover{background:var(--bg,#f6f5f1);color:var(--fg,#1f1d1a)}.ds-seg button:focus-visible{outline:2px solid var(--accent,#26231f);outline-offset:-2px}.ds-seg button[aria-checked=true]{background:var(--accent,#26231f);color:var(--accent-fg,#fffefb)}"
+    },
+    {
+      "name": "Model Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "模型名稱輸入框，等寬字，右側 / keycap。",
+      "html": "<label class=\"ds-field\"><input class=\"ds-input\" value=\"Qwen/Qwen2.5-0.5B\" aria-label=\"模型名稱\"><kbd class=\"ds-kbd\">/</kbd></label>",
+      "css": ".ds-field{position:relative;display:flex;width:320px}.ds-input{flex:1;background:var(--panel,#fffefb);color:var(--fg,#1f1d1a);border:1px solid var(--line,#e0dcd3);border-radius:6px;padding:6px 36px 6px 10px;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:.86rem}.ds-input:focus{outline:none;border-color:var(--edge,#8f897e)}.ds-input:focus-visible{outline:2px solid var(--accent,#26231f);outline-offset:-1px}.ds-kbd{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-family:'JetBrains Mono',ui-monospace,monospace;font-size:.7rem;line-height:1;color:var(--muted,#625e57);border:1px solid var(--line,#e0dcd3);border-bottom-width:2px;border-radius:4px;padding:2px 5px}"
+    },
+    {
+      "name": "Tabs",
+      "kind": "nav",
+      "refersTo": null,
+      "description": "純文字分頁，選中是墨色字加 2px 墨色底線。",
+      "html": "<div class=\"ds-tabs\" role=\"tablist\"><button role=\"tab\" aria-selected=\"true\">計算圖</button><button role=\"tab\" aria-selected=\"false\">權重</button><button role=\"tab\" aria-selected=\"false\">Trace</button></div>",
+      "css": ".ds-tabs{display:flex;gap:20px;border-bottom:1px solid var(--line,#e0dcd3)}.ds-tabs button{all:unset;cursor:pointer;padding:8px 0;margin-bottom:-1px;border-bottom:2px solid transparent;font-size:.9rem;color:var(--muted,#625e57);transition:color .12s,border-color .12s}.ds-tabs button:hover{color:var(--fg,#1f1d1a)}.ds-tabs button:focus-visible{outline:2px solid var(--accent,#26231f);outline-offset:2px}.ds-tabs button[aria-selected=true]{color:var(--fg,#1f1d1a);border-bottom-color:var(--fg,#1f1d1a)}"
+    },
+    {
+      "name": "Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "術語 chip；目前模型用到的用墨色字。",
+      "html": "<span class=\"ds-chips\"><button class=\"ds-chip ds-used\">GQA</button><button class=\"ds-chip\">MLA</button></span>",
+      "css": ".ds-chips{display:flex;gap:4px}.ds-chip{font:inherit;font-size:.76rem;background:var(--panel,#fffefb);color:var(--muted,#625e57);border:1px solid var(--line,#e0dcd3);border-radius:4px;padding:2px 8px;cursor:pointer;transition:border-color .12s,color .12s}.ds-chip:hover{border-color:var(--edge,#8f897e);color:var(--fg,#1f1d1a)}.ds-chip:focus-visible{outline:2px solid var(--accent,#26231f);outline-offset:2px}.ds-chip.ds-used{color:var(--fg,#1f1d1a);border-color:var(--edge,#8f897e);background:var(--bg,#f6f5f1)}"
+    },
+    {
+      "name": "Spec Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "摘要卡：細線面板，等寬大數字。",
+      "html": "<section class=\"ds-panel\"><div class=\"ds-name\">Qwen/Qwen2.5-0.5B</div><div class=\"ds-stats\"><div><span class=\"ds-k\">參數</span><span class=\"ds-v\">約 494.0M</span></div><div><span class=\"ds-k\">權重大小</span><span class=\"ds-v\">942.3 MB</span></div></div></section>",
+      "css": ".ds-panel{background:var(--panel,#fffefb);border:1px solid var(--line,#e0dcd3);border-radius:8px;padding:16px 20px;display:flex;flex-direction:column;gap:16px;color:var(--fg,#1f1d1a)}.ds-name{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:1.125rem;font-weight:500}.ds-stats{display:flex;gap:24px}.ds-stats div{display:flex;flex-direction:column;gap:2px}.ds-k{font-size:.74rem;color:var(--muted,#625e57)}.ds-v{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:1.375rem;font-weight:500;font-variant-numeric:tabular-nums;line-height:1.2}"
+    },
+    {
+      "name": "Graph Node",
+      "kind": "custom",
+      "refersTo": "graph-node",
+      "description": "計算圖方塊：分類色邊框、wash 底、左側 5px 色條。",
+      "html": "<div class=\"ds-node\"><div class=\"ds-lbl\">Self-Attention</div><div class=\"ds-shape\">GQA · 14 Q / 2 KV heads</div><div class=\"ds-shape\">→ [B, T, 896]</div></div>",
+      "css": ".ds-node{width:236px;border:1.5px solid var(--attn,#7a4cc2);background:var(--attn-bg,#f1eafb);border-radius:6px;padding:6px 10px 6px 14px;text-align:center;box-shadow:inset 5px 0 0 var(--attn,#7a4cc2);color:var(--fg,#1f1d1a);cursor:pointer;transition:filter .12s}.ds-node:hover{filter:brightness(.97)}.ds-lbl{font-weight:500;font-size:.9rem;line-height:1.3}.ds-shape{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:.72rem;color:var(--muted,#625e57)}"
+    },
+    {
+      "name": "Callout",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "提示區塊：淡色邊框、淡底、線條圖示。",
+      "html": "<div class=\"ds-callout\"><span class=\"ds-ct\">沒有讀到實際權重</span> 參數量、dtype 和 tensor 名稱是推算的。</div>",
+      "css": ".ds-callout{border:1px solid color-mix(in srgb,var(--warn,#9a5b00) 28%,var(--line,#e0dcd3));background:var(--warn-bg,#fff4dc);border-radius:6px;padding:8px 12px;font-size:.82rem;color:var(--fg,#1f1d1a)}.ds-ct{color:var(--warn,#9a5b00);font-weight:500;margin-right:6px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "工具書",
+    "overview": "這個介面是一本排版講究的參考書，不是儀表板，也不是行銷頁。工程師翻開它是為了查一個數字，學習者翻開它是為了讀懂一個設計，兩者在同一頁各有位置：數字永遠在第一眼的地方，用等寬字排得整整齊齊；說明收在術語卡裡，要讀時才打開，打開後給足行距。\n\n氣質是**精確、帶點溫度**。精確來自細線、等寬數字和克制的外框；溫度來自微暖的紙色和墨色、讀說明時的寬鬆行距、白話的文案和不咄咄逼人的狀態提示。外框（頁首、按鈕、分頁、卡片）一律安靜、中性，顏色只交給內容：計算圖的方塊、層條、參數分布條。介面上不寫操作教學，控制項自己要看得懂，補充說明放進滑鼠提示。\n\n密度中等偏高。頁面是應用程式的比例：內容寬度上限 1560px，計算圖佔主欄，重點整理佔 380px 側欄。",
+    "keyCharacteristics": [
+      "墨色當主色，選中狀態整塊變墨色，像按下的開關",
+      "分類色只出現在計算圖、層條和資料圖上，外框不用",
+      "數字一律等寬字加 tabular-nums",
+      "扁平：深度靠底色層次和細線，不靠陰影",
+      "三級圓角（4／6／8px），沒有藥丸形",
+      "繁體中文介面，短標籤不加句號，不用驚嘆號"
+    ],
+    "rules": [
+      {
+        "name": "暖而不黃原則",
+        "body": "中性色只帶一點暖（色相約 40°、彩度很低），頁面整體仍要讀作灰白。底色看起來像米黃或咖啡色就是過頭了。",
+        "section": "colors"
+      },
+      {
+        "name": "分類色不上外框原則",
+        "body": "藍、紫、琥珀、青綠、玫瑰只能出現在計算圖、層條、參數分布條、記憶體條和術語總覽的類別色塊上。按鈕、分頁、標題、連結一律用墨色和石墨。",
+        "section": "colors"
+      },
+      {
+        "name": "選中就是墨色原則",
+        "body": "任何「目前選的是這個」的狀態都用墨色填滿或墨色底線表示，不用藍色、不用淡色底加彩色字。",
+        "section": "colors"
+      },
+      {
+        "name": "能算的用等寬原則",
+        "body": "數字、形狀、名稱、commit 一律用等寬字加 tabular-nums，同一畫面的數字格式要一致。",
+        "section": "typography"
+      },
+      {
+        "name": "層級靠大小和顏色原則",
+        "body": "字重只用 400 和 500；600 只留給頁面標題。不用 700 以上，不用斜體強調。",
+        "section": "typography"
+      },
+      {
+        "name": "平放原則",
+        "body": "面板、卡片、按鈕在靜止時沒有陰影。只有浮在頁面上的選單、對話框、抽屜、popover 有陰影。",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** 把數字放在第一眼看得到的位置，用等寬字加 tabular-nums。",
+      "**Do** 選中狀態用墨色填滿或墨色底線。",
+      "**Do** 分類色只用在計算圖、層條和資料圖上，而且每個顏色都要對應一種 block。",
+      "**Do** 把操作說明放進 title 提示或術語卡，畫面上只留標籤。",
+      "**Do** 圓角只用 4、6、8px，依元件大小選。",
+      "**Do** 間距落在 4px 格線上。"
+    ],
+    "donts": [
+      "**Don't** 用藍色或任何分類色當按鈕、連結、分頁或標題的顏色。",
+      "**Don't** 在面板裡再套一層有邊框的面板，或用彩色左邊條（border-left 色條）做提示區塊。",
+      "**Don't** 用全大寫加字距的標籤、700 以上的字重或斜體強調。",
+      "**Don't** 用 ✓、✗、⚠ 這類符號或 emoji 當圖示；狀態用小圓點加文字。",
+      "**Don't** 用藥丸形（999px 圓角）的按鈕或標籤。",
+      "**Don't** 給靜止的面板、卡片或按鈕加陰影。",
+      "**Don't** 在控制項下面寫一句說明它怎麼用。",
+      "**Don't** 用藍灰或純灰的中性色；新顏色要從暖中性色的那組 token 取。"
+    ]
+  }
+}

@@ -24,11 +24,10 @@
     {#snippet detail()}
       <ul>
         <li><b>參數量</b>：由 config 和架構模板推算，沒辦法和實際檔案比對（模板漏掉的結構不會被發現）。</li>
-        <li><b>dtype</b>：{dtype ? `依 config 的 torch_dtype 推定為 ${dtype}，表格裡標 *` : "config 沒寫 torch_dtype，所以權重表的 dtype 欄是空的"}；實際檔案可能是別的精度（例如量化版本）。</li>
+        <li><b>dtype</b>：{dtype ? `依 config 的 torch_dtype 推算為 ${dtype}，表格裡標 *` : "config 沒寫 torch_dtype，所以權重表的 dtype 欄是空的"}；實際檔案可能是別的精度（例如量化版本）。</li>
         <li><b>Tensor 名稱與數量</b>：沿用 Transformers 常見的命名，實際檔案可能不同（例如 MoE expert 合併成一個 tensor）。</li>
         <li><b>檔案大小、分片數</b>：無法得知；大小以 dtype × 參數量估算。</li>
         {#if app.configSrc === "preset" || app.configSrc === "fallback"}<li><b>config.json</b>：用內建的快照，可能和 Hugging Face 上的最新版本不同。</li>{/if}
-        {#if err.kind === "network"}<li>如果是在預覽頁面（例如 Claude 的 artifact）裡打開，外部連線會被擋；部署到自己的網站（例如 GitHub Pages）就可以讀取。</li>{/if}
       </ul>
     {/snippet}
   </Callout>

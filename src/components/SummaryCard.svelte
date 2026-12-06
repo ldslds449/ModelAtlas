@@ -4,19 +4,33 @@
    2. 細節分頁（一次只看一個）：每層結構、MoE、量化、參數與記憶體、架構細節；選了哪個會記住
 -->
 <script>
-  import { app } from "../lib/app.svelte.js";
+  import { app, switchToHf, loadPreset } from "../lib/app.svelte.js";
+  import { radios } from "../lib/radios.js";
+  import { INFO } from "../lib/presets.js";
   import { paramsOf } from "../lib/model.js";
   import { prod, fmtP, fmtBytes } from "../lib/format.js";
   import { paramBreakdown, detailSections, dimsOf } from "../lib/summary.js";
   import { kvInfo } from "../lib/keypoints.js";
-  import { splitQuantizable, SCHEMES } from "../lib/quant.js";
+  import { memEstimate } from "../lib/kvcache.js";
+  import { splitQuantizable, SCHEMES, DTYPE_BITS } from "../lib/quant.js";
   import ParamBar from "./ParamBar.svelte";
   import MemCalc from "./MemCalc.svelte";
   import SpecSections from "./SpecSections.svelte";
   import LayerStrip from "./LayerStrip.svelte";
   import MoePanel from "./MoePanel.svelte";
-  import { moeStats } from "../lib/summary.js";
+  import { moeStats, isExtraTensor } from "../lib/summary.js";
   import { expectedTensors } from "../lib/graph/ir.js";
+  import { TERM_BY_ID, applies } from "../lib/glossary.js";
+  import Term from "./Term.svelte";
+
+  // 維度標籤連到術語卡（術語不適用這個模型時不連，避免點進去講的是別的東西）
+  const DIM_TERM = { Attention: s => s.mla ? "mla" : s.nkv && s.nkv !== s.nh ? "gqa" : "attention", MoE: "moe", FFN: "glu", DeltaNet: "gdn", Vision: "vit", vocab: "embedding" };
+  function dimTerm(k, s) {
+    const f = DIM_TERM[k], id = typeof f === "function" ? f(s) : f, t = id && TERM_BY_ID.get(id);
+    return t && (id === "attention" || id === "embedding" || applies(t, s)) ? id : null;
+  }
+  import { layerRows } from "../lib/layers.js";
+  import SourceBar from "./SourceBar.svelte";
   import { compareTensors, namePatterns, badPatterns } from "../lib/verify.js";
 
   const s = $derived(app.spec);
@@ -24,7 +38,7 @@
   const d = $derived.by(() => {
     if (!s) return null;
     const exp = paramsOf(app.graph);
-    const isExtra = t => /^mtp\.|(^|\.)mtp\./.test(t.name) || (!s.vis && /(^|\.)(visual|vision_tower|vision_model)\.|multi_modal_projector/.test(t.name));
+    const isExtra = t => isExtraTensor(t.name, s);
     const list = app.tensors;                       // 邏輯權重（量化的已還原 shape）
     const real = app.header ? list : null;
     const realAll = real ? real.reduce((a, t) => a + prod(t.shape), 0) : null;
@@ -44,16 +58,22 @@
       ...SCHEMES.filter(m => !same(m)).map(m => ({ id: m.id, l: m.id.toUpperCase(), title: m.label }))];
     const pc = SCHEMES.find(m => m.id === app.precision && !same(m)) || null;
     const wBytes = pc ? sp.q * pc.bpw / 8 + sp.rest * 2 : size;
-    const wLabel = pc ? `${pc.id.toUpperCase()}，估算` : app.header ? `${nativeDt}，實際檔案` : `${nativeDt}，推定`;
+    const wLabel = pc ? `${pc.id.toUpperCase()}，估算` : app.header ? `${nativeDt}，實際檔案` : `${nativeDt}，推算`;
     // 記憶體計算機「怎麼算的」裡的權重算式
     const wHow = pc ? `可量化的 Linear 權重 ${fmtP(sp.q)} 個 × ${pc.bpw} bits ÷ 8 ＋ 其他（embedding、norm…）${fmtP(sp.rest)} 個 × 2 bytes`
       : app.header ? `Hugging Face 上 safetensors 檔案裡所有 tensor 的實際大小加總${app.header.shards > 1 ? `（${app.header.shards} 個檔案）` : ""}`
       : `每個 tensor 的元素數 × 每個數的 bytes（${nativeDt}）加總，由 config 推算`;
     const scale = [
-      ["參數", `${realP != null ? "" : "約 "}${fmtP(realP ?? exp)}`, realP != null ? "實際權重檔的參數量" : "由 config 和架構模板推算"],
-      active != null && ["每 token 啟用", fmtP(active), "MoE 每個 token 實際用到的參數"],
+      ["參數", `${realP != null ? "" : "約 "}${fmtP(realP ?? total)}`, realP != null ? "實際權重檔的參數量（不含 MTP 等額外模組）" : "由 config 和架構模板推算（不含 MTP 等額外模組）", realP != null ? "實際" : "推算"],
+      active != null && ["每 token 啟用", fmtP(active), "MoE 每個 token 實際用到的參數（只算選中的 expert）", realP != null ? "依實際權重推算" : "推算"],
       pc ? ["權重大小", fmtBytes(wBytes), `換成 ${pc.label} 的估算（只量化 Linear 權重）`, `${pc.id.toUpperCase()}，估算`]
-        : ["權重大小", fmtBytes(size), app.header ? "實際檔案大小" : dt ? `以 ${dt} 推定` : "以 BF16 估算", app.header ? "" : dt ? `${dt}，推定` : "BF16 估算"]].filter(Boolean);
+        : ["權重大小", fmtBytes(size), app.header ? "實際檔案大小" : dt ? `以 ${dt} 推算` : "以 BF16 估算", app.header ? "實際檔案" : dt ? `${dt}，推算` : "BF16 估算"]].filter(Boolean);
+    // 執行約需：和記憶體計算機同一份算式、同一組設定（context、batch、KV 精度）
+    const kv = kvInfo(s);
+    const mem = memEstimate(pc ? wBytes : size, kv, s.maxPos, app.mem);
+    const ctxL = mem.ctx >= 1024 ? `${Math.round(mem.ctx / 1024)}K` : mem.ctx;
+    scale.push(["執行約需", fmtBytes(mem.total), "權重 + KV cache + 額外開銷的粗估；點開可以調整 context 長度和 batch",
+      kv?.cache?.length ? `${ctxL} context${app.mem.batch > 1 ? ` · batch ${app.mem.batch}` : ""}` : "權重 + 額外開銷", "mem"]);
     // 核對：這張圖是用 config + 架構模板「推算」的，拿實際權重檔 / 實際 trace 的參數量來確認沒畫錯
     const checks = [];
     if (realP != null) checks.push({ src: "Hugging Face 上的實際權重檔", n: realP, extra: realAll - realP });
@@ -68,22 +88,29 @@
     const pOk = checks.length > 0 && checks.every(c => c.diff < 0.005);
     const state = !checks.length ? "none" : !pOk || names?.bad.length ? "bad" : names && (names.miss.length || names.extra.length) ? "part" : "ok";
     const verify = { exp, checks, names, state, ok: state === "ok" };
-    // 記憶體估算
-    const kv = kvInfo(s);
-    return { dims: dimsOf(s), scale, bd, total, verify, sections: detailSections(s), sp, kv, precOpts, pc, wBytes, wLabel, wHow };
+    // 每個精度選項換算後的總記憶體（記憶體計算機在單張 80 GB 放不下時，提示換哪個精度放得下）
+    const alts = precOpts.map(o => {
+      const m = SCHEMES.find(x => x.id === o.id);
+      const bpw = m ? m.bpw : q ? q.bpw : DTYPE_BITS[nativeDt] ?? 16;
+      return { id: o.id, l: o.l, bpw, total: memEstimate(m ? sp.q * m.bpw / 8 + sp.rest * 2 : size, kv, s.maxPos, app.mem).total };
+    });
+    const curBpw = alts.find(a => a.id === (pc?.id ?? null))?.bpw ?? 16;
+    return { dims: dimsOf(s), scale, bd, total, verify, sections: detailSections(s), sp, kv, precOpts, pc, wBytes, wLabel, wHow, alts, curBpw };
   });
-  let vOpen = $state(false);
-  // 細節分頁：沒有 MoE / 量化的模型不顯示那一頁；選過的分頁記在 localStorage
+  let vOpen = $state(false), dimsAll = $state(false);
+  // 手機：混合架構也不自動打開「每層結構」，第一屏留給數字，計算圖不被推到一屏以外
+  // 細節分頁：沒有 MoE / 量化的模型不顯示那一頁；選過的分頁只在這次瀏覽期間記住（sessionStorage）
   const PANES = [["layers", "每層結構"], ["moe", "MoE"], ["quant", "量化"], ["mem", "參數與記憶體"], ["specs", "架構細節"]];
-  const panes = $derived(PANES.filter(([k]) => k === "moe" ? !!s?.moe : k === "quant" ? !!q : true));
-  let pick = $state((() => { try { return localStorage.getItem("summary_pane") || "layers"; } catch (_) { return "layers"; } })());
-  const pane = $derived(panes.some(([k]) => k === pick) ? pick : panes[0]?.[0]);
-  function choose(k) { pick = k; try { localStorage.setItem("summary_pane", k); } catch (_) {} }
-  function key(e, i) {
-    const dd = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (!dd) return;
-    const n = panes[(i + dd + panes.length) % panes.length][0]; choose(n);
-    e.currentTarget.parentElement.querySelector(`[data-k="${n}"]`)?.focus();
-  }
+  // 每層都一樣（例如 24 層全是 Attention）時，層條沒有資訊，不顯示「每層結構」
+  const mixed = $derived.by(() => { try { return layerRows(s).some(r => Object.keys(r.legend).length > 1 || Object.keys(r.marks || {}).length); } catch (_) { return true; } });
+  const panes = $derived(PANES.filter(([k]) => k === "moe" ? !!s?.moe : k === "quant" ? !!q : k === "layers" ? mixed : true));
+  // 細節預設收起（混合架構預設打開「每層結構」）；點目前打開的那一個會收起。
+  // 選擇只屬於目前這個模型：換模型就回到預設，計算圖才會留在第一屏。重新整理同一個模型時還原（sessionStorage）
+  const saved = (() => { try { localStorage.removeItem("summary_pane"); return JSON.parse(sessionStorage.getItem("summary_pane")); } catch (_) { return null; } })();
+  let pick = $state(saved && typeof saved === "object" ? saved : null);
+  const mine = $derived(pick && pick.id === app.id ? pick.pane : null);
+  const pane = $derived(mine === null ? "" : panes.some(([k]) => k === mine) ? mine : "");
+  function choose(k) { pick = { id: app.id, pane: pane === k ? "" : k }; try { sessionStorage.setItem("summary_pane", JSON.stringify(pick)); } catch (_) {} }
 </script>
 
 <section class="summary" aria-label="模型摘要">
@@ -91,9 +118,21 @@
     {#if d}
       {@const v = d.verify}
       <button type="button" class="vb {v.state}" aria-expanded={vOpen || v.state === "bad"} onclick={() => (vOpen = !vOpen)}>
-        {v.state === "ok" ? "✓ 已和實際模型核對" : v.state === "part" ? "✓ 參數量一致 · 部分權重名稱不同" : v.state === "bad" ? "⚠ 和實際模型不一致" : "未核對"}
+        <i class="dot" aria-hidden="true"></i>{v.state === "ok" ? "和實際模型一致" : v.state === "part" ? "參數量一致，部分權重名稱不同" : v.state === "bad" ? "和實際模型不一致" : "未核對"}
       </button>
+      <!-- 核對只有這一個入口：內建資料 → 讀 Hugging Face 比對；連不到就在這裡說，旁邊重試。讀過之後可以改回內建資料（不連網） -->
+      {#if v.state === "none" && app.configSrc === "preset" && INFO[app.id]}
+        {#if app.hfCheck === "fail"}
+          <span class="vfail" role="status" title="網路沒有連上，或瀏覽器擋住了對 huggingface.co 的連線">連不到 huggingface.co</span>
+          <button type="button" class="vgo" onclick={() => switchToHf(app.id)}>重試</button>
+        {:else}
+          <button type="button" class="vgo" disabled={app.hfCheck === "checking"} title="連到 huggingface.co 讀實際權重檔的 tensor 名稱和形狀，和推算的結果比對（不會下載權重）" onclick={() => switchToHf(app.id)}>{app.hfCheck === "checking" ? "連線中…" : "用 Hugging Face 核對"}</button>
+        {/if}
+      {:else if app.configSrc === "hf" && INFO[app.id] && !app.loading}
+        <button type="button" class="vgo" title="改用網站預先存好的 config 和 trace，不用連網" onclick={() => loadPreset(app.id)}>改回內建資料</button>
+      {/if}
     {/if}
+    <span class="srcw"><SourceBar /></span>
   </div>
   {#if d && (vOpen || d.verify.state === "bad")}
     {@const v = d.verify}
@@ -113,64 +152,78 @@
             </li>
           {/if}
         </ul>
-        {#if v.state === "part"}<p class="m">參數量對得上，但有些權重的名稱不同：可能只是命名習慣不同，也可能是實際的結構和圖上畫的不一樣（例如 q、k、v 三個 Linear 合併成一個 <code>qkv_proj</code>）。以「權重 Tensors」分頁的實際權重為準。</p>{/if}
-        <p class="m">{v.state === "part" ? "" : v.ok ? "一致代表層數、維度、每個權重的大小都對得上，可以放心看圖。" : "不一致代表模板可能漏掉或多算了某些結構，請以「權重 Tensors」或「實際 Trace」分頁為準。"}</p>
+        {#if v.state === "part"}<p class="m">參數量對得上，但有些權重的名稱不同：可能只是命名習慣不同，也可能是實際的結構和圖上畫的不一樣（例如 q、k、v 三個 Linear 合併成一個 <code>qkv_proj</code>）。以「權重」分頁的實際權重為準。</p>
+        {:else}<p class="m">{v.ok ? "一致代表層數、維度、每個權重的大小都對得上，可以放心看圖。" : `不一致代表模板可能漏掉或多算了某些結構，請以「權重」${app.trace?.status === "ok" ? "或「Trace」" : ""}分頁為準。`}</p>{/if}
       {:else}
-        <p class="m">這個模型沒有實際權重檔或 trace 可以比對，所以數字都是推算的，可能有誤差。</p>
+        <p class="m">{app.configSrc === "preset" && INFO[app.id] ? "內建資料沒有實際權重檔，這個模型也沒有 trace，所以數字都是推算的。按「用 Hugging Face 核對」會讀實際權重檔的 tensor 清單來比對（不會下載權重）。" : "這個模型沒有實際權重檔或 trace 可以比對，所以數字都是推算的，可能有誤差。"}</p>
       {/if}
     </div>
   {/if}
   {#if d}
     <div class="prec">
       <span class="gl">精度</span>
-      <div class="pseg" role="radiogroup" aria-label="精度">
+      <div class="pseg" role="radiogroup" aria-label="精度" {@attach radios}>
         {#each d.precOpts as o}
           <button type="button" role="radio" aria-checked={(d.pc?.id ?? null) === o.id} title={o.title} onclick={() => (app.precision = o.id)}>{o.l}{#if o.id === null}<span class="orig">原始</span>{/if}</button>
         {/each}
       </div>
-      <span class="ph">{d.pc ? `換成 ${d.pc.label} 時的估算：權重大小和記憶體跟著改` : "選別的精度，看權重大小和記憶體會變多少"}</span>
     </div>
     <div class="stats">
       <div class="grp">
         <span class="gl">規模</span>
-        <div class="row">{#each d.scale as [k, v, tip, sub]}<div class="st big" title={tip}><span class="k">{k}</span><span class="v">{v}</span>{#if sub}<span class="sub">{sub}</span>{/if}</div>{/each}</div>
+        <div class="row">
+          {#each d.scale as [k, v, tip, sub, to]}
+            {#if to}
+              <button type="button" class="st big go" title={tip} aria-controls="sum-pane" aria-expanded={pane === to} onclick={() => choose(to)}><span class="k">{k}</span><span class="v">{v}</span><span class="sub">{sub}</span></button>
+            {:else}
+              <div class="st big" title={tip}><span class="k">{k}</span><span class="v">{v}</span>{#if sub}<span class="sub">{sub}</span>{/if}</div>
+            {/if}
+          {/each}
+        </div>
       </div>
       <div class="grp">
         <span class="gl">維度</span>
-        <div class="row">{#each d.dims as [k, v, tip]}<div class="st" title={tip}><span class="k">{k}</span><span class="v">{v}</span></div>{/each}</div>
+        <div class="row dims" class:all={dimsAll}>{#each d.dims as [k, v, tip]}{@const tid = dimTerm(k, s)}<div class="st"><span class="k">{#if tid}<Term id={tid}>{k}</Term>{:else}{k}{/if}</span><span class="v" title={tip}>{v}</span></div>{/each}
+          {#if d.dims.length > 4}<button type="button" class="dmore" aria-expanded={dimsAll} onclick={() => (dimsAll = !dimsAll)}>{dimsAll ? "收起" : `其他 ${d.dims.length - 4} 項`}</button>{/if}</div>
       </div>
     </div>
 
     <div class="detail">
-      <div class="seg" role="tablist" aria-label="模型細節">
-        {#each panes as [k, l], i}
-          <button type="button" role="tab" data-k={k} id="sum-tab-{k}" aria-controls="sum-pane" aria-selected={pane === k} tabindex={pane === k ? 0 : -1}
-            onclick={() => choose(k)} onkeydown={e => key(e, i)}>{l}</button>
+      <div class="tabs" class:open={pane} role="group" aria-label="模型細節">
+        {#each panes as [k, l]}
+          <button type="button" aria-controls="sum-pane" aria-expanded={pane === k} onclick={() => choose(k)}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>{l}</button>
         {/each}
       </div>
-      <div class="pane" id="sum-pane" role="tabpanel" aria-labelledby="sum-tab-{pane}">
+      {#if pane}
+      <div class="pane" id="sum-pane">
         {#if pane === "layers"}
-          <p class="hint">一格一層，顏色是這一層用的 block 類型；點圖例可以在計算圖上找到那種層。</p>
           <LayerStrip />
         {:else if pane === "moe"}
           <MoePanel />
         {:else if pane === "quant" && q}
           <div class="quant">
             <span class="qh">{q.label}</span>
-            <span class="qn">Linear 權重以約 {q.bpw.toFixed(2)} bits / 權重存放（含 scale / zero point）；embedding、norm、{q.skip.length ? q.skip.join("、") + "、" : ""}router 等維持原本精度。計算圖上標 <b>{q.short}</b> 的是被量化的 Linear。</span>
+            <span class="qn">Linear 權重以約 {q.bpw.toFixed(2)} bits / 權重存放（含 scale / zero point）；embedding、norm、router{q.skip.length ? " 和下面列出的模組" : " 等"}維持原本精度。計算圖上標 <b>{q.short}</b> 的是被量化的 Linear。</span>
           </div>
           <SpecSections sections={[["量化設定", q.rows]]} />
+          {#if q.skipGroups?.length}
+            <section class="skip">
+              <h3>不量化的模組 <span class="cnt">{q.skip.length}</span></h3>
+              <ul class="mono">{#each q.skipGroups as g}<li><span>{g.name}</span>{#if g.n > 1}<span class="n">× {g.n}</span>{/if}</li>{/each}</ul>
+            </section>
+          {/if}
         {:else if pane === "mem"}
           <div class="inner">
             <h4>參數分布</h4>
             <ParamBar by={d.bd.by} total={d.total} />
             <h4>需要多少記憶體</h4>
-            <MemCalc w={d.wBytes} wLabel={d.wLabel} wHow={d.wHow} kv={d.kv} maxPos={s.maxPos} moe={!!s.moe} />
+            <MemCalc w={d.wBytes} wLabel={d.wLabel} wHow={d.wHow} kv={d.kv} maxPos={s.maxPos} moe={!!s.moe} alts={d.alts} curBpw={d.curBpw} />
           </div>
         {:else}
           <SpecSections sections={d.sections} />
         {/if}
       </div>
+      {/if}
     </div>
   {:else if !app.loading}
     <p class="note">沒有 config 可以顯示。</p>
@@ -178,58 +231,109 @@
 </section>
 
 <style>
-  .summary{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
-  .top{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline}
-  .name{font-family:var(--font-mono);font-size:1rem;font-weight:500;overflow-wrap:anywhere}
-  .arch{color:var(--muted);font-size:.85rem}
-  .qtag{font-size:.72rem;font-weight:700;color:var(--accent);border:1px solid var(--accent);border-radius:4px;padding:0 5px}
-  .prec{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
-  .pseg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--bg);max-width:100%;overflow-x:auto}
-  .pseg button{all:unset;cursor:pointer;padding:3px clamp(7px,2vw,12px);font-size:.8rem;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .summary{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);padding:16px 20px;display:flex;flex-direction:column;gap:16px}
+  .top{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
+  .name{font-family:var(--font-mono);font-size:var(--fs-title);font-weight:500;overflow-wrap:anywhere}
+  .arch{color:var(--muted);font-size:var(--fs-label)}
+  .qtag{font-size:var(--fs-meta);font-family:var(--font-mono);color:var(--fg);border:1px solid var(--line);border-radius:var(--r-sm);padding:0 6px}
+  .srcw{margin-left:auto;min-width:0}
+  @media (max-width:700px){ .srcw{margin-left:0;flex-basis:100%} }
+  /* 手機：模型類別名稱很長、自己佔一行，「架構細節」裡也有，這裡省掉，讓核對狀態和按鈕接在名稱下面同一行 */
+  @media (max-width:560px){ .arch{display:none} .name{flex-basis:100%} }
+  .prec{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+  .pseg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--panel);max-width:100%;overflow-x:auto}
+  .pseg button{all:unset;cursor:pointer;padding:4px clamp(8px,2vw,12px);font-size:var(--fs-label);color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums;transition:background-color .12s,color .12s}
+  @media (pointer:coarse){ .pseg button{display:inline-flex;align-items:center;min-height:38px} }
   .pseg button + button{border-left:1px solid var(--line)}
-  .pseg button:hover{color:var(--fg)}
-  .pseg button[aria-checked=true]{background:var(--accent);color:var(--accent-fg);font-weight:600}
+  .pseg button:hover{color:var(--fg);background:var(--bg)}
+  .pseg button[aria-checked=true]{background:var(--accent);color:var(--accent-fg)}
   .pseg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-  .orig{font-size:.66rem;margin-left:4px;opacity:.8}
-  .ph{font-size:.72rem;color:var(--muted)}
-  .stats{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:flex-start}
-  .grp{display:flex;flex-direction:column;gap:4px;min-width:0}
-  .grp+.grp{padding-left:28px;border-left:1px solid var(--line)}
-  .gl{font-size:.68rem;font-weight:600;letter-spacing:.08em;color:var(--muted)}
-  .row{display:flex;flex-wrap:wrap;gap:6px 22px}
-  .st{display:flex;flex-direction:column;min-width:0}
-  .k{color:var(--muted);font-size:.74rem}
-  .v{font-family:var(--font-mono);font-size:.98rem;font-weight:600;font-variant-numeric:tabular-nums}
-  .st.big .v{font-size:1.15rem}
-  .sub{font-size:.68rem;color:var(--muted)}
-  @media (max-width:700px){ .grp+.grp{padding-left:0;border-left:0;padding-top:10px;border-top:1px solid var(--line);width:100%} }
-  .detail{border:1px solid var(--line);border-radius:8px;overflow:hidden}
-  .seg{display:flex;flex-wrap:wrap;gap:2px;padding:4px;background:var(--bg);border-bottom:1px solid var(--line)}
-  .seg button{background:none;border:0;border-radius:6px;padding:5px 12px;font-size:.82rem;color:var(--muted);cursor:pointer}
-  .seg button:hover{color:var(--fg)}
-  .seg button[aria-selected=true]{background:var(--panel);color:var(--fg);font-weight:600;box-shadow:0 0 0 1px var(--line)}
-  .seg button:focus-visible{outline:2px solid var(--accent)}
-  .pane{padding:12px 14px;display:flex;flex-direction:column;gap:10px;min-width:0}
-  .hint{margin:0;font-size:.76rem;color:var(--muted)}
-  .quant{display:flex;flex-direction:column;gap:4px;font-size:.84rem;line-height:1.6;max-width:72ch}
-  .qh{font-weight:600}
+  .pseg button[aria-checked=true]:focus-visible{outline-color:var(--accent-fg);outline-offset:-4px}
+  .orig{font-size:var(--fs-meta);margin-left:4px;opacity:.7}
+  /* 規模和維度：維度放得進同一列（不換行）時並排，放不下就整組換到下一列佔滿寬度，不會在左下角留一塊空白。
+     兩組之間的直線是每組自己的左邊框；換到下一列開頭的那組，邊框落在左邊 33px 外，被 clip-path 切掉 */
+  .stats{display:flex;flex-wrap:wrap;row-gap:16px;margin-left:-33px;clip-path:inset(-100vh -100vw -100vh 33px)}
+  .grp{display:flex;flex-direction:column;gap:6px;min-width:0}
+  .stats>.grp{flex:0 0 auto;max-width:100%;padding-left:32px;margin-right:32px;border-left:1px solid var(--line)}
+  .stats>.grp:last-child{flex:1 0 auto;margin-right:0}
+  .gl{font-size:var(--fs-label);color:var(--muted)}
+  .row{display:flex;flex-wrap:wrap;gap:8px 24px}
+  .st{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .k{color:var(--muted);font-size:var(--fs-label)}
+  .v{font-family:var(--font-mono);font-size:var(--fs-body);font-weight:500;font-variant-numeric:tabular-nums}
+  .st.big .v{font-size:var(--fs-stat);line-height:1.2}
+  .go{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:2px;min-width:0;border-radius:var(--r-sm)}
+  .go .v{text-decoration:underline;text-decoration-color:var(--line);text-decoration-thickness:1px;text-underline-offset:5px;transition:text-decoration-color .12s}
+  .go:hover .v,.go[aria-expanded=true] .v{text-decoration-color:currentColor}
+  .go:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+  .sub{font-size:var(--fs-meta);color:var(--muted)}
+  @media (max-width:700px){ .stats{flex-direction:column;margin-left:0;clip-path:none;row-gap:12px} .stats>.grp{padding-left:0;margin-right:0;border-left:0} .grp+.grp{padding-left:0;border-left:0;padding-top:12px;border-top:1px solid var(--line);width:100%} }
+  /* 手機：卡片收緊，規模的三個數字排成一列，讓計算圖早一點出現 */
+  /* 維度：手機只列前 4 項，其他收在「其他 N 項」後面；桌面全部列出，按鈕不顯示 */
+  .dmore{display:none}
+  @media (max-width:560px){
+    .dims:not(.all) > .st:nth-of-type(n+5){display:none}
+    .dmore{all:unset;display:inline-flex;align-items:flex-end;cursor:pointer;font-size:var(--fs-label);color:var(--fg);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;min-height:40px}
+    .dmore:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--r-sm)}
+    .summary{padding:12px 16px;gap:12px}
+    .summary .detail{margin-inline:-16px;padding-inline:16px;margin-bottom:-12px}
+    .stats{gap:8px}
+    .grp:first-child .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px;width:100%}
+    .grp:first-child{width:100%}
+    /* MoE 模型有四個數字：排成 2 × 2，不要剩一個落單 */
+    .grp:first-child .row:has(> :nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}
+    .st.big .v{font-size:var(--fs-title)}
+    .grp+.grp{padding-top:8px}
+    /* 細節分頁排成一列，放不下時左右滑 */
+    .detail .tabs{flex-wrap:nowrap;gap:20px;overflow-x:auto;scrollbar-width:none;margin-inline:-16px;padding-inline:16px}
+    .detail .tabs::-webkit-scrollbar{display:none}
+    .detail .tabs button{flex:none}
+  }
+  .detail{border-top:1px solid var(--line);margin-inline:-20px;padding-inline:20px}
+  .detail{margin-bottom:-16px}
+  .tabs{display:flex;flex-wrap:wrap;gap:24px}
+  .tabs.open{border-bottom:1px solid var(--line)}
+  /* 細節列是一排展開開關（不是分頁）：chevron 在前、打開時轉向下並變墨色，不畫分頁的底線，和下面計算圖／權重／Trace 的分頁區分 */
+  .tabs button{all:unset;cursor:pointer;padding:10px 0;font-size:var(--fs-label);color:var(--muted);display:inline-flex;align-items:center;gap:4px;transition:color .12s}
+  .tabs button:hover{color:var(--fg)}
+  .tabs svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.5;transition:transform .15s}
+  .tabs button[aria-expanded=true]{color:var(--fg);font-weight:500}
+  .tabs button[aria-expanded=true] svg{transform:rotate(90deg)}
+  .tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--r-sm)}
+  .pane{padding:16px 0 20px;display:flex;flex-direction:column;gap:12px;min-width:0}
+  .quant{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-ui);line-height:1.6;max-width:72ch}
+  .qh{font-weight:500}
   .qn{color:var(--muted)}
-  .inner{display:flex;flex-direction:column;gap:10px}
-  h4{margin:0;font-size:.76rem;color:var(--muted);font-weight:600}
-  .tables{display:flex;flex-wrap:wrap;gap:12px 40px;align-items:flex-start}
-  .mem{border-collapse:collapse;font-size:.82rem;width:fit-content;max-width:100%}
-  .mem th,.mem td{padding:3px 16px 3px 0;text-align:left;font-variant-numeric:tabular-nums}
-  .mem th{color:var(--muted);font-weight:500;border-bottom:1px solid var(--line)}
-  .mem tr.cur td{color:var(--accent);font-weight:600}
-  .vb{all:unset;cursor:pointer;font-size:.74rem;border:1px solid currentColor;border-radius:10px;padding:0 8px;line-height:1.6}
-  .vb:focus-visible{outline:2px solid var(--accent)}
-  .vb.ok{color:var(--ok)} .vb.bad{color:var(--warn)} .vb.none{color:var(--muted)} .vb.part{color:var(--accent)}
+  /* 不量化的模組：層號合併成 N 的模式清單，次數靠右對齊 */
+  .skip{margin-top:4px}
+  .skip h3{margin:0 0 6px;font-size:var(--fs-body);font-weight:500;padding-bottom:4px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:8px}
+  .skip .cnt{font-family:var(--font-mono);font-size:var(--fs-label);color:var(--muted);font-variant-numeric:tabular-nums}
+  .skip ul{list-style:none;margin:0;padding:0;columns:440px;column-gap:32px;font-size:var(--fs-label);line-height:1.7}
+  .skip li{display:flex;gap:12px;break-inside:avoid;min-width:0}
+  .skip li>span:first-child{overflow-wrap:anywhere;min-width:0}
+  .skip .n{flex:none;color:var(--muted);font-variant-numeric:tabular-nums}
+  .inner{display:flex;flex-direction:column;gap:12px}
+  h4{margin:0;font-size:var(--fs-ui);color:var(--fg);font-weight:500}
+  h4 ~ h4{margin-top:12px}
+  .vb{all:unset;cursor:pointer;font-size:var(--fs-label);display:inline-flex;align-items:center;gap:6px;color:var(--muted);border-bottom:1px dotted var(--line);line-height:1.5}
+  .vb:hover{color:var(--fg)}
+  @media (pointer:coarse){ .vb{min-height:40px;border-bottom:0;text-decoration:underline dotted var(--line);text-underline-offset:4px} }
+  .vb:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--r-sm)}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--edge);flex:none}
+  .vb.ok .dot{background:var(--ok)} .vb.bad .dot{background:var(--warn)} .vb.part .dot{background:var(--mlp)}
+  .vb.bad{color:var(--warn)}
+  .vfail{font-size:var(--fs-label);color:var(--warn);line-height:1.5}
+  .vgo{all:unset;cursor:pointer;font-size:var(--fs-label);color:var(--fg);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;line-height:1.5}
+  .vgo:hover:not(:disabled){text-decoration-color:currentColor}
+  .vgo:disabled{color:var(--muted);cursor:progress}
+  .vgo:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--r-sm)}
+  @media (pointer:coarse){ .vgo{min-height:40px;display:inline-flex;align-items:center} }
   .nl{margin-top:2px;overflow-wrap:anywhere}
   .vexp li.part{color:var(--fg)}
-  .vexp{font-size:.8rem;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;display:flex;flex-direction:column;gap:4px}
+  .vexp{font-size:var(--fs-label);background:var(--bg);border:1px solid var(--line);border-radius:var(--r);padding:8px 12px;display:flex;flex-direction:column;gap:4px}
   .vexp p{margin:0;line-height:1.55}
   .vexp ul{margin:0;padding-left:18px}
   .vexp li.bad{color:var(--warn)}
   .vexp .m{color:var(--muted)}
-  .vexp code{font-family:var(--font-mono);font-size:.76rem}
+  .vexp code{font-family:var(--font-mono);font-size:var(--fs-label)}
 </style>

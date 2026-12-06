@@ -58,19 +58,19 @@
 
 <style>
   .strip{display:flex;flex-direction:column;gap:8px}
-  .row{display:grid;grid-template-columns:78px 1fr;gap:3px 10px;align-items:center}
-  .rl{font-size:.75rem;color:var(--muted);display:flex;flex-direction:column;line-height:1.2}
-  .rl small{font-size:.68rem;opacity:.8}
+  .row{display:grid;grid-template-columns:104px 1fr;gap:3px 10px;align-items:center}
+  .rl{font-size:var(--fs-label);color:var(--muted);display:flex;flex-direction:column;line-height:1.2}
+  .rl small{font-size:var(--fs-meta)}
   .measure{grid-column:2;height:0;max-width:720px}
-  .lg{grid-column:2;display:flex;flex-wrap:wrap;gap:2px 14px;font-size:.78rem}
+  .lg{grid-column:2;display:flex;flex-wrap:wrap;gap:2px 14px;font-size:var(--fs-label)}
   .it{all:unset;display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:var(--fg)}
   .it:disabled{cursor:default}
   .it:not(:disabled):hover{color:var(--accent)}
-  .it:focus-visible{outline:2px solid var(--accent);border-radius:3px}
-  .it i{width:9px;height:9px;border-radius:2px;display:inline-block}
+  .it:focus-visible{outline:2px solid var(--accent);border-radius:var(--r-xs)}
+  .it i{width:10px;height:10px;border-radius:var(--r-xs);display:inline-block}
   .it i.dot{border-radius:50%;background:var(--fg);width:6px;height:6px}
   .it b{font-weight:600;font-variant-numeric:tabular-nums}
-  .rg{color:var(--muted);font-size:.72rem}
+  .rg{color:var(--muted);font-size:var(--fs-meta)}
   .mk{cursor:default;color:var(--muted)}
   @media (max-width:560px){ .row{grid-template-columns:1fr} .lg,.measure{grid-column:1} }
 </style>

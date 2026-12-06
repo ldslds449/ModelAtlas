@@ -1,4 +1,4 @@
-<!-- 「權重 Tensors」分頁：邏輯權重（量化的 qweight / scales… 合併回原本的權重），可切換看實際存的 tensor -->
+<!-- 「權重」分頁：邏輯權重（量化的 qweight / scales… 合併回原本的權重），可切換看實際存的 tensor -->
 <script>
   import { app, setTensorFold } from "../lib/app.svelte.js";
   import { fmtBytes } from "../lib/format.js";
@@ -26,11 +26,11 @@
     <div class="bar">
       <p class="src">
         {#if real}
-          來源：實際的 safetensors header（{real.shards} 個檔案、{real.tensors.length.toLocaleString()} 個 tensor、約 {fmtBytes(real.bytes)}）。
-          {#if q && !stored}量化的權重（{q.label}）已把 qweight / scale 等合併回原本的權重，shape 是還原後的維度，大小含 scale。{/if}
+          <span>實際 safetensors</span><span>{real.shards} 個檔案</span><span>{real.tensors.length.toLocaleString()} 個 tensor</span><span>{fmtBytes(real.bytes)}</span>
+          {#if q && !stored}<span title="qweight / scale 等已合併回原本的權重，shape 是還原後的維度，大小含 scale">{q.label}，已合併回原本的權重</span>{/if}
         {:else}
-          來源：由 config 和模板推算（{list.length.toLocaleString()} 個權重，約 {fmtBytes(total)}）。名稱沿用 checkpoint 常見命名，實際檔案可能不同；
-          dtype {dtype || q ? "是依 config 推定的（標 *）" : "未知（config 沒寫）"}{q ? `；Linear 權重以 ${q.label} 計算` : ""}。
+          <span title="名稱沿用 checkpoint 常見命名，實際檔案可能不同">由 config 推算</span><span>{list.length.toLocaleString()} 個權重</span><span>{fmtBytes(total)}</span>
+          <span>{dtype || q ? "* dtype 依 config 推算" : "dtype 未知"}{q ? `，Linear 以 ${q.label} 計算` : ""}</span>
         {/if}
       </p>
       <div class="tgs">
@@ -40,7 +40,7 @@
     </div>
     <div class="scroll">
       <div class="tt">
-        <div class="r hd"><span>名稱</span><span>Shape（維度）</span><span>dtype</span><span style="text-align:right">大小</span></div>
+        <div class="r hd"><span>名稱</span><span>Shape</span><span>dtype</span><span style="text-align:right">大小</span></div>
         {#each roots as k (k.kind + k.key + (k.from ?? ""))}
           {#if k.kind === "node"}<TensorTree node={k.node} name={k.key} fold={app.tensorFold} />{/if}
         {/each}
@@ -51,15 +51,29 @@
 </div>
 
 <style>
-  .tensors{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+  .tensors{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);padding:16px 20px;display:flex;flex-direction:column;gap:12px}
   .bar{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between}
   .tgs{display:flex;flex-wrap:wrap;gap:6px 16px}
-  .src{font-size:.8rem;color:var(--muted);margin:0;flex:1 1 380px}
+  .src{font-size:var(--fs-label);color:var(--muted);margin:0;flex:1 1 380px;display:flex;flex-wrap:wrap;gap:2px 0}
+  .src span+span::before{content:"·";margin-inline:8px;color:var(--edge)}
   .scroll{overflow-x:auto}
-  .tt{font-family:var(--font-mono);font-size:.8rem;min-width:640px}
+  .tt{font-family:var(--font-mono);font-size:var(--fs-label);min-width:640px}
   .tt :global(.r){display:grid;grid-template-columns:minmax(280px,1fr) 190px 76px 80px;gap:10px;padding:1px 0;align-items:baseline}
   .tt :global(.r .s){color:var(--text)}
-  .tt :global(.r .d){color:var(--muted);font-size:.72rem}
-  .tt :global(.r .p){text-align:right;font-variant-numeric:tabular-nums;color:var(--muted);font-size:.74rem}
-  .hd{font-family:var(--font-body);font-size:.72rem;letter-spacing:.05em;color:var(--muted);text-transform:uppercase;font-weight:600;border-bottom:1px solid var(--line);padding-bottom:4px;margin-bottom:4px}
+  .tt :global(.r .d){color:var(--muted);font-size:var(--fs-meta)}
+  .tt :global(.r .p){text-align:right;font-variant-numeric:tabular-nums;color:var(--muted);font-size:var(--fs-label)}
+  /* 窄螢幕：每個權重兩行，第一行名稱和大小，第二行 shape 和 dtype，不用左右捲 */
+  @media (max-width:560px){
+    .tensors{padding:12px 14px}
+    .tt{min-width:0}
+    .tt :global(.r){grid-template-columns:minmax(0,1fr) auto;gap:0 12px}
+    .tt :global(.r .n){overflow-wrap:anywhere}
+    .tt :global(.r .s){grid-column:1;color:var(--muted);font-size:var(--fs-label);padding-left:1.1em}
+    .tt :global(.r .d){grid-column:2;grid-row:2;text-align:right}
+    .tt :global(.r .p){grid-column:2;grid-row:1}
+    .tt :global(.r .s:empty),.tt :global(.r .d:empty),.hd span:nth-child(2),.hd span:nth-child(3){display:none}
+    .tt :global(.leaf){padding:2px 0 4px}
+    .tt :global(.kids){padding-left:10px}
+  }
+  .hd{font-family:var(--font-body);font-size:var(--fs-label);color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:4px;margin-bottom:4px}
 </style>

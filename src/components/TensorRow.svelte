@@ -1,4 +1,4 @@
-<!-- 權重表的一列（葉節點）。dtype 是推定的（沒有 header）時加 *；量化權重標 tag，hover 看實際存了哪些 tensor。 -->
+<!-- 權重表的一列（葉節點）。dtype 是推算的（沒有 header）時加 *；量化權重標 tag，hover 看實際存了哪些 tensor。 -->
 <script>
   import { fmtShape, fmtBytes, fmtP, prod } from "../lib/format.js";
   let { t } = $props();

@@ -14,7 +14,7 @@
 
 <div class="dir">
   <button type="button" class="r sum" aria-expanded={open} onclick={() => (open = !open)}>
-    <span class="n"><span class="tw">{open ? "▾" : "▸"}</span>{name}</span><span class="s"></span><span class="d"></span><span class="p">{fmtBytes(treeBytes(node))}</span>
+    <span class="n"><svg class="tw" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>{name}</span><span class="s"></span><span class="d"></span><span class="p">{fmtBytes(treeBytes(node))}</span>
   </button>
   {#if open}
     <div class="kids">
@@ -31,7 +31,8 @@
   .sum{all:unset;cursor:pointer;width:100%;box-sizing:border-box}
   .sum:focus-visible{outline:2px solid var(--accent)}
   .sum:hover .n{color:var(--accent)}
-  .tw{color:var(--muted);display:inline-block;width:1.1em}
+  .tw{width:.9em;height:.9em;margin-right:.2em;vertical-align:-.1em;fill:none;stroke:var(--muted);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transition:transform .12s ease-out}
+  .sum[aria-expanded="true"] .tw{transform:rotate(90deg)}
   .kids{padding-left:16px;border-left:1px solid var(--line);margin-left:5px}
   .same .n{color:var(--muted);padding-left:1.1em;font-style:italic}
 </style>

@@ -40,7 +40,7 @@ export default {
     const H = c.hidden_size, L = c.num_hidden_layers, nh = c.num_attention_heads;
     if (!H || !L || !nh) throw new Error(`無法從 config 讀出 hidden_size / num_hidden_layers / num_attention_heads（model_type = ${mt || "未知"}）。`);
     const V = VARIANTS[mt];
-    if (!V) warnings.push(`model_type「${mt}」沒有專屬模板，先用通用 decoder 模板畫，細節可能不準。請對照「權重 Tensors」分頁的實際權重。`);
+    if (!V) warnings.push(`model_type「${mt}」沒有專屬模板，先用通用 decoder 模板畫，細節可能不準。請對照「權重」分頁的實際權重。`);
     const v = V || {};
     const llama4 = mt === "llama4_text", muse = mt === "muse_glimmer_text";
     if (!v.mla && (c.kv_lora_rank || c.q_lora_rank)) warnings.push("通用模板以一般 attention 顯示，沒有畫出這個模型的 KV 低秩壓縮或稀疏注意力。");

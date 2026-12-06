@@ -5,7 +5,7 @@
  */
 import { fmtP, fmtBytes } from "./format.js";
 import { archOf, expectedTensors } from "./model.js";
-import { moeStats } from "./summary.js";
+import { moeStats, isExtraTensor } from "./summary.js";
 import { quantInfo, splitQuantizable, SCHEMES } from "./quant.js";
 import { prod } from "./format.js";
 import { TOPICS, k } from "./keypointTopics.js";
@@ -15,10 +15,13 @@ const kb = b => fmtBytes(b);
 /** KV cache（bf16、每 token 的 bytes），由架構檔的 kv() 提供；encoder（BERT）沒有 */
 export function kvInfo(s){ const A=archOf(s); return A.kv ? A.kv(s) : null; }
 
-/** 回傳 {infer: {sub, text}[], train: {sub, text}[]} */
-export function keyPoints(s, graph, cfg = null){
+/**
+ * 回傳 {infer: {sub, text}[], train: {sub, text}[]}
+ * tensors：和摘要卡同一份權重清單（有實際 header 時用實際的），讓兩邊的參數量、啟用參數一致；沒給就用模板推算
+ */
+export function keyPoints(s, graph, cfg = null, tensors = null){
   const A = archOf(s), kv = kvInfo(s);
-  const list = expectedTensors(graph).filter(t => !/^mtp\./.test(t.name));
+  const list = (tensors?.length ? tensors : expectedTensors(graph)).filter(t => !isExtraTensor(t.name, s));
   const total = list.reduce((a, t) => a + prod(t.shape), 0);
   const ms = s.moe ? moeStats(s, list) : null;
   const active = ms ? ms.active : total;

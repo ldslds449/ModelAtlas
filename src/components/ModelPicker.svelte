@@ -1,8 +1,8 @@
 <!--
   選模型的兩種方式：
-   1. 直接輸入 Hugging Face 名稱（例如 Qwen/Qwen2.5-VL-7B-Instruct），按 Enter 或「載入」
-   2. 打開選單，從內建範例 / 有 trace 的模型 / Hugging Face 搜尋結果中選；上方的系列按鈕可以只看某個系列
-  同一個輸入框兼做搜尋：打字時選單會即時篩選。
+   1. 直接輸入 Hugging Face 名稱（例如 Qwen/Qwen2.5-VL-7B-Instruct），按 Enter 載入
+   2. 打開選單，從最近看過 / 內建範例 / 有 trace 的模型 / Hugging Face 搜尋結果中選；上方的系列按鈕可以只看某個系列（模型少的系列收在「更多」）
+  同一個輸入框兼做搜尋：打字時選單會即時篩選。在頁面任何地方按 / 可以跳到這個輸入框。
 -->
 <script>
   import { app, loadModel, loadPreset } from "../lib/app.svelte.js";
@@ -10,36 +10,80 @@
   import { FAMILIES, MODALITY, modalities } from "../lib/modelData.js";
   import { searchModels } from "../lib/hf.js";
   import ModelList from "./ModelList.svelte";
+  import { untrack } from "svelte";
 
   let q = $state(app.id), open = $state(false), active = $state(-1), input = $state();
   let hf = $state.raw([]), hfStatus = $state(""), timer, ctrl;
   /** 系列篩選（"" = 全部） */
-  let fam = $state("");
-  const famList = FAMILIES.filter(f => MODELS.some(m => m.family === f.id));
-  const famTitle = Object.fromEntries(FAMILIES.map(f => [f.id, f.title.toLowerCase()]));
+  let fam = $state(""), moreFams = $state(false);
+  // Qwen 的各代合成一個按鈕（清單裡仍依代分組），其他系列各一個
+  const isQwen = id => id.startsWith("qwen");
+  const famOf = m => isQwen(m.family) ? "qwen" : m.family;
+  const famCount = MODELS.reduce((c, m) => (c[famOf(m)] = (c[famOf(m)] || 0) + 1, c), {});
+  // 按鈕用短名稱（清單的分組標題仍用全名）
+  const SHORT = { lfm: "LFM" };
+  const famList = [{ id: "qwen", title: "Qwen" }, ...FAMILIES.filter(f => !isQwen(f.id)).map(f => ({ ...f, title: SHORT[f.id] || f.title }))].filter(f => famCount[f.id]);
+  // 模型最多的 7 個系列直接顯示（維持原本順序），其他收在「更多」
+  const MAIN = 7;
+  const mainFams = new Set([...famList].sort((a, b) => famCount[b.id] - famCount[a.id]).slice(0, MAIN).map(f => f.id));
+  const shownFams = $derived(famList.filter(f => moreFams || mainFams.has(f.id) || f.id === fam));
+  const inFam = m => !fam || famOf(m) === fam;
+  const famTitle = Object.fromEntries(FAMILIES.map(f => [f.id, f.title]));
   $effect(() => { q = app.id; });
+
+  // 最近看過：成功畫出圖的模型，最新的在前，最多 5 個，記在這個瀏覽器
+  const RECENT_KEY = "recent_models", RECENT_MAX = 5;
+  let recent = $state((() => { try { const r = JSON.parse(localStorage.getItem(RECENT_KEY)); return Array.isArray(r) ? r.filter(x => typeof x === "string").slice(0, RECENT_MAX) : []; } catch (_) { return []; } })());
+  $effect(() => {
+    const id = app.id;
+    if (!app.graph || !id || untrack(() => recent[0]) === id) return;
+    recent = [id, ...untrack(() => recent).filter(x => x !== id)].slice(0, RECENT_MAX);
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify(recent)); } catch (_) {}
+  });
 
   const tagsFor = (id, extra = []) => {
     const m = INFO[id], c = m?.config;
     return [
-      ...(m ? modalities(m).map(x => ({ k: "mod " + x, text: MODALITY[x] })) : []),
+      // 只有文字的模型不標（大多數都是），多模態才列出支援的輸入
+      ...(m && modalities(m).some(x => x !== "text") ? modalities(m).map(x => ({ k: "mod " + x, text: MODALITY[x] })) : []),
       ...(c?.quantization_config ? [{ k: "q", text: String(c.quantization_config.quant_method).toUpperCase() }] : []),
       ...(app.traceIds.includes(id) ? [{ k: "tr", text: "Trace" }] : []),
       ...(m?.note ? [{ k: "ex", text: "推測 config" }] : []),
       ...extra];
   };
 
+  // 搜尋：忽略大小寫和空白、- _ /，查詢拆成詞，每個詞都要出現在名稱裡某一段的開頭
+  // （段落 = 分隔符號之後、字母和數字交界處；版本號裡的點保留）。
+  // 「llama 3」「qwen 2.5 7b」「gemma3」都找得到，但「3」不會配到 13b、「7b」不會配到 57B
+  function tok(s) {
+    s = s.toLowerCase();
+    let out = "", sep = true, prev = "";
+    const starts = new Set();
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i], vdot = c === "." && /\d/.test(s[i - 1] || "") && /\d/.test(s[i + 1] || "");
+      if (!vdot && /[\s\-_./:]/.test(c)) { sep = true; continue; }
+      if (sep || (prev !== "." && c !== "." && /\d/.test(c) !== /\d/.test(prev))) starts.add(out.length);
+      out += c; prev = c; sep = false;
+    }
+    return { out, starts };
+  }
+  const tokCache = new Map();
+  const tokOf = s => tokCache.get(s) ?? (tokCache.set(s, tok(s)), tokCache.get(s));
+  const hasWord = ({ out, starts }, w) => { for (let i = out.indexOf(w); i >= 0; i = out.indexOf(w, i + 1)) if (starts.has(i)) return true; return false; };
+  const showAll = $derived(!q.trim() || q.trim().toLowerCase() === app.id.toLowerCase());
+  const words = $derived(showAll ? [] : q.split(/[\s/]+/).map(w => tok(w).out).filter(Boolean));
+  // 也比對系列名稱（例如打「mixtral」或「liquid」）
+  const hits = (id, family) => words.every(w => hasWord(tokOf(id), w) || (!!family && hasWord(tokOf(famTitle[family] || ""), w)));
+
   const groups = $derived.by(() => {
-    const k = q.trim().toLowerCase();
-    const showAll = !k || k === app.id.toLowerCase();
-    const match = id => showAll || id.toLowerCase().includes(k);
-    // 搜尋也比對系列名稱（例如打「mixtral」或「llava」）
-    const pi = MODELS.filter(m => (!fam || m.family === fam) && (match(m.id) || (!showAll && famTitle[m.family].includes(k)))).map(m => ({ id: m.id, preset: true, family: m.family, tags: tagsFor(m.id) }));
-    const traced = fam ? [] : app.traceIds.filter(id => !INFO[id] && match(id)).map(id => ({ id, tags: tagsFor(id) }));
+    const pi = MODELS.filter(m => inFam(m) && hits(m.id, m.family)).map(m => ({ id: m.id, preset: true, family: m.family, tags: tagsFor(m.id) }));
+    const traced = fam ? [] : app.traceIds.filter(id => !INFO[id] && hits(id)).map(id => ({ id, tags: tagsFor(id) }));
     const known = new Set([...MODELS.map(m => m.id), ...app.traceIds]);
     const fromHf = showAll || fam ? [] : hf.filter(m => !known.has(m.id)).map(m => ({ id: m.id, tags: [
       ...(m.pipeline ? [{ k: "", text: m.pipeline }] : []), ...(m.downloads ? [{ k: "", text: "↓ " + fmtN(m.downloads) }] : [])] }));
+    const rec = showAll && !fam ? recent.map(id => ({ id, preset: !!INFO[id], tags: tagsFor(id) })) : [];
     return [
+      { title: "最近看過", items: rec },
       ...FAMILIES.map(g => ({ title: g.title, items: pi.filter(i => i.family === g.id) })),
       { title: "有 Trace 的模型", items: traced },
       { title: "Hugging Face 搜尋", items: fromHf }];
@@ -73,17 +117,27 @@
     else if (e.key === "ArrowUp"){ e.preventDefault(); active = Math.max(-1, active - 1); }
     else if (e.key === "Escape"){ open = false; active = -1; }
   }
+  let focused = $state(false);
+  // 按 / 跳到模型輸入框（正在輸入文字時不攔截）
+  function globalKey(e){
+    if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+    const t = e.target, tag = t?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || t?.isContentEditable) return;
+    e.preventDefault(); input?.focus(); input?.select(); open = true;
+  }
   function toggleMenu(){ open = !open; active = -1; if (open) { input.focus(); input.select(); } }
 </script>
 
+<svelte:window onkeydown={globalKey} />
 {#if open}<div class="scrim" aria-hidden="true" onmousedown={() => { open = false; active = -1; }}></div>{/if}
 <form class="picker" onsubmit={submit} autocomplete="off">
   <div class="combo">
     <input bind:this={input} class="input" type="text" bind:value={q} spellcheck="false"
-      placeholder="選一個內建模型，或輸入任何 Hugging Face 模型名稱（例如 Qwen/Qwen2.5-VL-7B-Instruct）"
+      placeholder="模型名稱，例如 Qwen/Qwen2.5-7B"
       role="combobox" aria-label="模型名稱或搜尋" aria-expanded={open} aria-controls="model-list" aria-autocomplete="list"
       aria-activedescendant={active >= 0 ? `model-list-${active}` : undefined}
-      oninput={() => { open = true; active = -1; search(); }} onkeydown={key} onblur={() => setTimeout(() => (open = false), 120)} />
+      oninput={() => { open = true; active = -1; search(); }} onkeydown={key} onfocus={() => (focused = true)} onblur={() => { focused = false; setTimeout(() => (open = false), 120); }} />
+    {#if app.loading}<span class="st" aria-live="polite">載入中…</span>{:else if !focused}<kbd class="kbd st" title="按 / 跳到這裡">/</kbd>{/if}
     <button type="button" class="menu-btn" aria-label="打開模型選單" aria-expanded={open} onmousedown={e => e.preventDefault()} onclick={toggleMenu}>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
     </button>
@@ -91,31 +145,37 @@
       <div class="pop">
         <div class="fams" role="group" aria-label="依模型系列篩選">
           <button type="button" class="fam" aria-pressed={fam === ""} onmousedown={e => e.preventDefault()} onclick={() => { fam = ""; active = -1; }}>全部</button>
-          {#each famList as f}
+          {#each shownFams as f (f.id)}
             <button type="button" class="fam" aria-pressed={fam === f.id} onmousedown={e => e.preventDefault()} onclick={() => { fam = fam === f.id ? "" : f.id; active = -1; }}>{f.title}</button>
           {/each}
+          {#if famList.length > MAIN}
+            <button type="button" class="fam more" aria-expanded={moreFams} onmousedown={e => e.preventDefault()} onclick={() => (moreFams = !moreFams)}>{moreFams ? "收起" : "更多"}</button>
+          {/if}
         </div>
-        <ModelList {groups} {active} onpick={pick} status={hfStatus} listId="model-list" /></div>
+        <ModelList {groups} {active} current={app.id} reveal={showAll} onpick={pick} status={hfStatus} listId="model-list" /></div>
     {/if}
   </div>
-  <button class="btn primary" type="submit" disabled={app.loading}>{app.loading ? "載入中…" : "載入"}</button>
 </form>
 
 <style>
-  .picker{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-  .combo{position:relative;flex:1 1 200px;display:flex;min-width:0;z-index:31}
+  .picker{display:flex;align-items:center;min-width:0}
+  .combo{position:relative;flex:1 1 auto;display:flex;min-width:0;z-index:31}
   /* 選單打開時把後面的頁面調暗，讓選單的邊界清楚 */
   .scrim{position:fixed;inset:0;z-index:30;background:var(--scrim);animation:fade .12s ease-out}
   @keyframes fade{from{opacity:0}}
-  .combo .input{flex:1;min-width:0;font-family:var(--font-mono);font-size:.9rem;padding-right:38px}
-  .menu-btn{position:absolute;right:1px;top:1px;bottom:1px;width:34px;border:0;border-left:1px solid var(--line);background:var(--panel);border-radius:0 6px 6px 0;display:grid;place-items:center;color:var(--muted)}
+  .combo .input{flex:1;min-width:0;font-family:var(--font-mono);font-size:var(--fs-ui);padding-right:72px}
+  .st{position:absolute;right:44px;top:50%;transform:translateY(-50%);pointer-events:none;font-size:var(--fs-label);color:var(--muted)}
+  kbd.st{font-size:var(--fs-meta)}
+  /* 觸控裝置沒有實體鍵盤的 / 快捷鍵 */
+  @media (hover:none) and (pointer:coarse){ kbd.st{display:none} .combo .input{padding-right:44px} }
+  .menu-btn{position:absolute;right:1px;top:1px;bottom:1px;width:34px;border:0;border-left:1px solid var(--line);background:var(--panel);border-radius:0 var(--r) var(--r) 0;display:grid;place-items:center;color:var(--muted)}
   .menu-btn:hover{color:var(--fg)}
   .menu-btn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6}
   .menu-btn[aria-expanded="true"] svg{transform:rotate(180deg)}
   .fams{display:flex;flex-wrap:wrap;gap:4px;padding:8px 10px;border-bottom:1px solid var(--line)}
-  .fam{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:999px;padding:1px 10px;font-size:.76rem;cursor:pointer}
+  .fam{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:var(--r-sm);padding:2px 8px;font-size:var(--fs-label);cursor:pointer}
   .fam:hover{color:var(--fg)}
-  .fam[aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--panel))}
-  .pop{--panel:var(--raised);position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;background:var(--panel);border:1px solid color-mix(in srgb,var(--fg) 22%,var(--line));border-radius:10px;
-    box-shadow:0 2px 6px #0000001f,0 16px 40px #00000038;overflow:hidden}
+  .fam[aria-pressed=true]{border-color:var(--fg);color:var(--fg);background:var(--bg)}
+  .pop{--panel:var(--raised);position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;background:var(--panel);border:1px solid color-mix(in srgb,var(--fg) 22%,var(--line));border-radius:var(--r-lg);
+    box-shadow:0 1px 2px #0000001a,0 12px 32px #00000026;overflow:hidden}
 </style>

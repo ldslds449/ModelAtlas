@@ -1,58 +1,86 @@
 /* 全域：顏色 token、基本元素、共用的 class。各元件自己的樣式寫在 .svelte 裡。 */
 :root{
-  --bg:#f5f6f8; --panel:#ffffff; --fg:#16202c; --muted:#5a6575; --line:#d8dde5; --edge:#8a94a3;
-  --accent:#2f5bd3; --accent-fg:#ffffff;
+  --bg:#f6f5f1; --panel:#fffefb; --fg:#1f1d1a; --muted:#625e57; --line:#e0dcd3; --edge:#8f897e;
+  --accent:#26231f; --accent-fg:#fffefb;
   --attn:#7a4cc2; --attn-bg:#f1eafb;
   --mlp:#b0670b; --mlp-bg:#fcf1e1;
+  /* 同一色相的變體（每層結構色條用）：越淺 = 看的範圍越小或越便宜。attn-2 sliding／window，attn-3 線性、卷積、Mamba；mlp-2 dense FFN */
+  --attn-2:#a483e0; --attn-3:#c9b3f0; --mlp-2:#dca259;
   --norm:#147a6e; --norm-bg:#e2f4f1;
   --emb:#2f5bd3; --emb-bg:#e6ecfb;
   --rope:#b23a6a; --rope-bg:#fbe8f0;
-  --sh:#6b7686; --sh-bg:#eef0f3;
+  --sh:#716c64; --sh-bg:#efede8;
   --warn:#9a5b00; --warn-bg:#fff4dc; --err:#b42318; --err-bg:#fde8e6; --ok:#1f7a3d;
-  --scrim:#16202c40; --raised:#ffffff;
+  --scrim:#1f1d1a40; --raised:#fffefb;
+  --r-xs:2px; --r-sm:4px; --r:6px; --r-lg:8px; --r-pill:999px;
   --font-body:"IBM Plex Sans","IBM Plex Sans TC",system-ui,sans-serif;
   --font-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  /* 字級角色（body 14px）：meta 標籤／鍵帽 · label 欄位名稱、註記 · ui 清單、輸入框 · body 標題、分頁 · title／stat／display 名稱和關鍵數字 */
+  --fs-meta:.72rem;--fs-label:.8rem;--fs-ui:.86rem;--fs-body:1rem;--fs-title:1.125rem;--fs-stat:1.375rem;--fs-display:1.5rem;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#10141a; --panel:#171d25; --fg:#e3e8ef; --muted:#98a3b2; --line:#2a333f; --edge:#6c7787;
-  --accent:#7d9cff; --accent-fg:#0d1424;
+  --bg:#151412; --panel:#1c1b18; --fg:#ebe7e0; --muted:#a49e94; --line:#302d28; --edge:#78726a;
+  --accent:#ebe7e0; --accent-fg:#151412;
   --attn:#bb98f6; --attn-bg:#2a2140; --mlp:#f0aa52; --mlp-bg:#33260f;
+  --attn-2:#8c6cc9; --attn-3:#5f4894; --mlp-2:#a8722f;
   --norm:#5ccbbb; --norm-bg:#12302b; --emb:#7d9cff; --emb-bg:#1b2645;
-  --rope:#f08bb4; --rope-bg:#3a1a29; --sh:#9aa5b4; --sh-bg:#212934;
-  --warn:#f2c46b; --warn-bg:#33280f; --err:#ff8a80; --err-bg:#3a1714; --ok:#6fd08f; --scrim:#000000a0; --raised:#1f2733; color-scheme:dark}}
+  --rope:#f08bb4; --rope-bg:#3a1a29; --sh:#a8a298; --sh-bg:#272520;
+  --warn:#f2c46b; --warn-bg:#33280f; --err:#ff8a80; --err-bg:#3a1714; --ok:#6fd08f; --scrim:#000000a0; --raised:#24221e; color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#10141a; --panel:#171d25; --fg:#e3e8ef; --muted:#98a3b2; --line:#2a333f; --edge:#6c7787;
-  --accent:#7d9cff; --accent-fg:#0d1424;
+  --bg:#151412; --panel:#1c1b18; --fg:#ebe7e0; --muted:#a49e94; --line:#302d28; --edge:#78726a;
+  --accent:#ebe7e0; --accent-fg:#151412;
   --attn:#bb98f6; --attn-bg:#2a2140; --mlp:#f0aa52; --mlp-bg:#33260f;
+  --attn-2:#8c6cc9; --attn-3:#5f4894; --mlp-2:#a8722f;
   --norm:#5ccbbb; --norm-bg:#12302b; --emb:#7d9cff; --emb-bg:#1b2645;
-  --rope:#f08bb4; --rope-bg:#3a1a29; --sh:#9aa5b4; --sh-bg:#212934;
-  --warn:#f2c46b; --warn-bg:#33280f; --err:#ff8a80; --err-bg:#3a1714; --ok:#6fd08f; --scrim:#000000a0; --raised:#1f2733; color-scheme:dark}
+  --rope:#f08bb4; --rope-bg:#3a1a29; --sh:#a8a298; --sh-bg:#272520;
+  --warn:#f2c46b; --warn-bg:#33280f; --err:#ff8a80; --err-bg:#3a1714; --ok:#6fd08f; --scrim:#000000a0; --raised:#24221e; color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:14px;line-height:1.5}
 .wrap{max-width:1200px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:16px}
-h1{font-size:1.25rem;margin:0;font-weight:600}
+h1{font-size:var(--fs-body);margin:0;font-weight:600;white-space:nowrap}
 .mono{font-family:var(--font-mono)}
+b,strong{font-weight:600}
+/* <details> 的展開記號：和其他地方一樣的 chevron，不用瀏覽器預設的三角形 */
+summary{list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"";display:inline-block;width:.85em;height:.85em;margin-right:.3em;vertical-align:-.08em;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6 4l4 4-4 4' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6 4l4 4-4 4' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;transition:transform .12s ease-out}
+details[open]>summary::before{transform:rotate(90deg)}
 button,input,select{font:inherit;color:inherit}
+input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--accent)}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
-.btn{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 12px;display:inline-flex;align-items:center;gap:6px}
+.btn{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:6px 12px;display:inline-flex;align-items:center;gap:6px;transition:background-color .12s,border-color .12s,color .12s}
+.btn:hover{border-color:var(--edge)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:500}
 .btn:disabled{opacity:.6;cursor:progress}
-.btn.sm{padding:3px 10px;font-size:.78rem}
+.btn.sm{padding:4px 10px;font-size:var(--fs-label)}
 .btn.ghost{background:none;border-color:transparent;color:var(--muted)}
 .btn.ghost:hover{color:var(--fg);background:var(--bg)}
-.input{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 10px;min-width:0}
+.input{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:6px 10px;min-width:0}
+.input:focus{border-color:var(--edge);outline:none}
+.input:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
 
-.msg{border-radius:6px;padding:8px 12px;font-size:.88rem}
+.msg{border-radius:var(--r);padding:8px 12px;font-size:var(--fs-ui)}
 .msg.warn{background:var(--warn-bg);color:var(--warn)}
 .msg.err{background:var(--err-bg);color:var(--err)}
 .msg.info{background:var(--panel);border:1px solid var(--line);color:var(--muted)}
 
-.note{font-size:.8rem;color:var(--muted)}
+.note{font-size:var(--fs-label);color:var(--muted)}
 .note code{font-family:var(--font-mono)}
-.chip{font-family:var(--font-mono);font-size:.76rem;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:1px 7px;white-space:nowrap}
-.flash{outline:3px solid var(--accent);outline-offset:3px;transition:outline-color 1.5s}
+.chip{font-family:var(--font-mono);font-size:var(--fs-label);background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);padding:2px 8px;white-space:nowrap}
+.kbd{font-family:var(--font-mono);font-size:var(--fs-meta);line-height:1;color:var(--muted);border:1px solid var(--line);border-bottom-width:2px;border-radius:var(--r-sm);padding:2px 5px;background:var(--panel)}
+/* 分段切換：精度、KV cache 精度、計算圖展開模式、縮放共用 */
+.seg{display:inline-flex;flex:none;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);overflow:hidden;max-width:100%;overflow-x:auto}
+.seg>button{all:unset;cursor:pointer;padding:4px 10px;font-size:var(--fs-label);line-height:1.4;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums;transition:background-color .12s,color .12s}
+.seg>button+button{border-left:1px solid var(--line)}
+.seg>button:hover:not(:disabled){color:var(--fg);background:var(--bg)}
+.seg>button:disabled{opacity:.4;cursor:default}
+.seg>button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+/* 選中的是墨色底，墨色外框會看不見：改成內縮一點的紙色框 */
+.seg>button:is([aria-checked=true],[aria-pressed=true]):focus-visible{outline-color:var(--accent-fg);outline-offset:-4px}
+.seg>button[aria-checked=true],.seg>button[aria-pressed=true]{background:var(--accent);color:var(--accent-fg);cursor:default}
+.flash{outline:2px solid var(--accent);outline-offset:3px;transition:outline-color 1.5s}
 .hidden{display:none!important}
 
 /* 圖例 / 計算圖共用的分類顏色；--c 是左側色條的顏色 */
@@ -78,3 +106,10 @@ button{cursor:pointer}
 /* 所有內部捲軸（清單、側欄、計算圖、表格…）捲到底時，不要接著捲動整個網頁。
    只對真的能捲的區塊有效；不能捲的區塊滾輪照樣捲網頁。html / body 不套用。 */
 body *{overscroll-behavior:contain}
+/* 觸控裝置：可以點的東西至少 40px 高（畫面密度和桌面一樣，只放大點擊範圍）；輸入框至少 16px，iOS Safari 才不會在聚焦時自動放大畫面 */
+@media (pointer:coarse){
+  .input{font-size:16px;min-height:40px}
+  .btn,.btn.sm{min-height:40px}
+  .chip{min-height:36px;display:inline-flex;align-items:center}
+  .seg>button{display:inline-flex;align-items:center;justify-content:center;min-height:38px;min-width:40px}
+}

@@ -85,9 +85,9 @@ export function explain(e,what){
       : f.kind==="other-st" ? `這個 repo 的 safetensors 不是 Transformers 的標準檔名（${list}），tensor 名稱可能不同，所以沒有讀`
       : `這個 repo 沒有 safetensors 權重檔`;
   }
-  if (e.network) return `連不到 huggingface.co，所以讀不到${what}。如果是在 Claude 的預覽頁面裡，外部連線會被擋；部署到自己的網站（例如 GitHub Pages）或直接用瀏覽器打開檔案就可以。也可以先用內建模型。`;
+  if (e.network) return `讀不到 ${what}：網路沒有連上，或瀏覽器擋住了對 huggingface.co 的連線。內建模型不用連網也能看。`;
   if (e.status===401||e.status===403) return `${what}需要 Hugging Face 授權（HTTP ${e.status}）。`;
-  if (e.status===404) return `找不到${what}（HTTP 404）。請確認模型名稱是「組織/模型」的格式，而且 repo 裡有這個檔案。`;
+  if (e.status===404) return `Hugging Face 上沒有 ${what}（HTTP 404）。確認名稱是「組織/模型」，大小寫也要一樣。`;
   return `讀取${what}失敗：${e.message}`;
 }
 

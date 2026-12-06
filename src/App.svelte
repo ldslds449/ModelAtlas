@@ -1,9 +1,9 @@
 <script>
-  import { app, loadModel, loadPreset, loadTraceIndex } from "./lib/app.svelte.js";
+  import { app, loadTraceIndex, openFromUrl, writeViewUrl, loadModel, DEFAULT_ID, loadPreset } from "./lib/app.svelte.js";
+  import { INFO } from "./lib/presets.js";
   import ModelPicker from "./components/ModelPicker.svelte";
   import Callout from "./components/Callout.svelte";
   import DataNotice from "./components/DataNotice.svelte";
-  import SourceBar from "./components/SourceBar.svelte";
   import AuthPanel from "./components/AuthPanel.svelte";
   import SummaryCard from "./components/SummaryCard.svelte";
   import NotesPanel from "./components/NotesPanel.svelte";
@@ -16,37 +16,52 @@
   import GlossaryOverview from "./components/GlossaryOverview.svelte";
 
   const noTrace = $derived(app.trace.status === "notlisted" || app.trace.status === "nofetch");
+  // 側欄放不下（< 1180px）時，重點整理排在計算圖後面，手機上要滑好幾屏才到：改成分頁列上的「重點」分頁
+  let wide = $state(typeof matchMedia !== "function" || matchMedia("(min-width:1180px)").matches);
+  $effect(() => {
+    const mq = matchMedia("(min-width:1180px)");
+    const set = () => (wide = mq.matches);
+    set(); mq.addEventListener("change", set);
+    return () => mq.removeEventListener("change", set);
+  });
+  $effect(() => { if (wide && app.tab === "notes") app.tab = "graph"; });
   const tabs = $derived([
-    { key: "graph", label: "計算圖", sub: "由 config 推算", title: "依 config.json 和架構模板畫出的結構，每種模型都有" },
-    { key: "tensors", label: "權重 Tensors", sub: app.header ? "讀自實際權重檔" : "由 config 推算", title: "每個權重矩陣的名稱、形狀、精度和大小" },
-    { key: "trace", label: "實際 Trace", sub: noTrace ? "這個模型還沒有" : "真的跑一次記錄下來",
-      title: noTrace ? "這個模型還沒有預先跑好的 trace（只有部分內建模型有）" : "用 Transformers 真的跑一次 forward，記錄每一步運算",
-      disabled: noTrace }]);
+    { key: "graph", label: "計算圖", title: "依 config.json 和架構模板畫出的結構" },
+    ...(wide ? [] : [{ key: "notes", label: "重點", title: "這個模型的重點整理和用到的術語" }]),
+    { key: "tensors", label: "權重", title: app.header ? "每個權重的名稱、形狀、精度和大小（讀自實際權重檔）" : "每個權重的名稱、形狀、精度和大小（由 config 推算）" },
+    { key: "trace", label: "Trace",
+      title: noTrace ? "這個模型還沒有預先跑好的 trace（只有部分內建模型有）" : "用 Transformers 實際跑一次 forward，記錄每一步運算",
+      disabled: noTrace, note: app.trace.status === "nofetch" ? "讀取失敗，重新整理再試" : noTrace ? "這個模型沒有" : "" }]);
   // 換到沒有 trace 的模型時，從 Trace 分頁切回計算圖
   $effect(() => { if (noTrace && app.tab === "trace") app.tab = "graph"; });
   const MODES = [["overview", "高層"], ["default", "預設"], ["all", "全部展開"]];
 
   loadTraceIndex();
-  let initial = null, dir = null;
-  try { const q = new URL(location.href).searchParams; initial = q.get("model"); dir = q.get("dir"); } catch (_) {}
-  if (initial) loadModel(initial, dir); else loadPreset("Qwen/Qwen2.5-0.5B");
+  // 網址決定模型和畫面設定（精度、分頁、context…）；上一頁 / 下一頁照網址重新打開
+  openFromUrl(DEFAULT_ID);
+  $effect(() => { app.id; app.precision; app.tab; app.mem.ctx; app.mem.batch; app.mem.kvBits; app.configSrc; writeViewUrl(); });
 </script>
+
+<svelte:window onpopstate={() => openFromUrl()} />
 
 <div class="wrap">
   <header>
-    <div class="title">
+    <div class="bar">
       <h1>模型計算圖檢視器</h1>
-      <button class="btn sm" type="button" onclick={() => (app.overview = true)}>術語總覽</button>
+      <ModelPicker />
+      <button class="btn" type="button" onclick={() => (app.overview = true)}>術語總覽</button>
     </div>
-    <p class="lead">Transformer 模型的架構百科：從選單挑一個模型，或輸入任何 Hugging Face 模型名稱（例如 <code>meta-llama/Llama-3.1-8B</code>），查它的結構、每個權重的大小，和每個設計的白話說明。</p>
-    <ModelPicker />
-    <SourceBar />
     <AuthPanel />
     {#each app.msgs as m}
       {#if m.kind === "info"}<div class="msg info">{m.text}</div>
       {:else}
         {#snippet more()}{m.detail}{/snippet}
-        <Callout kind={m.kind} title={m.title || (m.kind === "err" ? "錯誤" : "注意")} detail={m.detail ? more : undefined} detailLabel="哪些欄位是推測的">
+        {#snippet acts()}
+          {#if m.retry}<button class="btn sm" type="button" disabled={app.loading} onclick={() => loadModel(m.retry)}>重試</button>{/if}
+          {#if m.near?.length}<span class="near">相近的內建模型：{#each m.near as id, i}{i ? "、" : ""}<button type="button" class="nb" onclick={() => (INFO[id] ? loadPreset(id) : loadModel(id))}>{id}</button>{/each}</span>{/if}
+        {/snippet}
+        <Callout kind={m.kind} title={m.title || (m.kind === "err" ? "錯誤" : "注意")} detail={m.detail ? more : undefined} detailLabel="哪些欄位是推測的"
+          actions={m.retry || m.near?.length ? acts : undefined}>
           {m.text}
         </Callout>
       {/if}
@@ -54,23 +69,31 @@
     <DataNotice />
   </header>
 
-  {#if app.id}<SummaryCard />{/if}
+  <!-- 主要內容：摘要卡 + 計算圖／權重／Trace（和側欄的重點） -->
+  <main class="content">
+  {#if app.spec}<SummaryCard />{/if}
 
+  {#if app.graph}
   <div class="work">
-    <NotesPanel />
     <div class="main">
       <Tabs {tabs} bind:current={app.tab}>
         {#snippet tools()}
           {#if app.tab === "graph"}
-            {#each MODES as [k, l]}<button class="btn" type="button" aria-pressed={app.mode === k} onclick={() => { app.mode = k; app.open.clear(); }}>{l}</button>{/each}
+            <div class="seg" role="group" aria-label="展開程度">
+              {#each MODES as [k, l]}<button type="button" aria-pressed={app.mode === k} onclick={() => { app.mode = k; app.open.clear(); }}>{l}</button>{/each}
+            </div>
           {/if}
         {/snippet}
       </Tabs>
       <div id="pane-graph" role="tabpanel" aria-labelledby="tab-graph" class="pane" hidden={app.tab !== "graph"}><GraphView /></div>
       <div id="pane-tensors" role="tabpanel" aria-labelledby="tab-tensors" hidden={app.tab !== "tensors"}>{#if app.tab === "tensors"}<TensorTable />{/if}</div>
       <div id="pane-trace" role="tabpanel" aria-labelledby="tab-trace" hidden={app.tab !== "trace"}><TraceView /></div>
+      {#if !wide}<div id="pane-notes" role="tabpanel" aria-labelledby="tab-notes" hidden={app.tab !== "notes"}><NotesPanel /></div>{/if}
     </div>
+    {#if wide}<NotesPanel />{/if}
   </div>
+  {/if}
+  </main>
 </div>
 
 <TermPopover />
@@ -78,17 +101,25 @@
 <GlossaryOverview />
 
 <style>
-  header{display:flex;flex-direction:column;gap:10px}
-  .title{display:flex;align-items:center;gap:12px;justify-content:space-between}
-  .lead{margin:-4px 0 0;color:var(--muted);font-size:.88rem}
-  .lead code{font-size:.82rem}
+  header{display:flex;flex-direction:column;gap:8px}
+  .bar{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
+  .bar > :global(.picker){flex:1 1 320px;max-width:640px}
+  .bar > .btn{margin-left:auto}
+  @media (max-width:560px){ .bar > :global(.picker){order:3;flex-basis:100%;max-width:none} }
+  .near{align-self:center;color:var(--muted);font-size:var(--fs-label);line-height:1.6}
+  .nb{all:unset;cursor:pointer;color:var(--fg);font-family:var(--font-mono);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+  .nb:hover{text-decoration-color:currentColor}
+  .nb:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--r-sm)}
+  @media (pointer:coarse){ .nb{display:inline-block;padding-block:8px;margin-block:-8px} }
+  .content{display:flex;flex-direction:column;gap:16px;min-width:0}
   .work{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
-  .main{display:flex;flex-direction:column;gap:10px;min-width:0}
-  .pane{display:flex;flex-direction:column;gap:10px}
+  .main{display:flex;flex-direction:column;gap:12px;min-width:0}
+  .pane{display:flex;flex-direction:column;gap:8px}
   [hidden]{display:none!important}
   @media (min-width:1180px){
     :global(.wrap){max-width:1560px}
-    .work{grid-template-columns:minmax(0,1fr) 380px}
+    /* 計算圖是一條直的流程，用不到很寬；多出來的寬度給側欄的說明 */
+    .work{grid-template-columns:minmax(0,1fr) clamp(380px,36vw,520px)}
     .main{grid-column:1;grid-row:1}
     .work > :global(.notes){grid-column:2;grid-row:1}
   }

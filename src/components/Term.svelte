@@ -21,5 +21,7 @@
 <style>
   .term{all:unset;cursor:help;border-bottom:1px dotted color-mix(in srgb,var(--accent) 70%,transparent);color:inherit;font:inherit;line-height:inherit}
   .term:hover,.term:focus-visible{color:var(--accent);border-bottom-style:solid}
-  .term:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:2px}
+  /* 觸控：字不變大，只把可以點的範圍往上下延伸 */
+  @media (pointer:coarse){ .term{position:relative} .term::after{content:"";position:absolute;inset:-10px -4px} }
+  .term:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:var(--r-xs)}
 </style>

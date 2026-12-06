@@ -23,9 +23,9 @@
 
 <style>
   .formula{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px;display:flex;flex-direction:column;gap:4px}
-  code{font-family:var(--font-mono);font-size:.74rem;overflow-wrap:anywhere;display:block}
-  span{display:block;color:var(--muted);font-size:.72rem}
-  .mixed{font-size:.8rem}
+  code{font-family:var(--font-mono);font-size:var(--fs-label);overflow-wrap:anywhere;display:block}
+  span{display:block;color:var(--muted);font-size:var(--fs-meta)}
+  .mixed{font-size:var(--fs-label)}
   .tex{overflow-x:auto;overflow-y:hidden;padding:2px 0}
   .tex :global(.katex-display){margin:0;text-align:left}
   .tex :global(.katex-display > .katex){text-align:left}

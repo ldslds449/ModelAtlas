@@ -415,7 +415,7 @@ export const TERMS = [
     id: "quant", name: "Quantization", abbr: "", cat: "訓練與推論", diagram: "quant",
     aliases: ["權重量化", "量化", "GPTQ", "AWQ", "FP8", "NF4", "bitsandbytes", "MXFP4"],
     summary: "把 Linear 權重從 16-bit 壓成 8 / 4 bit 存放，用一組 scale（和 zero point）還原，記憶體和頻寬大約省一半到四分之三。",
-    what: "權重每 g 個（group，常見 128）共用一個 scale：w ≈ scale · (q − zero)。GPTQ / AWQ 把 8 個 4-bit 數字打包成一個 int32，所以檔案裡的 qweight shape 是原本的 1/8，旁邊再存 scales、qzeros；FP8 直接用 8-bit 浮點數，每個 128×128 區塊一個 scale；bitsandbytes NF4 把權重攤平成 uint8，每 64 個一個 absmax。計算時多半先還原成 16-bit 再乘（weight-only），或直接用 FP8 / INT8 的矩陣乘法。embedding、norm、router、LM head 通常不量化。這個網站在「權重 Tensors」會把 qweight / scales 合併回原本的權重、還原 shape。",
+    what: "權重每 g 個（group，常見 128）共用一個 scale：w ≈ scale · (q − zero)。GPTQ / AWQ 把 8 個 4-bit 數字打包成一個 int32，所以檔案裡的 qweight shape 是原本的 1/8，旁邊再存 scales、qzeros；FP8 直接用 8-bit 浮點數，每個 128×128 區塊一個 scale；bitsandbytes NF4 把權重攤平成 uint8，每 64 個一個 absmax。計算時多半先還原成 16-bit 再乘（weight-only），或直接用 FP8 / INT8 的矩陣乘法。embedding、norm、router、LM head 通常不量化。這個網站的「權重」分頁會把 qweight / scales 合併回原本的權重、還原 shape。",
     formula: [String.raw`$w\approx s_g\,(q-z_g)$    q：4-bit 整數，s / z：每個 group 一組`, String.raw`$\bar b\approx b+\frac{16+b}{g}$    例：4-bit、g = 128 → 約 4.16 bits`,
       "GPTQ qweight：[in · b/32, out]     AWQ qweight：[in, out · b/32]"],
     applies: () => true, find: null,

@@ -21,6 +21,19 @@ export function makeKv(cache, state = [], extra = {}) {
 }
 
 /** 某個 context 長度要存幾個 token：sliding window 層最多 window 個 */
+const GB = 1024 ** 3;
+/**
+ * 執行時大約需要的記憶體（摘要卡的數字和記憶體計算機共用同一份算式）
+ * w：權重 bytes；set：{ctx, batch, kvBits}，ctx 為 null 時用 32K（模型支援的話）
+ */
+export function memEstimate(w, kv, maxPos, set) {
+  const max = maxPos || 131072;
+  const ctx = set.ctx && set.ctx <= max ? set.ctx : Math.min(32768, max);
+  const kvB = kvAt(kv, ctx, set.kvBits / 8, set.batch);
+  const st = (kv?.stateTotal || 0) * set.batch;
+  const extra = Math.max(1 * GB, w * 0.1);   // 額外開銷粗估：框架本身、暫存的 activation。取 1 GB 或權重的 10%，取大的
+  return { max, ctx, kvB, st, extra, total: w + kvB + st + extra };
+}
 export const tokensOf = (g, ctx) => g.window ? Math.min(ctx, g.window) : ctx;
 
 /** context 長度 ctx、每個數 bytes（BF16 = 2、FP8 = 1）、batch 個序列時，KV cache 合計 */

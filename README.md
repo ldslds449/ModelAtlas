@@ -13,7 +13,7 @@ npm run build:single   # 輸出 dist-single/index.html：JS、CSS 全部內嵌�
 ```
 
 - `.github/workflows/pages.yml`：push 到 `main`、或 trace workflow 跑完後，自動 build 並部署到 GitHub Pages（Settings → Pages → Source 選 **GitHub Actions**）。
-- 網址可以帶參數：`?model=Qwen/Qwen2.5-0.5B`
+- 網址可以帶參數：`?model=Qwen/Qwen2.5-0.5B`（內建模型直接用內建資料開，不連網；其他模型才讀 Hugging Face；內建模型加 `&src=hf` 改讀 Hugging Face）。畫面設定也會寫進網址，整串貼給別人就是同一個畫面：`prec`（精度，例如 `int4`）、`tab`（`tensors` / `trace`；窄螢幕另有 `notes`）、`ctx`（context 長度）、`batch`、`kv=8`（FP8 KV cache）。換模型會留一筆瀏覽紀錄，上一頁回到前一個模型。
 - 內建模型的資料（config 快照、預先算好的 trace）都在網站裡，不需要連網也不需要 token。輸入其他模型名稱時才會即時讀 Hugging Face；遇到 gated / 私人模型（401 / 403）時，頁面會出現授權說明，直接在那裡貼上 Read 權限的 token。token 只放在送往 huggingface.co 的請求裡；勾「記在這個瀏覽器」才會存進 localStorage。
 
 ## 選模型
@@ -22,9 +22,9 @@ npm run build:single   # 輸出 dist-single/index.html：JS、CSS 全部內嵌�
 
 更新官方清單可執行 `node tools/import-qwen.mjs`（需要網路），再跑 `npm run check` 與 `npm run build`。`expect.from: header` 表示已用官方 checkpoint 檔頭核對；沒有 `expect` 的模型尚未逐一核對全部權重。新模型的實際 forward trace 由 GitHub Actions 產生。
 
-- **直接輸入名稱**：例如 `Qwen/Qwen2.5-VL-7B-Instruct`（也可以貼整個 huggingface.co 網址），按 Enter 或「載入」。會讀 `config.json` 和 safetensors header。開始讀之前會先查 `main` 目前指向哪個 commit，之後全部固定讀那個 commit（頁面上會顯示 commit，可點到 Hugging Face 看那個版本）。只認 Transformers 標準檔名 `model.safetensors.index.json` / `model.safetensors`，根目錄和子資料夾都會找。同一個 repo 有好幾份（例如不同量化版本放在不同子資料夾）時，來源列會出現「權重版本」選單可以切換（網址會帶 `&dir=`）；子資料夾有自己的 `config.json` 時用它的。只有 GGUF 或其他檔名時，會說明 repo 裡有什麼、改用推算的數字。
-- **選單**：點輸入框右邊的 ▾，或直接打關鍵字。清單分成內建範例（語言 / 多模態 / Qwen4 系列）、有 trace 的模型、Hugging Face 搜尋結果（`/api/models?search=`，依下載數排序）。選內建範例只用內建的 config 快照，不連網。
-- 摘要標題旁的「已和實際模型核對」：計算圖是用 config + 架構模板推算的，這裡拿實際權重檔（safetensors header）或 trace 的參數量比對，確認沒畫錯；不一致時會直接展開說明。讀不到 Hugging Face 的權重檔時（連不到網路等），摘要上方會有黃色提示，展開「哪些資料受影響」可以看到哪些數字是推算的。
+- **直接輸入名稱**：例如 `Qwen/Qwen2.5-VL-7B-Instruct`（也可以貼整個 huggingface.co 網址），按 Enter 載入（在頁面任何地方按 `/` 可以跳到輸入框）。會讀 `config.json` 和 safetensors header。開始讀之前會先查 `main` 目前指向哪個 commit，之後全部固定讀那個 commit（頁面上會顯示 commit，可點到 Hugging Face 看那個版本）。只認 Transformers 標準檔名 `model.safetensors.index.json` / `model.safetensors`，根目錄和子資料夾都會找。同一個 repo 有好幾份（例如不同量化版本放在不同子資料夾）時，來源列會出現「權重版本」選單可以切換（網址會帶 `&dir=`）；子資料夾有自己的 `config.json` 時用它的。只有 GGUF 或其他檔名時，會說明 repo 裡有什麼、改用推算的數字。
+- **選單**：點輸入框右邊的箭頭，或直接打關鍵字（不分大小寫、可以空格分詞，例如 `llama 3`、`qwen 2.5 7b`）；選了就直接載入。最上面是最近看過的 5 個模型（記在這個瀏覽器），目前的模型會標出來。清單依模型系列分組（上方按鈕可以只看某個系列，Qwen 各代合成一個，模型少的系列收在「更多」）、有 trace 的模型、Hugging Face 搜尋結果（`/api/models?search=`，依下載數排序）。選內建範例只用內建的 config 快照，不連網。
+- 摘要標題旁的核對狀態（例如「和實際模型一致」）：計算圖是用 config + 架構模板推算的，這裡拿實際權重檔（safetensors header）或 trace 的參數量比對，確認沒畫錯；不一致時會直接展開說明。讀不到 Hugging Face 的權重檔時（連不到網路等），摘要上方會有黃色提示，展開「哪些資料受影響」可以看到哪些數字是推算的。
 
 ### dtype
 
@@ -36,8 +36,8 @@ dtype 來自 safetensors header。沒有 header 時，改用 config 的 `torch_d
 
 ## 重點整理與術語
 
-- 右側欄（窄螢幕在上面）是目前模型的**重點整理**，分成兩個主題：**推論**（每 token 計算量、KV cache、context、MoE 啟用量、權重記憶體）和**訓練**（穩定性設計、router 負載平衡、全參數 / LoRA 的記憶體估算）。
-- 摘要裡有**每層的 block 類型**（序列混合、FFN、視覺編碼器各一條，一格一層），MoE 模型另有 **MoE 區塊**（路由、expert 大小、shared expert、router、MoE / dense 層數、啟用參數）。
+- 右側欄（窄螢幕在計算圖下面）是目前模型的**重點整理**，分成兩個主題：**推論**（每 token 計算量、KV cache、context、MoE 啟用量、權重記憶體）和**訓練**（穩定性設計、router 負載平衡、全參數 / LoRA 的記憶體估算）。
+- 摘要裡有**每層的 block 類型**（Sequence mixing、FFN、Vision encoder 各一條，一格一層；每層都一樣時不顯示），MoE 模型另有 **MoE 區塊**（Routing、Expert size、Shared expert、Router、Layers、Active per token）。
 - 文字裡的**術語**（GQA、RoPE、Gated DeltaNet、QSA…）加了虛線底線：滑鼠移過去出現簡短說明和這個模型的數值，點一下從右邊打開完整說明，依序是：為什麼需要它（白話、從零講起）→ 圖解 → 公式和設計 → 優缺點 → 用途 → 這個模型的參數 → 補充、「在圖上看」。計算圖方塊旁的 `?` 也會打開同一個說明。
 - **術語總覽**（頁面右上角）列出所有術語，可以搜尋、只看目前模型用到的。
 - 術語表所有模型共用：`src/lib/glossary.js`。新增術語：在 `TERMS` 加一筆 `{id, name, abbr, cat, aliases, summary, what, formula, notes, applies(s), params(s, ctx), find, diagram}`；`aliases` 是文字裡要標出來的字，`diagram` 對應 `src/components/diagrams/` 裡的圖解（在 `Diagram.svelte` 註冊）。說明文字和公式可以用 LaTeX（`$...$`、`$$...$$`，由 KaTeX 排版，見 `src/lib/math.js`）。圖解裡的數學標籤用 `src/components/diagrams/Tex.svelte`。每個術語也要在 `src/lib/glossaryIntro.js` 寫 `plain`（為什麼需要它）和 `uses`（用途），在 `src/lib/tradeoffs.js` 寫優缺點；`npm run check` 會檢查有沒有缺，也會照 `tools/glossary-style.mjs` 的用詞表檢查大陸用語和簡體字。
@@ -156,7 +156,7 @@ npm run check -- --hf org/name                  # 直接讀 Hugging Face
 - 摘要顯示量化方式、平均 bits / 權重；「架構細節」多一個「量化」區塊。
 - 「權重 Tensors」把 `qweight` / `scales` / `qzeros`、`weight_scale_inv`、`absmax` 等合併回原本的權重，shape 是還原後的維度、大小含 scale；可以切換「顯示實際存的 tensor」。
 - 計算圖上被量化的 Linear 權重標 `INT4` / `FP8` 等。
-- 「參數與記憶體」（收合）估算不同量化方式的權重大小，和 BF16 / FP8 的 KV cache。
+- 「參數與記憶體」（收合）估算不同量化方式的權重大小，和 BF16 / FP8 的 KV cache。摘要上方的「執行約需」是同一個估算的合計（預設 32K context、batch 1），點它會打開這一頁調整設定。
 - trace 用未量化的結構（`trace_model.py` 會移除 `quantization_config`）。
 
 摘要最上面顯示的是**維度**（hidden、層數、heads × head_dim、FFN / MoE、vocab、context）；參數量只放在下面的小字和收合區塊。

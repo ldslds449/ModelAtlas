@@ -14,21 +14,21 @@
     if (!m || !st) return [];
     const H = s.H;
     return [
-      ["路由", `每個 token 從 ${m.E} 個 expert 選 ${m.k} 個${m.sharedI ? `，另外 ${m.sharedN > 1 ? m.sharedN + " 個" : ""} shared expert 每個 token 都用` : ""}`],
-      ["Expert 大小", `${H} → ${m.I} → ${H}（gate / up / down）· 每個 ${fmtP(st.perExpert)} 參數`],
+      ["Routing", `每個 token 從 ${m.E} 個 expert 選 ${m.k} 個${m.sharedI ? `，另外 ${m.sharedN > 1 ? m.sharedN + " 個" : ""} shared expert 每個 token 都用` : ""}`],
+      ["Expert size", `${H} → ${m.I} → ${H}（gate / up / down）· 每個 ${fmtP(st.perExpert)} 參數`],
       m.sharedI && ["Shared expert", `${H} → ${m.sharedI} → ${H}${m.sharedGate ? " · 有 sigmoid gate" : ""} · 每層 ${fmtP(st.shared / st.nMoe)}`],
       ["Router", `Linear ${H} → ${m.E} · ${m.router === "sigmoid" ? "sigmoid" : "softmax"}${m.normTopk === true ? " · top-k 權重重新正規化" : m.normTopk === false ? " · top-k 權重不重新正規化" : ""}${m.scale ? ` · × ${m.scale}` : ""}`],
-      m.nGroup && ["分組路由", `${m.E} 個 expert 分成 ${m.nGroup} 組，先選 ${m.topkGroup} 組，再從裡面選 ${m.k} 個`],
-      ["層", st.nDense ? `${st.nMoe} 層 MoE、${st.nDense} 層 dense FFN（${s.I}）` : `${st.nMoe} 層全部是 MoE`],
-      ["Expert 參數", `${fmtP(st.experts)}，佔全部的 ${pct(st.experts, st.total)}`],
-      ["每 token 啟用", `${fmtP(st.active)}（${pct(st.active, st.total)}）${st.lookup ? " · 不含 n-gram 查表" : ""}`],
-      m.auxCoef != null && ["負載平衡 loss", `係數 ${m.auxCoef}（訓練時讓 token 平均分到各 expert）`],
+      m.nGroup && ["Group routing", `${m.E} 個 expert 分成 ${m.nGroup} 組，先選 ${m.topkGroup} 組，再從裡面選 ${m.k} 個`],
+      ["Layers", st.nDense ? `${st.nMoe} 層 MoE、${st.nDense} 層 dense FFN（${s.I}）` : `${st.nMoe} 層全部是 MoE`],
+      ["Expert params", `${fmtP(st.experts)}，佔全部的 ${pct(st.experts, st.total)}`],
+      ["Active per token", `${fmtP(st.active)}（${pct(st.active, st.total)}）${st.lookup ? " · 不含 n-gram 查表" : ""}`],
+      m.auxCoef != null && ["Load-balancing loss", `係數 ${m.auxCoef}（訓練時讓 token 平均分到各 expert）`],
     ].filter(Boolean);
   });
   // 示意：E 格裡亮 k 格；expert 太多時縮成一條比例
   const cells = $derived(m && m.E <= 256
     ? Array.from({ length: m.E }, (_, i) => i < m.k ? { color: "mlp", solid: true } : { color: "line", solid: true }) : null);
-  const shared = $derived(m?.sharedI ? Array.from({ length: m.sharedN || 1 }, () => ({ color: "rope", solid: true })) : []);
+  const shared = $derived(m?.sharedI ? Array.from({ length: m.sharedN || 1 }, () => ({ color: "mlp-2", solid: true })) : []);
   // 一排放幾格：用實體像素算，和 Cells 的取整方式一樣
   let vw = $state(0);
   // 量整個 .viz 的寬度，扣掉右邊「+ shared」的位置
@@ -73,23 +73,23 @@
   .left{display:flex;flex-direction:column;gap:8px;min-width:0}
   @media (min-width:1000px){ .moe{grid-template-columns:minmax(0,1fr) minmax(0,1fr)} }
   .hd{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
-  .t{font-size:.75rem;color:var(--muted);font-weight:600;letter-spacing:.05em}
-  .big{font-family:var(--font-mono);font-weight:600}
-  .muted{font-size:.78rem;color:var(--muted)}
-  .q{width:16px;height:16px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:.66rem;cursor:pointer;padding:0;align-self:center}
+  .t{font-size:var(--fs-label);color:var(--muted);font-weight:500}
+  .big{font-family:var(--font-mono);font-weight:500}
+  .muted{font-size:var(--fs-label);color:var(--muted)}
+  .q{width:16px;height:16px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:var(--fs-meta);cursor:pointer;padding:0;align-self:center}
   .q:hover{color:var(--accent);border-color:var(--accent)}
   .viz{display:flex;align-items:flex-start;gap:8px;max-width:720px}
   .main{flex:0 1 auto;min-width:0;max-width:100%}
   .viz:has(.bar) .main{flex:1}
-  .lgd i{width:8px;height:8px;border-radius:2px;background:var(--line);display:inline-block}
+  .lgd i{width:8px;height:8px;border-radius:var(--r-xs);background:var(--line);display:inline-block}
   .lgd i.on{background:var(--mlp)}
-  .lgd i.sh{background:var(--rope)}
-  .plus{font-size:.8rem;line-height:8px;color:var(--muted)}
-  .lgd{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:.74rem;color:var(--muted)}
+  .lgd i.sh{background:var(--mlp-2)}
+  .plus{font-size:var(--fs-label);line-height:8px;color:var(--muted)}
+  .lgd{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:var(--fs-label);color:var(--muted)}
   .lgd span{display:inline-flex;align-items:center;gap:5px}
   .bar{flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
   .bar span{display:block;height:100%;background:var(--mlp);min-width:3px}
-  dl{display:grid;grid-template-columns:max-content 1fr;gap:5px 14px;margin:0;font-size:.82rem;line-height:1.5;align-content:start}
+  dl{display:grid;grid-template-columns:max-content 1fr;gap:5px 14px;margin:0;font-size:var(--fs-label);line-height:1.5;align-content:start}
   dt{color:var(--muted)}
   dd{margin:0}
   @media (max-width:560px){ dl{grid-template-columns:1fr} dt{margin-top:4px} }

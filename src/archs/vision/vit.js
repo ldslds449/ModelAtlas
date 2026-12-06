@@ -16,7 +16,7 @@ export default {
       head: !clip && vc.vision_use_head, proj, featLayer: Array.isArray(fl)?fl:[fl], select: cfg.vision_feature_select_strategy??"default",
       projAct: cfg.projector_hidden_act??"gelu", mmTokens: cfg.mm_tokens_per_image??256, out:H,
       prefix:"vision_tower.vision_model.", name: clip?"CLIP ViT":/siglip/.test(vmt)?"SigLIP ViT":"ViT"};
-    if (!proj) s.warnings.push(`沒有「${mt}」的 projector 模板，圖上只畫視覺編碼器，projector 的權重請看「權重 Tensors」分頁。`);
+    if (!proj) s.warnings.push(`沒有「${mt}」的 projector 模板，圖上只畫視覺編碼器，projector 的權重請看「權重」分頁。`);
     if (v.head) s.warnings.push("SigLIP 的 attention pooling head 沒有畫出。");
     s.lmPrefix = LM_PREFIX[mt] || null;
     return v;

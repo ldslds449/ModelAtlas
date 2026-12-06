@@ -25,14 +25,11 @@
 
   {#if variant === "full"}
     {#if term.plain}
-      <section class="plain">
-        <h4>為什麼需要它</h4>
-        <p><MathText text={term.plain} /></p>
-      </section>
+      <p class="plain"><MathText text={term.plain} /></p>
     {/if}
     {#if term.diagram}<div class="figs">{#each [term.diagram].flat() as d (d)}<Diagram name={d} />{/each}</div>{/if}
     <section>
-      <h4>怎麼做：公式和設計</h4>
+      <h4>做法</h4>
       <p><MathText text={term.what} /></p>
     </section>
     <Formula lines={term.formula} />
@@ -63,7 +60,7 @@
     {/if}
     {#if term.uses?.length}
       <section>
-        <h4>用途 / 常見在哪裡</h4>
+        <h4>用在哪裡</h4>
         <ul>{#each term.uses as u}<li><MathText text={u} /></li>{/each}</ul>
       </section>
     {/if}
@@ -81,41 +78,39 @@
       </footer>
     {/if}
   {:else}
-    <p class="hint">點一下看完整說明{term.diagram ? "和圖解" : ""}</p>
+    <p class="hint">點一下看完整說明</p>
   {/if}
 </article>
 
 <style>
   .figs{display:flex;flex-direction:column;gap:10px}
-  .tc{display:flex;flex-direction:column;gap:8px;font-size:.84rem;min-width:0}
+  .tc{display:flex;flex-direction:column;gap:8px;font-size:var(--fs-ui);min-width:0}
   header{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
-  .name{margin:0;font-size:1rem;font-weight:600}
-  .brief .name{font-size:.92rem}
-  .abbr{font-family:var(--font-mono);font-size:.72rem;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 5px}
-  .cat{margin-left:auto;font-size:.72rem;color:var(--muted)}
+  .name{margin:0;font-size:var(--fs-body);font-weight:500}
+  .brief .name{font-size:var(--fs-body)}
+  .abbr{font-family:var(--font-mono);font-size:var(--fs-label);color:var(--muted)}
+  .cat{margin-left:auto;font-size:var(--fs-meta);color:var(--muted)}
   p{margin:0}
   .summary{font-weight:500}
   .full .summary{color:var(--muted);font-weight:400}
-  h4{margin:2px 0 0;font-size:.74rem;color:var(--muted);font-weight:600}
+  h4{margin:4px 0 0;font-size:var(--fs-ui);color:var(--fg);font-weight:500}
   h4 .mono{font-weight:400;overflow-wrap:anywhere}
-  .model{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 9px;display:flex;flex-direction:column;gap:4px}
+  .model{background:var(--bg);border:1px solid var(--line);border-radius:var(--r);padding:8px 12px;display:flex;flex-direction:column;gap:4px}
   dl{margin:0;display:grid;grid-template-columns:fit-content(48%) minmax(0,1fr);gap:2px 10px}
   dt{color:var(--muted)}
-  dd{margin:0;font-family:var(--font-mono);font-size:.76rem;overflow-wrap:anywhere}
+  dd{margin:0;font-family:var(--font-mono);font-size:var(--fs-label);overflow-wrap:anywhere}
   ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:3px}
   .to{display:flex;flex-direction:column;gap:4px}
   .vs{font-weight:400}
   .pc{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}
-  .pc>div{border:1px solid var(--line);border-left:3px solid var(--c);border-radius:6px;padding:6px 9px;display:flex;flex-direction:column;gap:3px;min-width:0}
-  .pc b{font-size:.74rem;color:var(--c)}
-  .pro{--c:var(--norm)} .con{--c:var(--rope)}
+  .pc>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .pc b{font-size:var(--fs-label);font-weight:500;color:var(--fg)}
   footer{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding-top:2px}
-  .rel{color:var(--muted);font-size:.8rem}
-  .link{all:unset;cursor:pointer;color:var(--accent)}
-  .link:hover{text-decoration:underline}
+  .rel{color:var(--muted);font-size:var(--fs-label)}
+  .link{all:unset;cursor:pointer;color:var(--fg);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+  .link:hover{text-decoration-color:currentColor}
   .link:focus-visible{outline:2px solid var(--accent)}
-  .hint{font-size:.74rem;color:var(--muted)}
+  .hint{font-size:var(--fs-label);color:var(--muted)}
   section{display:flex;flex-direction:column;gap:4px}
-  .plain{background:color-mix(in srgb,var(--accent) 7%,var(--panel));border:1px solid color-mix(in srgb,var(--accent) 25%,var(--line));border-radius:6px;padding:8px 10px}
-  .plain p{line-height:1.7}
+  .plain{line-height:1.75;font-size:var(--fs-ui)}
 </style>

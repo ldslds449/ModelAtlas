@@ -67,7 +67,13 @@ export function quantInfo(cfg) {
     q.bpw = q.bits ? q.bits + 0.25 : null;
     q.rows.push(["方法", m], q.bits && ["bits", q.bits], ["說明", "這種量化格式沒有專門處理，tensor 以原始形式列出"]);
   }
-  if (skip.length) q.rows.push(["不量化", skip.join("、")]);
+  if (skip.length) {
+    // 逐層列出的清單（FP8 checkpoint 常有幾百個）：層號換成 N 合併成模式，畫面上列模式和次數
+    const m = new Map();
+    for (const n of skip) { const k = n.replace(/\.\d+(?=\.|$)/g, ".N"); m.set(k, (m.get(k) || 0) + 1); }
+    q.skipGroups = [...m].map(([name, n]) => ({ name, n }));
+    q.rows.push(["不量化", q.skipGroups.length < skip.length ? `${skip.length} 個模組（${q.skipGroups.length} 種）` : `${skip.length} 個模組`]);
+  }
   q.rows = q.rows.filter(r => r && r[1] !== "" && r[1] != null);
   return q;
 }
