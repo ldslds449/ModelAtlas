@@ -74,7 +74,7 @@
 <form class="picker" onsubmit={submit} autocomplete="off">
   <div class="combo">
     <input bind:this={input} class="input" type="text" bind:value={q} spellcheck="false"
-      placeholder="Hugging Face 模型名稱，例如 Qwen/Qwen2.5-VL-7B-Instruct，或輸入關鍵字搜尋"
+      placeholder="選一個內建模型，或輸入任何 Hugging Face 模型名稱（例如 Qwen/Qwen2.5-VL-7B-Instruct）"
       role="combobox" aria-label="模型名稱或搜尋" aria-expanded={open} aria-controls="model-list" aria-autocomplete="list"
       aria-activedescendant={active >= 0 ? `model-list-${active}` : undefined}
       oninput={() => { open = true; active = -1; search(); }} onkeydown={key} onblur={() => setTimeout(() => (open = false), 120)} />

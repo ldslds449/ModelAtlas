@@ -7,20 +7,19 @@
   import Callout from "./Callout.svelte";
 
   const err = $derived(app.headerErr);
-  const show = $derived(!!app.spec && err && err.kind !== "loading");
-  const title = $derived(err?.kind === "preset" ? "目前是內建範例" : "沒有讀到實際權重");
+  // 內建模型（preset）由 SourceBar 顯示、要授權（auth）由 AuthPanel 處理，這裡只管讀取失敗
+  const show = $derived(!!app.spec && err && !["loading", "preset", "auth"].includes(err.kind));
+  const title = "沒有讀到實際權重";
   const dtype = $derived(app.inferredDtype);
 </script>
 
 {#if show}
   <Callout kind="warn" {title}>
     {#snippet children()}
-      {err.text}{#if err.kind !== "preset"}。{/if}{#if app.configSrc === "fallback"}config 改用內建快照。{/if} 參數量、dtype 和 tensor 名稱是推算的。
+      {err.text}。{#if app.configSrc === "fallback"}config 改用內建快照。{/if} 參數量、dtype 和 tensor 名稱是推算的。
     {/snippet}
     {#snippet actions()}
-      {#if err.kind === "preset" || err.kind === "network"}
-        <button class="btn sm" type="button" onclick={() => loadModel(app.id)}>{err.kind === "preset" ? "從 Hugging Face 讀取" : "重試"}</button>
-      {/if}
+      {#if err.kind === "network"}<button class="btn sm" type="button" onclick={() => loadModel(app.id)}>重試</button>{/if}
     {/snippet}
     {#snippet detail()}
       <ul>
@@ -30,7 +29,6 @@
         <li><b>檔案大小、分片數</b>：無法得知；大小以 dtype × 參數量估算。</li>
         {#if app.configSrc === "preset" || app.configSrc === "fallback"}<li><b>config.json</b>：用內建的快照，可能和 Hugging Face 上的最新版本不同。</li>{/if}
         {#if err.kind === "network"}<li>如果是在預覽頁面（例如 Claude 的 artifact）裡打開，外部連線會被擋；部署到自己的網站（例如 GitHub Pages）就可以讀取。</li>{/if}
-        {#if err.kind === "http"}<li>Gated 模型請先到 Hugging Face 模型頁同意授權，再在上方「Hugging Face token」填入 token。</li>{/if}
       </ul>
     {/snippet}
   </Callout>

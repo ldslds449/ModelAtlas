@@ -2,7 +2,7 @@
  * 拖曳平移（Svelte action）：<div class="canvas" use:pan>
  *   - 左鍵或中鍵按住拖曳就能平移可捲動的容器；右鍵保留給瀏覽器選單
  *   - 移動超過 THRESHOLD px 才算拖曳，所以點方塊展開、點 ? 都照常運作；拖曳結束後那一次 click 會被吃掉
- *   - 容器已經捲到上 / 下邊緣時，剩下的垂直移動改成捲動整個頁面
+ *   - 只捲動容器本身，不會帶動整個頁面的捲軸
  *   - 觸控不處理：手機本來就可以用手指捲動
  */
 const THRESHOLD = 4;
@@ -35,11 +35,7 @@ export function pan(node) {
     e.preventDefault();
     start.x = e.clientX; start.y = e.clientY;
     node.scrollLeft -= dx;
-    // 垂直：先捲容器，捲不動的部分交給頁面
-    const before = node.scrollTop;
     node.scrollTop -= dy;
-    const rest = -dy - (node.scrollTop - before);
-    if (Math.abs(rest) >= 1) window.scrollBy(0, rest);
   }
 
   function up(e) {

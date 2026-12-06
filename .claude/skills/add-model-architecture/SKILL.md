@@ -114,7 +114,8 @@ export default {
      "order": 100,                      // 組內順序，選填
      "trace": true,                     // 要不要由 GitHub Actions 產生 trace
      "note": "哪些欄位是推測的",          // 只有 config 不是官方原檔時才寫
-     "sources": ["https://huggingface.co/org/name/blob/main/config.json"],
+     "revision": "<config.json 取自的 commit sha，40 字元；選填但建議寫>",
+     "sources": ["https://huggingface.co/org/name/blob/<revision>/config.json"],
      "expect": { "params": 123456789, "from": "trace" },
      "config": { ... }                  // config.json 快照：畫圖需要的欄位 + torch_dtype + quantization_config
    }
@@ -122,7 +123,7 @@ export default {
    - `expect.params` 優先用可靠來源：trace 的 `num_params`、safetensors header、官方公布的數字，`from` 寫 `trace` / `header` / `official`。都沒有時才用模板算出的值，`from` 寫 `template`（之後模板有任何變動都會被 `npm run check` 抓到）。
    - 官方數值和模板不一致時，**不要改 expect 去配合模板**，要修模板。
 2. **trace**：`"trace": true` 後 push，GitHub Actions 會產生 `public/graphs/<org>__<name>.json`。本機：`python tools/trace_model.py org/name`（Hub 沒有 config 時會自動改用模型檔的 `config`）或 `python tools/trace_model.py --config models/org/name.json`。
-3. **術語**：新概念（新的 attention、新的 norm…）在 `src/lib/glossary.js` 的 `TERMS` 加一筆，並在 `NODE_TERMS` 對應方塊 label。格式見檔案開頭的註解。
+3. **術語**：新概念（新的 attention、新的 norm…）在 `src/lib/glossary.js` 的 `TERMS` 加一筆，並在 `NODE_TERMS` 對應方塊 label。格式見檔案開頭的註解。如果是「有得選」的設計，也在 `src/lib/tradeoffs.js` 加上優缺點（`{vs, pros, cons}`）。
 
 ## 6. 驗證（一定要做）
 

@@ -31,19 +31,12 @@
       `${realP != null ? "" : "約 "}${fmtP(realP ?? exp)} 參數`,
       active != null && `每 token 用 ${fmtP(active)}`,
       `權重 ${fmtBytes(size)}${app.header ? "" : `（${dt ? dt + "，推定" : "以 BF16 估算"}）`}`].filter(Boolean);
+    // 核對：這張圖是用 config + 架構模板「推算」的，拿實際權重檔 / 實際 trace 的參數量來確認沒畫錯
     const checks = [];
-    if (realP != null) {
-      const diff = Math.abs(realP - exp) / realP, extraP = realAll - realP;
-      checks.push(diff < 0.005 ? { ok: true, text: `模板的維度和實際權重一致（${fmtP(realP)} 參數）` }
-        : { ok: false, text: `模板推算 ${fmtP(exp)}，實際權重 ${fmtP(realP)}，相差 ${(diff * 100).toFixed(1)}%。模板可能漏掉某些結構，請以「權重 Tensors」為準。` });
-      if (extraP) checks.push({ note: true, text: `另有 ${fmtP(extraP)} ${s.vis ? "MTP" : "視覺編碼器 / MTP"} 權重未列入比對。` });
-    }
-    const tg = app.trace.g;
-    if (tg) {
-      const tp = tg.num_params, dd = Math.abs(tp - exp) / tp;
-      checks.push(dd < 0.005 ? { ok: true, text: `實際 trace 的模型也一致（${fmtP(tp)} 參數）` }
-        : { ok: false, text: `實際 trace 的模型有 ${fmtP(tp)} 參數，模板推算 ${fmtP(exp)}，相差 ${(dd * 100).toFixed(1)}%，請以 Trace 分頁為準。` });
-    }
+    if (realP != null) checks.push({ src: "Hugging Face 上的實際權重檔", n: realP, extra: realAll - realP });
+    if (app.trace.g) checks.push({ src: "用 PyTorch 實際建立的模型（Trace 分頁）", n: app.trace.g.num_params });
+    for (const c of checks) c.diff = Math.abs(c.n - exp) / c.n;
+    const verify = { exp, checks, ok: checks.length > 0 && checks.every(c => c.diff < 0.005) };
     // 記憶體估算：不同量化方式的權重大小 + KV cache
     const sp = splitQuantizable(list, q);
     const near = q ? SCHEMES.reduce((a, m) => Math.abs(m.bpw - q.bpw) < Math.abs(a.bpw - q.bpw) ? m : a) : null;
@@ -52,13 +45,37 @@
     const ctx = [4096, 32768, 131072].filter(n => !s.maxPos || n <= s.maxPos * 1.01);
     if (s.maxPos && !ctx.includes(s.maxPos) && s.maxPos > 4096) ctx.push(s.maxPos);
     const kvRows = kv?.perTok ? ctx.map(n => [n, kv.perTok * n, kv.perTok * n / 2]) : [];
-    return { dims: dimsOf(s), meta, bd, total, checks, sections: detailSections(s), mem, kvRows, kv };
+    return { dims: dimsOf(s), meta, bd, total, verify, sections: detailSections(s), mem, kvRows, kv };
   });
+  let vOpen = $state(false);
   const kfmt = n => n >= 1024 ? `${Math.round(n / 1024)}K` : n;
 </script>
 
 <section class="summary" aria-label="模型摘要">
-  <div class="top"><span class="name">{app.id}</span>{#if s}<span class="arch">{s.arch}</span>{/if}{#if q}<span class="qtag" title={q.label}>{q.short}</span>{/if}</div>
+  <div class="top"><span class="name">{app.id}</span>{#if s}<span class="arch">{s.arch}</span>{/if}{#if q}<span class="qtag" title={q.label}>{q.short}</span>{/if}
+    {#if d}
+      {@const v = d.verify}
+      <button type="button" class="vb {v.ok ? 'ok' : v.checks.length ? 'bad' : 'none'}" aria-expanded={vOpen || (v.checks.length > 0 && !v.ok)} onclick={() => (vOpen = !vOpen)}>
+        {v.ok ? "✓ 已和實際模型核對" : v.checks.length ? "⚠ 和實際模型不一致" : "未核對"}
+      </button>
+    {/if}
+  </div>
+  {#if d && (vOpen || (d.verify.checks.length && !d.verify.ok))}
+    {@const v = d.verify}
+    <div class="vexp">
+      <p>這頁的計算圖和數字是用 <code>config.json</code> 加上架構模板<b>推算</b>出來的。為了確定沒畫錯，會拿實際模型的參數量來比對：</p>
+      {#if v.checks.length}
+        <ul>
+          {#each v.checks as c}
+            <li class:bad={c.diff >= 0.005}>{c.src}：{fmtP(c.n)}{c.diff < 0.005 ? "，一致" : `，推算是 ${fmtP(v.exp)}，相差 ${(c.diff * 100).toFixed(1)}%`}{c.extra ? `（另有 ${fmtP(c.extra)} ${s.vis ? "MTP" : "視覺編碼器 / MTP"} 權重沒列入比對）` : ""}</li>
+          {/each}
+        </ul>
+        <p class="m">{v.ok ? "一致代表層數、維度、每個權重的大小都對得上，可以放心看圖。" : "不一致代表模板可能漏掉或多算了某些結構，請以「權重 Tensors」或「實際計算圖 (Trace)」分頁為準。"}</p>
+      {:else}
+        <p class="m">這個模型沒有實際權重檔或 trace 可以比對，所以數字都是推算的，可能有誤差。</p>
+      {/if}
+    </div>
+  {/if}
   {#if d}
     <div class="dims">{#each d.dims as [k, v, tip]}<div title={tip}><span class="k">{k}</span><span class="v">{v}</span></div>{/each}</div>
     <p class="meta">{d.meta.join(" · ")}</p>
@@ -88,7 +105,6 @@
       </div>
     </details>
     <details class="specs-wrap" open><summary>架構細節</summary><SpecSections sections={q ? [...d.sections, ["量化", q.rows]] : d.sections} /></details>
-    {#each d.checks as c}<span class={c.note ? "note" : c.ok ? "check ok" : "check bad"}>{c.text}</span>{/each}
   {:else if !app.loading}
     <p class="note">沒有 config 可以顯示。</p>
   {/if}
@@ -114,6 +130,13 @@
   .mem th,.mem td{padding:2px 14px 2px 0;text-align:left;font-variant-numeric:tabular-nums}
   .mem th{color:var(--muted);font-weight:500;border-bottom:1px solid var(--line)}
   .mem tr.cur td{color:var(--accent);font-weight:600}
-  .check{font-size:.82rem}
-  .ok{color:var(--ok)} .bad{color:var(--warn)}
+  .vb{all:unset;cursor:pointer;font-size:.74rem;border:1px solid currentColor;border-radius:10px;padding:0 8px;line-height:1.6}
+  .vb:focus-visible{outline:2px solid var(--accent)}
+  .vb.ok{color:var(--ok)} .vb.bad{color:var(--warn)} .vb.none{color:var(--muted)}
+  .vexp{font-size:.8rem;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;display:flex;flex-direction:column;gap:4px}
+  .vexp p{margin:0;line-height:1.55}
+  .vexp ul{margin:0;padding-left:18px}
+  .vexp li.bad{color:var(--warn)}
+  .vexp .m{color:var(--muted)}
+  .vexp code{font-family:var(--font-mono);font-size:.76rem}
 </style>

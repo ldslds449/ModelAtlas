@@ -2,6 +2,8 @@
 <script>
   import { app, focusGraph, canFind } from "../lib/app.svelte.js";
   import { layerRows } from "../lib/layers.js";
+  import { px } from "../lib/pixel.svelte.js";
+  import Cells from "./Cells.svelte";
 
   const rows = $derived(layerRows(app.spec));
   const count = (r, k) => r.cells.filter(c => c === k).length;
@@ -12,11 +14,16 @@
     return out.length > 6 ? `${out.slice(0, 6).join("、")}…` : out.join("、");
   };
   const uniform = r => Object.keys(r.legend).length === 1;
-  // 格子寬度用整數像素、所有條共用同一個寬度：小數寬度會讓瀏覽器把間距四捨五入成 2px / 3px，看起來不整齊
-  const GAP = 2;
+  // 格子寬度用整數個「實體像素」、所有條共用同一個寬度：
+  // 小數寬度（或螢幕縮放 125% 之類）會讓間距被畫成 2 / 3 個像素，看起來忽大忽小
   let avail = $state(0);
   const nMax = $derived(Math.max(1, ...rows.map(r => r.cells.length)));
-  const cellW = $derived(avail ? Math.max(3, Math.min(16, Math.floor((avail + GAP) / nMax) - GAP)) : 8);
+  const cellW = $derived.by(() => {
+    const d = px.dpr, g = Math.max(1, Math.round(2 * d));
+    if (!avail) return 8;
+    const c = Math.floor((Math.floor(avail * d) + g) / nMax) - g;
+    return Math.max(Math.round(3 * d), Math.min(Math.round(16 * d), c)) / d;
+  });
   // 標記（例如 DeepStack、N-gram）：相同說明的層合併成「第 1–3 層」
   const markGroups = r => {
     const by = new Map();
@@ -31,12 +38,9 @@
     {#each rows as r}
       <div class="row">
         <span class="rl">{r.label}<small>{r.cells.length} 層</small></span>
-        <div class="cells" style:grid-template-columns="repeat({r.cells.length}, {cellW}px)" style:gap="{GAP}px">
-          {#each r.cells as c, i}
-            <span class="c" class:mark={r.marks?.[i]} style:background="var(--{r.legend[c]?.color || 'edge'})"
-              title="第 {i + 1} 層：{r.legend[c]?.name}{r.marks?.[i] ? ' · ' + r.marks[i] : ''}"></span>
-          {/each}
-        </div>
+        <Cells cell={cellW} height={16} label="{r.label}：每一層的類型"
+          items={r.cells.map((c, i) => ({ color: r.legend[c]?.color || "edge", mark: !!r.marks?.[i],
+            title: `第 ${i + 1} 層：${r.legend[c]?.name}${r.marks?.[i] ? " · " + r.marks[i] : ""}` }))} />
         <div class="lg">
           {#each Object.entries(r.legend) as [k, l]}
             {@const ok = l.find && canFind(l.find, !!r.vision)}
@@ -57,11 +61,7 @@
   .row{display:grid;grid-template-columns:78px 1fr;gap:3px 10px;align-items:center}
   .rl{font-size:.75rem;color:var(--muted);display:flex;flex-direction:column;line-height:1.2}
   .rl small{font-size:.68rem;opacity:.8}
-  .cells{display:grid;height:16px;width:fit-content}
-  .c{border-radius:2px;position:relative;opacity:.85}
   .measure{grid-column:2;height:0;max-width:720px}
-  .c:hover{opacity:1;outline:1.5px solid var(--fg)}
-  .c.mark::after{content:"";position:absolute;left:50%;top:-6px;width:5px;height:5px;border-radius:50%;background:var(--fg);transform:translateX(-50%)}
   .lg{grid-column:2;display:flex;flex-wrap:wrap;gap:2px 14px;font-size:.78rem}
   .it{all:unset;display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:var(--fg)}
   .it:disabled{cursor:default}

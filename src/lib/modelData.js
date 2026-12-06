@@ -6,6 +6,7 @@
  *     order     同一組裡的排序（小的在前；選填）
  *     trace     GitHub Actions 要不要跑實際 trace（public/graphs）
  *     note      config 裡有推測的數值時，說明哪些是推測的（選填；頁面上會顯示）
+ *     revision  config 快照取自的 Hugging Face commit（40 字元 sha；選填）。有寫時 trace 也固定讀這個 commit
  *     sources   數值的來源（網址或文件名稱）
  *     expect    {params, from}：預期的參數量，npm run check 會比對；from = trace | header | official | template
  *     config    config.json 的快照（只保留畫圖需要的欄位 + torch_dtype + quantization_config）
@@ -33,6 +34,7 @@ export function modelErrors(m, file) {
   if (m.trace != null && typeof m.trace !== "boolean") e.push("trace 要是 true / false");
   if (m.expect && !(Number.isInteger(m.expect.params) && m.expect.params > 0)) e.push("expect.params 要是正整數");
   if (m.sources && !Array.isArray(m.sources)) e.push("sources 要是陣列");
+  if (m.revision != null && !/^[0-9a-f]{40}$/.test(m.revision)) e.push("revision 要是 40 字元的 commit sha");
   return e;
 }
 

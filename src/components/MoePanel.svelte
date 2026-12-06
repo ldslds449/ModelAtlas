@@ -3,6 +3,8 @@
   import { app, openTerm } from "../lib/app.svelte.js";
   import { moeStats } from "../lib/summary.js";
   import { fmtP } from "../lib/format.js";
+  import { px, dev } from "../lib/pixel.svelte.js";
+  import Cells from "./Cells.svelte";
 
   const s = $derived(app.spec);
   const m = $derived(s?.moe);
@@ -24,7 +26,17 @@
     ].filter(Boolean);
   });
   // 示意：E 格裡亮 k 格；expert 太多時縮成一條比例
-  const cells = $derived(m && m.E <= 256 ? Array.from({ length: m.E }, (_, i) => i < m.k) : null);
+  const cells = $derived(m && m.E <= 256
+    ? Array.from({ length: m.E }, (_, i) => i < m.k ? { color: "mlp", solid: true } : { color: "line", solid: true }) : null);
+  const shared = $derived(m?.sharedI ? Array.from({ length: m.sharedN || 1 }, () => ({ color: "rope", solid: true })) : []);
+  // 一排放幾格：用實體像素算，和 Cells 的取整方式一樣
+  let vw = $state(0);
+  // 量整個 .viz 的寬度，扣掉右邊「+ shared」的位置
+  const cols = $derived.by(() => {
+    if (!vw) return 64;
+    const room = vw - (shared.length ? 24 + shared.length * 10 : 0);
+    return Math.max(8, Math.floor((Math.floor(room * px.dpr) + dev(2)) / (dev(8) + dev(2))));
+  });
 </script>
 
 {#if m && st}
@@ -35,13 +47,15 @@
       <span class="muted">稀疏度 {pct(m.k, m.E)}</span>
       <button type="button" class="q" onclick={() => openTerm("moe")} aria-label="說明：Mixture of Experts">?</button>
     </div>
-    <div class="viz" aria-hidden="true">
-      {#if cells}
-        <div class="grid">{#each cells as on}<span class:on></span>{/each}</div>
-      {:else}
-        <div class="bar"><span style:width={pct(m.k, m.E)}></span></div>
-      {/if}
-      {#if m.sharedI}<span class="plus">+</span><div class="grid">{#each Array(m.sharedN || 1) as _}<span class="sh"></span>{/each}</div>{/if}
+    <div class="viz" bind:clientWidth={vw}>
+      <div class="main">
+        {#if cells}
+          <Cells items={cells} {cols} label="{m.E} 個 expert 裡選 {m.k} 個" />
+        {:else}
+          <div class="bar" aria-hidden="true"><span style:width={pct(m.k, m.E)}></span></div>
+        {/if}
+      </div>
+      {#if shared.length}<span class="plus" aria-hidden="true">+</span><Cells items={shared} label="shared expert" />{/if}
     </div>
     <div class="lgd">
       <span><i class="on"></i>這個 token 選到的 {m.k} 個 expert（示意）</span>
@@ -61,10 +75,11 @@
   .q{width:16px;height:16px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:.66rem;cursor:pointer;padding:0;align-self:center}
   .q:hover{color:var(--accent);border-color:var(--accent)}
   .viz{display:flex;align-items:flex-start;gap:8px;max-width:720px}
-  .grid{display:flex;flex-wrap:wrap;gap:2px;min-width:0}
-  .grid>span,.lgd i{width:8px;height:8px;border-radius:2px;background:var(--line);display:inline-block}
-  .grid>span.on,.lgd i.on{background:var(--mlp)}
-  .grid>span.sh,.lgd i.sh{background:var(--rope)}
+  .main{flex:0 1 auto;min-width:0;max-width:100%}
+  .viz:has(.bar) .main{flex:1}
+  .lgd i{width:8px;height:8px;border-radius:2px;background:var(--line);display:inline-block}
+  .lgd i.on{background:var(--mlp)}
+  .lgd i.sh{background:var(--rope)}
   .plus{font-size:.8rem;line-height:8px;color:var(--muted)}
   .lgd{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:.74rem;color:var(--muted)}
   .lgd span{display:inline-flex;align-items:center;gap:5px}

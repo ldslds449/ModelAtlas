@@ -38,6 +38,15 @@
   {/if}
 
   {#if variant === "full"}
+    {#if term.tradeoff}
+      <section class="to">
+        <h4>優缺點{#if term.tradeoff.vs}<span class="vs">（相對於 {term.tradeoff.vs}）</span>{/if}</h4>
+        <div class="pc">
+          <div class="pro"><b>優點</b><ul>{#each term.tradeoff.pros as x}<li>{x}</li>{/each}</ul></div>
+          <div class="con"><b>缺點</b><ul>{#each term.tradeoff.cons as x}<li>{x}</li>{/each}</ul></div>
+        </div>
+      </section>
+    {/if}
     {#if term.notes?.length}
       <h4>補充</h4>
       <ul>{#each term.notes as n}<li>{n}</li>{/each}</ul>
@@ -72,6 +81,12 @@
   dt{color:var(--muted)}
   dd{margin:0;font-family:var(--font-mono);font-size:.76rem;overflow-wrap:anywhere}
   ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:3px}
+  .to{display:flex;flex-direction:column;gap:4px}
+  .vs{font-weight:400}
+  .pc{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}
+  .pc>div{border:1px solid var(--line);border-left:3px solid var(--c);border-radius:6px;padding:6px 9px;display:flex;flex-direction:column;gap:3px;min-width:0}
+  .pc b{font-size:.74rem;color:var(--c)}
+  .pro{--c:var(--norm)} .con{--c:var(--rope)}
   footer{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding-top:2px}
   .rel{color:var(--muted);font-size:.8rem}
   .link{all:unset;cursor:pointer;color:var(--accent)}

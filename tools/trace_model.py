@@ -134,7 +134,22 @@ class Recorder(TorchFunctionMode):
         return out
 
 
-def load_config(model_id: str | None, config_path: str | None):
+def hub_revision(model_id: str) -> str | None:
+    """The commit sha to read from: models/<id>.json "revision" if pinned, else the Hub's current main."""
+    local = MODELS_DIR / f"{model_id}.json"
+    if local.exists():
+        pinned = json.loads(local.read_text()).get("revision")
+        if pinned:
+            return pinned
+    try:
+        from huggingface_hub import HfApi
+        return HfApi().model_info(model_id, token=os.environ.get("HF_TOKEN") or None).sha
+    except Exception as e:  # noqa: BLE001
+        print(f"note {model_id}: could not resolve the Hub revision ({type(e).__name__})", file=sys.stderr)
+        return None
+
+
+def load_config(model_id: str | None, config_path: str | None, revision: str | None = None):
     from transformers import AutoConfig
     from transformers.models.auto.configuration_auto import CONFIG_MAPPING
 
@@ -144,22 +159,23 @@ def load_config(model_id: str | None, config_path: str | None):
             raw = raw["config"]
         raw = {k: v for k, v in raw.items() if not k.startswith("_")}
         return CONFIG_MAPPING[raw["model_type"]](**{k: v for k, v in raw.items() if k != "model_type"})
-    return AutoConfig.from_pretrained(model_id, token=os.environ.get("HF_TOKEN") or None)
+    return AutoConfig.from_pretrained(model_id, revision=revision, token=os.environ.get("HF_TOKEN") or None)
 
 
 MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
 
 
 def load_config_any(model_id: str):
-    """Hub first; fall back to the snapshot in models/<org>/<name>.json. Returns (config, source)."""
+    """Hub first; fall back to the snapshot in models/<org>/<name>.json. Returns (config, source, revision)."""
+    rev = hub_revision(model_id)
     try:
-        return load_config(model_id, None), "hub"
+        return load_config(model_id, None, rev), "hub", rev
     except Exception as e:  # noqa: BLE001
         local = MODELS_DIR / f"{model_id}.json"
         if not local.exists():
             raise
         print(f"note {model_id}: Hub config unavailable ({type(e).__name__}); using {local.relative_to(MODELS_DIR.parent)}", file=sys.stderr)
-        return load_config(None, str(local)), "models/"
+        return load_config(None, str(local)), "models/", json.loads(local.read_text()).get("revision")
 
 
 def all_configs(cfg):
@@ -511,16 +527,18 @@ def main():
 
     for model_id, cfg_path in jobs:
         try:
-            cfg, source = (load_config(None, cfg_path), "local") if cfg_path else load_config_any(model_id)
+            cfg, source, rev = (load_config(None, cfg_path), "local", None) if cfg_path else load_config_any(model_id)
             g = trace(cfg)
             g["model_id"] = model_id
             g["config_source"] = source
+            if rev:
+                g["revision"] = rev  # Hugging Face commit sha the config was read from
             g["transformers"] = transformers.__version__
             g["torch"] = torch.__version__
             g["traced_at"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
             path = out_dir / f"{slug(model_id)}.json"
             path.write_text(json.dumps(g, separators=(",", ":")))
-            index[model_id] = {"file": path.name, "nodes": len(g["nodes"]), "params": g["num_params"],
+            index[model_id] = {"file": path.name, "nodes": len(g["nodes"]), "params": g["num_params"], **({"revision": rev} if rev else {}),
                                "traced_at": g["traced_at"]}
             print(f"ok   {model_id}: {len(g['nodes'])} ops, {g['num_params']/1e9:.2f}B params -> {path}")
         except Exception as e:  # noqa: BLE001

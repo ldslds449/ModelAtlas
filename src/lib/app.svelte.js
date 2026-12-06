@@ -3,7 +3,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { tick } from "svelte";
 import { PRESETS, INFO } from "./presets.js";
 import { toSpec, buildGraph } from "./model.js";
-import { hfFetch, loadHeader, explain, setToken } from "./hf.js";
+import { hfFetch, loadHeader, explain, setToken, repoInfo, weightSets } from "./hf.js";
 import { configDtype } from "./tensors.js";
 import { quantInfo, logicalize, quantizable, DTYPE_BITS } from "./quant.js";
 import { expectedTensors } from "./graph/ir.js";
@@ -21,8 +21,13 @@ class App {
   graph = $state.raw(null);
   /** safetensors header：{tensors, bytes, shards}；沒有讀到時是 null */
   header = $state.raw(null);
-  /** 為什麼沒有 header：{kind:"preset"|"network"|"http"|"other"|"loading", text} */
+  /** 為什麼沒有 header：{kind:"preset"|"network"|"http"|"format"|"other"|"loading", text} */
   headerErr = $state.raw(null);
+  /** 從 Hugging Face 讀的時候，固定讀的 commit：{sha, lastModified}；沒讀 HF 時是 null */
+  repo = $state.raw(null);
+  /** repo 裡的權重版本（資料夾清單，"" 是根目錄）和目前讀的是哪一個 */
+  weightSets = $state.raw(null);
+  weightDir = $state("");
   /** config 從哪來：hf（Hugging Face）、preset（內建範例）、fallback（連不到 HF，改用內建） */
   configSrc = $state(null);
   msgs = $state.raw([]);
@@ -43,8 +48,8 @@ class App {
   overview = $state(false);
   focusReq = $state.raw(null);
   token = $state(read("hf_token") || "");
-  /** token 設定區塊是否展開（遇到 401 / 403 時自動打開） */
-  tokenOpen = $state(false);
+  /** 讀取時遇到 401 / 403：{what:"config"|"weights", status}；畫面上會出現授權說明和 token 輸入框 */
+  needAuth = $state.raw(null);
   remember = $state(!!read("hf_token"));
 
   /** 目前模型的 dtype（header 沒讀到時，從 config 推定） */
@@ -76,6 +81,7 @@ export function saveToken() {
   setToken(app.token);
   store("hf_token", app.remember && app.token ? app.token : null);
 }
+export function clearToken() { app.token = ""; app.remember = false; saveToken(); }
 export function setTensorFold(v) { app.tensorFold = v; store("tensor_fold", v ? "1" : null); }
 
 function applyConfig(cfg) {
@@ -94,39 +100,50 @@ function applyConfig(cfg) {
 }
 function reset(id) {
   app.id = id; app.open.clear(); app.mode = "default";
-  app.header = null;
+  app.header = null; app.needAuth = null; app.repo = null; app.weightSets = null; app.weightDir = "";
 }
 const normId = id => id.trim().replace(/^https?:\/\/huggingface\.co\//, "").replace(/\/(tree|blob)\/.*$/, "").replace(/\/+$/, "");
 
 /** 從 Hugging Face 讀 config.json 和 safetensors header；連不到時如果是內建範例就改用內建 config */
-export async function loadModel(raw) {
+export async function loadModel(raw, dir = null) {
   const id = normId(raw);
   if (!id) return;
   reset(id);
   app.loading = true;
   app.headerErr = { kind: "loading" };
   app.msgs = [{ kind: "info", text: `正在讀取 ${id} 的 config.json…` }];
-  let cfg = null; const msgs = [];
-  try { cfg = await (await hfFetch(id, "config.json")).json(); app.configSrc = "hf"; }
+  let cfg = null, info = null; const msgs = [];
+  // 先問 main 現在指向哪個 commit（和檔案清單）；失敗就照舊讀 main，錯誤交給下面讀 config 時處理
+  try { info = await repoInfo(id); } catch (_) {}
+  if (app.id !== id) return;
+  const rev = info?.sha || "main";
+  // 權重版本：指定的資料夾 > 根目錄 > 第一個子資料夾。子資料夾有自己的 config.json 時用它的（量化版本常改 quantization_config）
+  const sets = weightSets(info?.files);
+  if (sets) { app.weightSets = sets; app.weightDir = dir != null && sets.includes(dir) ? dir : sets.includes("") ? "" : sets[0] ?? ""; }
+  const wd = app.weightDir;
+  const cfgPath = wd && info.files.includes(wd + "/config.json") ? wd + "/config.json" : "config.json";
+  try { cfg = await (await hfFetch(id, cfgPath, {}, rev)).json(); app.configSrc = "hf"; if (info?.sha) app.repo = { sha: info.sha, lastModified: info.lastModified }; }
   catch (e) {
-    if (PRESETS[id]) { cfg = PRESETS[id]; app.configSrc = "fallback"; if (!e.network) msgs.push({ kind: "warn", text: explain(e, "config.json") + " 改用內建的 config。" }); }
-    else { msgs.push({ kind: "err", text: explain(e, "config.json") }); app.configSrc = null; }
-    if (e.status === 401 || e.status === 403) app.tokenOpen = true;
+    const auth = e.status === 401 || e.status === 403;
+    if (auth) app.needAuth = { what: "config", status: e.status };
+    if (PRESETS[id]) { cfg = PRESETS[id]; app.configSrc = "fallback"; if (!e.network && !auth) msgs.push({ kind: "warn", text: explain(e, "config.json") + " 改用內建的 config。" }); }
+    else { if (!auth) msgs.push({ kind: "err", text: explain(e, "config.json") }); app.configSrc = null; }
   }
   if (app.id !== id) return;
   if (cfg) msgs.push(...applyConfig(cfg)); else { app.cfg = null; app.spec = null; app.graph = null; }
   app.msgs = [...msgs, ...(cfg ? [{ kind: "info", text: "正在讀取 safetensors header…" }] : [])];
   loadTrace(id);
-  setUrl(id);
+  setUrl(id, wd);
   if (!cfg) { app.headerErr = null; app.loading = false; app.msgs = msgs; return; }
   try {
-    const h = await loadHeader(id);
+    const h = await loadHeader(id, rev, info?.files, wd);
     if (app.id !== id) return;
     app.header = h; app.headerErr = null;
   } catch (e) {
     if (app.id !== id) return;
-    if (e.status === 401 || e.status === 403) app.tokenOpen = true;
+    if (e.status === 401 || e.status === 403) { app.needAuth = app.needAuth || { what: "weights", status: e.status }; app.headerErr = { kind: "auth" }; app.msgs = msgs; app.loading = false; return; }
     app.headerErr = e.network ? { kind: "network", text: "連不到 huggingface.co（可能是網路或瀏覽器擋住了外部連線）" }
+      : e.format ? { kind: "format", text: explain(e, "safetensors header") }
       : e.status ? { kind: "http", text: explain(e, "safetensors header") }
       : { kind: "other", text: explain(e, "safetensors header") };
   }
@@ -145,8 +162,15 @@ export function loadPreset(id) {
   setUrl(id);
 }
 
-function setUrl(id) {
-  try { const u = new URL(location.href); if (u.protocol.startsWith("http")) { u.searchParams.set("model", id); history.replaceState(null, "", u); } } catch (_) {}
+function setUrl(id, dir = "") {
+  try {
+    const u = new URL(location.href);
+    if (u.protocol.startsWith("http")) {
+      u.searchParams.set("model", id);
+      if (dir) u.searchParams.set("dir", dir); else u.searchParams.delete("dir");
+      history.replaceState(null, "", u);
+    }
+  } catch (_) {}
 }
 
 async function loadTrace(id) {

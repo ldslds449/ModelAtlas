@@ -1,0 +1,149 @@
+/*
+ * 術語的優缺點：選擇這個設計（相對於常見的替代方案）的好處和代價。
+ * 只給「有得選」的設計；Residual、Token Embedding 這種每個模型都有的就不放。
+ * key 是 glossary.js 裡 TERMS 的 id。vs：拿來比較的對象（顯示在標題旁）。
+ */
+export const TRADEOFFS = {
+  attention: {
+    vs: "linear attention / RNN",
+    pros: ["每個 token 都能直接看到任何一個前面的 token，精確找回很久以前的資訊（retrieval、複製）最強", "訓練時整段序列可以平行計算，硬體利用率高"],
+    cons: ["計算量和序列長度平方成正比，長 context 的 prefill 很貴", "KV cache 隨長度線性成長，decode 時每一步都要讀完整個 cache"],
+  },
+  gqa: {
+    vs: "MHA / MQA",
+    pros: ["KV cache 和 decode 讀取的頻寬按 nkv / nh 縮小，長 context、大 batch 推論省很多", "品質接近 MHA，比 MQA（只有 1 組 KV）穩定"],
+    cons: ["K、V 的表達能力比 MHA 少，KV heads 太少時品質會掉", "tensor parallel 切 head 時，KV heads 數量限制了能切幾份（不夠時要複製）"],
+  },
+  kvcache: {
+    vs: "每一步重算全部",
+    pros: ["每生成一個 token 只算自己，不用重算前面所有 token", "prefix 相同的請求可以共用 cache（prompt caching）"],
+    cons: ["記憶體隨序列長度和 batch 線性成長，長 context 時常常比權重還大", "decode 變成記憶體頻寬瓶頸，需要 paged attention 等技巧管理碎片"],
+  },
+  sliding: {
+    vs: "全域 attention",
+    pros: ["KV cache 有上限（只留 window 個 token），長 context 記憶體固定", "計算量和長度成線性"],
+    cons: ["單層看不到 window 以外的 token，遠距離資訊要靠多層傳遞，容易遺失", "通常要搭配幾層全域 attention，否則長距離檢索能力明顯變差"],
+  },
+  softcap: {
+    pros: ["避免 logit 爆大，訓練比較穩定", "實作簡單，幾乎沒有額外計算"],
+    cons: ["attention 的 soft-cap 和 FlashAttention 等融合 kernel 不一定相容，早期需要特別支援", "cap 是要調的超參數，太小會限制模型表達很尖的分布"],
+  },
+  "gated-attn": {
+    vs: "沒有 output gate",
+    pros: ["head 可以選擇「不輸出」，減少 attention sink 和激活值爆大", "訓練更穩定，實驗上有一致的小幅提升"],
+    cons: ["q_proj 寬度加倍，多一些參數和計算", "多一個逐元素乘法，kernel 融合要另外處理"],
+  },
+  gdn: {
+    vs: "full attention",
+    pros: ["decode 時狀態大小固定，和序列長度無關，沒有 KV cache", "計算量和長度成線性，長 context 很省", "delta rule 會修正舊的關聯，比單純累加的 linear attention 記得準"],
+    cons: ["固定大小的狀態裝不下所有細節，精確找回很久以前的某個 token 比較弱", "需要專用的 chunked kernel 才能高效訓練，生態系支援比 attention 少", "通常還是要混用一些 full attention 層"],
+  },
+  qsa: {
+    vs: "dense attention",
+    pros: ["長 context 時每個 query 只看固定數量的 token，prefill / decode 都大幅加速", "indexer 先壓縮 key，選 token 本身的成本也降低"],
+    cons: ["短 context（幾萬 token 以下）沒有加速，還多了 indexer 的開銷", "選錯 block 就看不到那些 token；需要額外的訓練階段讓 indexer 學會選", "還是要存完整的 KV cache，記憶體沒有省"],
+  },
+  qknorm: {
+    pros: ["attention logit 有上限，大模型訓練比較不會 loss spike", "允許用更大的 learning rate"],
+    cons: ["多兩次 normalization 的計算（很小）", "logit 的大小被限制，需要靠 norm 的增益學習溫度"],
+  },
+  rope: {
+    vs: "絕對位置 embedding",
+    pros: ["內積只和相對距離有關，不需要位置參數", "可以用 NTK、YaRN 等方法延長 context"],
+    cons: ["超出訓練長度直接外推效果差，延長通常要調 base 並再訓練一段", "每層 attention 都要做旋轉，多一點計算"],
+  },
+  "partial-rope": {
+    vs: "全部維度都旋轉",
+    pros: ["沒旋轉的維度可以純比對內容，不受距離影響", "超出訓練長度時比較穩定"],
+    cons: ["帶位置資訊的維度變少，位置解析度降低", "比例是要選的超參數"],
+  },
+  mrope: {
+    vs: "1D RoPE",
+    pros: ["影像 / 影片 token 知道自己在圖上的 (t, h, w) 位置", "文字 token 自動退化成一般 RoPE，不影響純文字"],
+    cons: ["每段維度分到的頻率變少，單一方向的位置解析度降低", "位置 id 的計算比較複雜，前處理要知道每張圖的網格大小"],
+  },
+  abspos: {
+    vs: "RoPE",
+    pros: ["實作最簡單，加法就好", "不需要在 attention 裡做任何改動"],
+    cons: ["超過訓練長度就沒有對應的向量，完全不能延長 context", "位置是絕對的，模型要自己學相對距離"],
+  },
+  glu: {
+    vs: "一般 FFN（GELU / ReLU）",
+    pros: ["同樣參數量下品質較好，是現在 decoder 的主流", "gate 讓 FFN 可以逐元素選擇要放行哪些特徵"],
+    cons: ["多一個矩陣，intermediate 要縮成約 8/3 倍 hidden 才維持參數量", "激活值多一份，訓練記憶體稍增"],
+  },
+  moe: {
+    vs: "dense FFN",
+    pros: ["總參數（知識容量）很大，但每個 token 的計算只跟 k 個 expert 有關", "同樣訓練算力下，品質通常比同計算量的 dense 模型好"],
+    cons: ["所有 expert 都要放進記憶體，部署需要的 GPU 記憶體看的是總參數", "需要負載平衡（aux loss 或 bias），不然 token 會擠到少數 expert", "多卡時要 all-to-all 通訊；小 batch 推論時每個 expert 分到的 token 少，效率差", "微調比 dense 難，容易 router 崩掉"],
+  },
+  prepost: {
+    vs: "Post-LN",
+    pros: ["Pre-LN：residual 路徑乾淨，深層也好訓練，不太需要 warmup"],
+    cons: ["Pre-LN：越深的層對 residual stream 的影響越小，深層有點浪費；最後要補一個 final norm", "Post-LN 調好時品質可能稍好，但很難訓練得穩"],
+  },
+  rmsnorm: {
+    vs: "LayerNorm",
+    pros: ["不減平均、沒有 β，計算和參數都比較少", "效果和 LayerNorm 相近，是現在 decoder 的主流"],
+    cons: ["不做中心化，輸入有很大的平均偏移時沒辦法消掉", "和 LayerNorm 的權重不能直接互換"],
+  },
+  gr: {
+    vs: "Pre-LN 單一 residual stream",
+    pros: ["多條 stream 讓不同層的資訊不必擠在同一個向量裡", "由資料決定的讀寫倍率，比固定的 pre-norm 更有彈性"],
+    cons: ["residual stream 變成 n 倍寬，激活值記憶體和頻寬增加", "多了 gate 的計算和參數，實作也比較複雜"],
+  },
+  tied: {
+    vs: "分開的 LM head",
+    pros: ["省下一份 vocab × hidden 的參數，小模型能省 1/4 以上", "輸入和輸出共用語意空間，小資料時有正則化效果"],
+    cons: ["輸入和輸出的需求不同，大模型分開學通常比較好", "量化或微調時兩邊綁在一起，不能分開處理"],
+  },
+  ngram: {
+    vs: "只用 token embedding",
+    pros: ["用很大的查表增加知識容量，幾乎不增加計算", "查哪幾列只看 token id，可以放 CPU 記憶體並提前預取"],
+    cons: ["表非常大，總參數和儲存空間大幅增加", "hash 會碰撞，不同 n-gram 可能共用同一列", "推論框架要額外支援查表和預取"],
+  },
+  mlm: {
+    vs: "自回歸（next-token）",
+    pros: ["每個 token 都能看左右兩邊，表示適合分類、檢索、抽取", "雙向 attention 讓理解類任務在同樣大小下很強"],
+    cons: ["每句只有約 15% 的 token 提供訓練訊號，效率比 next-token 低", "不能直接生成文字", "[MASK] 只在預訓練出現，和實際使用時的輸入不一致"],
+  },
+  vit: {
+    vs: "CNN",
+    pros: ["和語言模型用同樣的 transformer，容易接在一起、一起擴大", "全域 attention 一開始就能看整張圖"],
+    cons: ["patch 數隨解析度平方成長，高解析度很貴", "需要大量資料預訓練才贏過 CNN（歸納偏置少）"],
+  },
+  merger: {
+    vs: "每個 patch 一個 token",
+    pros: ["影像 token 數變成 1/4，語言模型的 context 和計算都省很多", "鄰近 patch 的資訊合在一起，每個 token 資訊量更高"],
+    cons: ["空間解析度變低，很小的文字或細節可能變難辨認"],
+  },
+  projector: {
+    pros: ["結構簡單（MLP），很容易把現成的視覺編碼器接到語言模型上", "第一階段可以只訓練 projector，成本很低"],
+    cons: ["不壓縮時每個 patch 都是一個 token，影像 token 很多", "固定 pool 成少量 token（例如 Gemma 3 的 256 個）會丟掉細節"],
+  },
+  "window-attn": {
+    vs: "每層都全域 attention",
+    pros: ["高解析度圖片的成本從平方降到接近線性", "少數全域層仍然保留整張圖的資訊交換"],
+    cons: ["大部分層只看視窗內，跨視窗的關係要等到全域層", "視窗切法和 patch 排列要特別處理，實作比較複雜"],
+  },
+  deepstack: {
+    vs: "只用 ViT 最後一層",
+    pros: ["語言模型拿到不同深度（細節 → 語意）的視覺特徵", "不增加影像 token 數，只是加到既有 token 上"],
+    cons: ["多了幾個 merger 的參數", "語言模型前幾層要接收額外的輸入，結構比較不通用"],
+  },
+  mtp: {
+    vs: "只預測下一個 token",
+    pros: ["推論時當 speculative decoding 的草稿，接受率高時速度快很多", "訓練時多一個目標，表示更有前瞻性"],
+    cons: ["多一個模組的參數和訓練計算", "草稿被拒絕時白算；batch 很大時加速有限"],
+  },
+  quant: {
+    vs: "BF16 權重",
+    pros: ["權重記憶體和讀取頻寬省一半（8-bit）到四分之三（4-bit），decode 更快", "同一張卡可以放下更大的模型"],
+    cons: ["精度有損失，4-bit 時小模型和數學、程式類任務掉比較多", "需要對應的 kernel；部分格式（GPTQ、AWQ）不方便直接繼續訓練", "啟用值（activation）通常還是 16-bit，prefill 的計算量不一定變少"],
+  },
+  muon: {
+    vs: "AdamW",
+    pros: ["每個方向的更新幅度相近，實驗上收斂比 AdamW 快", "只存一份 momentum，optimizer 狀態比 AdamW 少一半"],
+    cons: ["Newton–Schulz 迭代要做矩陣乘法，每步多一些計算；分散式時要先收齊整個矩陣", "只適用 2D 權重，其他參數還是要 AdamW，要調兩套超參數"],
+  },
+};

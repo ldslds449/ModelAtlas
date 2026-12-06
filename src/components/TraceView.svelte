@@ -2,6 +2,7 @@
 <script>
   import { app } from "../lib/app.svelte.js";
   import { pan } from "../lib/pan.js";
+  import { commitUrl } from "../lib/hf.js";
   import { TR, layoutTrace, resetTrace, collapseModule } from "../lib/trace.js";
 
   let redraw = $state(0), result = $state.raw(null), busy = $state(false);
@@ -44,7 +45,7 @@
     {:else if g}
       用 <code>{g.model_class}</code> 實際跑一次 forward 記錄下來的計算（{#if g.image_tokens}輸入 1 張 {g.image_size.join("×")} 的圖（{g.image_tokens} 個影像 token）和文字，{/if}B = {g.batch}、T = {g.seq}，{g.nodes.length} 個運算）。
       {#if g.vision_skipped}<b>這個模型的視覺部分沒辦法 trace，只畫了語言模型</b>（{g.vision_skipped}）。{/if}
-      Transformers {g.transformers || ""} · {(g.traced_at || "").slice(0, 10)}{g.config_source === "local" ? " · 由本機 config 產生" : g.config_source === "models/" ? " · Hub 上沒有 config，用 models/ 裡的快照產生" : ""}。點 ▸ 展開模組，點虛線框的標題收合。
+      Transformers {g.transformers || ""} · {(g.traced_at || "").slice(0, 10)}{#if g.revision} · config 取自 Hugging Face commit <a href={commitUrl(app.id, g.revision)} target="_blank" rel="noopener" title={g.revision}><code>{g.revision.slice(0, 7)}</code></a>{/if}{g.config_source === "local" ? " · 由本機 config 產生" : g.config_source === "models/" ? " · Hub 上沒有 config，用 models/ 裡的快照產生" : ""}。點 ▸ 展開模組，點虛線框的標題收合。
     {/if}
   </p>
 

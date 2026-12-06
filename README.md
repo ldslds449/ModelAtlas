@@ -14,13 +14,13 @@ npm run build:single   # 輸出 dist-single/index.html：JS、CSS 全部內嵌�
 
 - `.github/workflows/pages.yml`：push 到 `main`、或 trace workflow 跑完後，自動 build 並部署到 GitHub Pages（Settings → Pages → Source 選 **GitHub Actions**）。
 - 網址可以帶參數：`?model=Qwen/Qwen2.5-0.5B`
-- Gated 模型（例如 `meta-llama/*`）和私人模型要在頁面上展開「Hugging Face token」填入 Read 權限的 token；公開模型不用。token 只放在送往 huggingface.co 的請求裡；勾「記在這個瀏覽器」才會存進 localStorage。
+- 內建模型的資料（config 快照、預先算好的 trace）都在網站裡，不需要連網也不需要 token。輸入其他模型名稱時才會即時讀 Hugging Face；遇到 gated / 私人模型（401 / 403）時，頁面會出現授權說明，直接在那裡貼上 Read 權限的 token。token 只放在送往 huggingface.co 的請求裡；勾「記在這個瀏覽器」才會存進 localStorage。
 
 ## 選模型
 
-- **直接輸入名稱**：例如 `Qwen/Qwen2.5-VL-7B-Instruct`（也可以貼整個 huggingface.co 網址），按 Enter 或「載入」。會讀 `config.json` 和 safetensors header。
+- **直接輸入名稱**：例如 `Qwen/Qwen2.5-VL-7B-Instruct`（也可以貼整個 huggingface.co 網址），按 Enter 或「載入」。會讀 `config.json` 和 safetensors header。開始讀之前會先查 `main` 目前指向哪個 commit，之後全部固定讀那個 commit（頁面上會顯示 commit，可點到 Hugging Face 看那個版本）。只認 Transformers 標準檔名 `model.safetensors.index.json` / `model.safetensors`，根目錄和子資料夾都會找。同一個 repo 有好幾份（例如不同量化版本放在不同子資料夾）時，來源列會出現「權重版本」選單可以切換（網址會帶 `&dir=`）；子資料夾有自己的 `config.json` 時用它的。只有 GGUF 或其他檔名時，會說明 repo 裡有什麼、改用推算的數字。
 - **選單**：點輸入框右邊的 ▾，或直接打關鍵字。清單分成內建範例（語言 / 多模態 / Qwen4 系列）、有 trace 的模型、Hugging Face 搜尋結果（`/api/models?search=`，依下載數排序）。選內建範例只用內建的 config 快照，不連網。
-- 沒有讀到 safetensors header 時（內建範例、連不到 Hugging Face、gated 模型沒有 token…），摘要上方會有一個黃色提示，說明原因；展開「哪些資料受影響」可以看到哪些數字是推算的（參數量、dtype、tensor 名稱、檔案大小）。
+- 摘要標題旁的「已和實際模型核對」：計算圖是用 config + 架構模板推算的，這裡拿實際權重檔（safetensors header）或 trace 的參數量比對，確認沒畫錯；不一致時會直接展開說明。讀不到 Hugging Face 的權重檔時（連不到網路等），摘要上方會有黃色提示，展開「哪些資料受影響」可以看到哪些數字是推算的。
 
 ### dtype
 
@@ -93,6 +93,7 @@ public/graphs/               trace 資料（tools/trace_model.py 產生）
 ### 用 GitHub Actions 產生
 
 1. 在 `models/<org>/<name>.json` 設 `"trace": true`，push 到 `main`。只改到 `models/` 時，只會 trace 改到的模型；改了 `tools/` 或 workflow 會全部重跑。
+   - trace 會記下 config 取自的 Hugging Face commit（trace JSON 的 `revision`，Trace 分頁和來源列會顯示）。模型檔有寫 `"revision"` 時固定 trace 那個 commit，否則用當下的 `main`。
 2. `.github/workflows/trace.yml` 會安裝 CPU 版 torch 和 Transformers main 分支，追蹤所有模型，把 `public/graphs/` commit 回 repo，接著 `pages.yml` 會重新部署。
 3. Gated 模型（meta-llama、mistralai、google/gemma）要先在 repo 的 Settings → Secrets 加上 `HF_TOKEN`，並在 Hugging Face 上同意該模型的授權。
 4. 也可以在 Actions 頁面手動執行，填入要追蹤的模型名稱。

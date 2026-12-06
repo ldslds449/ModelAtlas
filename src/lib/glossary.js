@@ -9,6 +9,7 @@
 import { fmtP, fmtEps, fmtBytes } from "./format.js";
 import { actName, ngramVocab, paramsOf } from "./model.js";
 import { kvInfo } from "./keypoints.js";
+import { TRADEOFFS } from "./tradeoffs.js";
 
 const kb = b => fmtBytes(b);
 const isQ4 = s => s.family === "qwen4";
@@ -413,6 +414,9 @@ export const TERMS = [
     notes: ["Qwen3.8 技術報告：2D 線性權重用 Muon，embedding、n-gram 表、LM head、router 和 GR 的低秩投影用 AdamW。"],
   },
 ];
+
+// 優缺點放在 tradeoffs.js，這裡併進每個術語（term.tradeoff = {vs, pros, cons}）
+for (const t of TERMS) if (TRADEOFFS[t.id]) t.tradeoff = TRADEOFFS[t.id];
 
 export const TERM_BY_ID = new Map(TERMS.map(t => [t.id, t]));
 

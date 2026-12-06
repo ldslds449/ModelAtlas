@@ -1,8 +1,10 @@
 <script>
-  import { app, loadModel, loadPreset, loadTraceIndex, saveToken } from "./lib/app.svelte.js";
+  import { app, loadModel, loadPreset, loadTraceIndex } from "./lib/app.svelte.js";
   import ModelPicker from "./components/ModelPicker.svelte";
   import Callout from "./components/Callout.svelte";
   import DataNotice from "./components/DataNotice.svelte";
+  import SourceBar from "./components/SourceBar.svelte";
+  import AuthPanel from "./components/AuthPanel.svelte";
   import SummaryCard from "./components/SummaryCard.svelte";
   import NotesPanel from "./components/NotesPanel.svelte";
   import Tabs from "./components/Tabs.svelte";
@@ -20,9 +22,9 @@
   const MODES = [["overview", "高層"], ["default", "預設"], ["all", "全部展開"]];
 
   loadTraceIndex();
-  let initial = null;
-  try { initial = new URL(location.href).searchParams.get("model"); } catch (_) {}
-  if (initial) loadModel(initial); else loadPreset("Qwen/Qwen2.5-0.5B");
+  let initial = null, dir = null;
+  try { const q = new URL(location.href).searchParams; initial = q.get("model"); dir = q.get("dir"); } catch (_) {}
+  if (initial) loadModel(initial, dir); else loadPreset("Qwen/Qwen2.5-0.5B");
 </script>
 
 <div class="wrap">
@@ -32,19 +34,8 @@
       <button class="btn sm" type="button" onclick={() => (app.overview = true)}>術語總覽</button>
     </div>
     <ModelPicker />
-    <details class="adv" bind:open={app.tokenOpen}>
-      <summary>Hugging Face token（選填）{#if app.token}<span class="set">· 已設定</span>{/if}</summary>
-      <div class="tok">
-        <p>公開模型不用填。只有 <b>gated 模型</b>（要先在 Hugging Face 模型頁按同意授權，例如 <code>meta-llama/*</code>、<code>google/gemma-*</code>）和<b>私人模型</b>需要。
-          到 <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">huggingface.co/settings/tokens</a> 建立一個 <b>Read</b> 權限的 token 就夠了。</p>
-        <div class="row">
-          <input class="input" type="password" placeholder="hf_…" aria-label="Hugging Face token" autocomplete="off" bind:value={app.token} onchange={saveToken} />
-          <label><input type="checkbox" bind:checked={app.remember} onchange={saveToken} /> 記在這個瀏覽器</label>
-          {#if app.id && app.token}<button class="btn sm" type="button" onclick={() => { saveToken(); loadModel(app.id); }}>用 token 重新讀取</button>{/if}
-        </div>
-        <p class="note">token 只會放在送往 huggingface.co 的請求裡，不會送到其他地方。沒勾「記在這個瀏覽器」時，關掉或重新整理頁面就會清掉；勾了會存在這個瀏覽器的 localStorage，取消勾選就刪除。</p>
-      </div>
-    </details>
+    <SourceBar />
+    <AuthPanel />
     {#each app.msgs as m}
       {#if m.kind === "info"}<div class="msg info">{m.text}</div>
       {:else}
@@ -83,17 +74,6 @@
 <style>
   header{display:flex;flex-direction:column;gap:10px}
   .title{display:flex;align-items:center;gap:12px;justify-content:space-between}
-  .adv{font-size:.85rem;color:var(--muted)}
-  .adv summary{cursor:pointer;width:fit-content}
-  .adv .set{color:var(--ok);margin-left:4px}
-  .tok{display:flex;flex-direction:column;gap:6px;margin-top:8px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--fg)}
-  .tok p{margin:0;font-size:.82rem;line-height:1.55}
-  .tok .note{color:var(--muted);font-size:.76rem}
-  .tok code{font-family:var(--font-mono);font-size:.78rem}
-  .tok a{color:var(--accent)}
-  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-  .row .input{flex:1 1 240px;font-family:var(--font-mono)}
-  .row label{display:flex;gap:4px;align-items:center}
   .work{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
   .main{display:flex;flex-direction:column;gap:10px;min-width:0}
   .pane{display:flex;flex-direction:column;gap:10px}
