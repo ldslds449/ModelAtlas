@@ -76,6 +76,7 @@
   function toggleMenu(){ open = !open; active = -1; if (open) { input.focus(); input.select(); } }
 </script>
 
+{#if open}<div class="scrim" aria-hidden="true" onmousedown={() => { open = false; active = -1; }}></div>{/if}
 <form class="picker" onsubmit={submit} autocomplete="off">
   <div class="combo">
     <input bind:this={input} class="input" type="text" bind:value={q} spellcheck="false"
@@ -102,7 +103,10 @@
 
 <style>
   .picker{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-  .combo{position:relative;flex:1 1 200px;display:flex;min-width:0}
+  .combo{position:relative;flex:1 1 200px;display:flex;min-width:0;z-index:31}
+  /* 選單打開時把後面的頁面調暗，讓選單的邊界清楚 */
+  .scrim{position:fixed;inset:0;z-index:30;background:var(--scrim);animation:fade .12s ease-out}
+  @keyframes fade{from{opacity:0}}
   .combo .input{flex:1;min-width:0;font-family:var(--font-mono);font-size:.9rem;padding-right:38px}
   .menu-btn{position:absolute;right:1px;top:1px;bottom:1px;width:34px;border:0;border-left:1px solid var(--line);background:var(--panel);border-radius:0 6px 6px 0;display:grid;place-items:center;color:var(--muted)}
   .menu-btn:hover{color:var(--fg)}
@@ -112,5 +116,6 @@
   .fam{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:999px;padding:1px 10px;font-size:.76rem;cursor:pointer}
   .fam:hover{color:var(--fg)}
   .fam[aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--panel))}
-  .pop{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px #0002}
+  .pop{--panel:var(--raised);position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;background:var(--panel);border:1px solid color-mix(in srgb,var(--fg) 22%,var(--line));border-radius:10px;
+    box-shadow:0 2px 6px #0000001f,0 16px 40px #00000038;overflow:hidden}
 </style>

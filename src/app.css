@@ -9,6 +9,7 @@
   --rope:#b23a6a; --rope-bg:#fbe8f0;
   --sh:#6b7686; --sh-bg:#eef0f3;
   --warn:#9a5b00; --warn-bg:#fff4dc; --err:#b42318; --err-bg:#fde8e6; --ok:#1f7a3d;
+  --scrim:#16202c40; --raised:#ffffff;
   --font-body:"IBM Plex Sans","IBM Plex Sans TC",system-ui,sans-serif;
   --font-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
 }
@@ -18,14 +19,14 @@
   --attn:#bb98f6; --attn-bg:#2a2140; --mlp:#f0aa52; --mlp-bg:#33260f;
   --norm:#5ccbbb; --norm-bg:#12302b; --emb:#7d9cff; --emb-bg:#1b2645;
   --rope:#f08bb4; --rope-bg:#3a1a29; --sh:#9aa5b4; --sh-bg:#212934;
-  --warn:#f2c46b; --warn-bg:#33280f; --err:#ff8a80; --err-bg:#3a1714; --ok:#6fd08f; color-scheme:dark}}
+  --warn:#f2c46b; --warn-bg:#33280f; --err:#ff8a80; --err-bg:#3a1714; --ok:#6fd08f; --scrim:#000000a0; --raised:#1f2733; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#10141a; --panel:#171d25; --fg:#e3e8ef; --muted:#98a3b2; --line:#2a333f; --edge:#6c7787;
   --accent:#7d9cff; --accent-fg:#0d1424;
   --attn:#bb98f6; --attn-bg:#2a2140; --mlp:#f0aa52; --mlp-bg:#33260f;
   --norm:#5ccbbb; --norm-bg:#12302b; --emb:#7d9cff; --emb-bg:#1b2645;
   --rope:#f08bb4; --rope-bg:#3a1a29; --sh:#9aa5b4; --sh-bg:#212934;
-  --warn:#f2c46b; --warn-bg:#33280f; --err:#ff8a80; --err-bg:#3a1714; --ok:#6fd08f; color-scheme:dark}
+  --warn:#f2c46b; --warn-bg:#33280f; --err:#ff8a80; --err-bg:#3a1714; --ok:#6fd08f; --scrim:#000000a0; --raised:#1f2733; color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:14px;line-height:1.5}
 .wrap{max-width:1200px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:16px}
