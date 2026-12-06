@@ -2,7 +2,7 @@
  * 內建模型資料：models/<org>/<name>.json，一個模型一個檔案。
  *   {
  *     id        Hugging Face 名稱，必須和檔案路徑一致（models/Qwen/Qwen3-0.6B.json → "Qwen/Qwen3-0.6B"）
- *     family    模型系列（選單依系列分組）：見下面 FAMILIES
+ *     family    模型系列：見下面 FAMILIES
  *     order     同一系列裡的排序（小的在前；選填）
  *     modalities 支援的輸入，例如 ["text","image","video","audio"]（選填；沒寫時從 config 判斷，見 modalities()）
  *     trace     GitHub Actions 要不要跑實際 trace（public/graphs）
@@ -44,6 +44,36 @@ export const FAMILIES = [
   { id: "bert", title: "BERT" },
 ];
 const FAMILY_IDS = new Set(FAMILIES.map(g => g.id));
+const FAMILY_TITLES = Object.fromEntries(FAMILIES.map(g => [g.id, g.title]));
+
+const SERIES = {
+  llama: /^((?:Meta-)?Llama-\d+(?:\.\d+)?)/i,
+  mistral: /^(Mistral-(?:Large|Small|Nemo)|Mistral|Mixtral|Ministral)(?=-)/i,
+  gemma: /^(gemma-\d+)/i,
+  deepseek: /^(DeepSeek-(?:LLM|V\d+(?:\.\d+)?|R\d+))/i,
+  lfm: /^(LFM\d+(?:\.\d+)?)/i,
+  minimax: /^(MiniMax-M\d+)/i,
+  glm: /^(GLM-\d+)/i,
+  inkling: /^(Inkling(?:-\d+)?)/i,
+  nemotron: /(Nemotron(?:-\d+(?:\.\d+)?)?)/i,
+};
+
+export function pickerFamily(family) {
+  if (family.startsWith("qwen")) return { id: "qwen", title: "Qwen" };
+  return { id: family, title: FAMILY_TITLES[family] };
+}
+
+export function pickerGroup(model) {
+  const { family, id } = model;
+  const name = id.slice(id.indexOf("/") + 1);
+  if (family.startsWith("qwen")) {
+    const branch = name.match(/-(VL|Coder|Math|Next)(?=-|$)/i)?.[1];
+    return FAMILY_TITLES[family] + (branch ? " " + branch : "");
+  }
+  const series = SERIES[family]?.exec(name)?.[1];
+  return series?.replace(/^Meta-/i, "").replace(/^gemma/i, "Gemma").replace(/^deepseek-llm/i, "DeepSeek-LLM") ?? FAMILY_TITLES[family];
+}
+
 export const MODALITY = { text: "文字", image: "圖片", video: "影片", audio: "聲音" };
 
 /** 模型支援的輸入：模型檔有寫 modalities 就用它，否則從 config 判斷（vision_config → 圖片，video token → 影片，audio_config → 聲音） */

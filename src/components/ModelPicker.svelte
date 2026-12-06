@@ -8,7 +8,7 @@
 <script>
   import { app, loadModel, loadPreset } from "../lib/app.svelte.js";
   import { MODELS, INFO, VARIANTS } from "../lib/presets.js";
-  import { FAMILIES, MODALITY, modalities } from "../lib/modelData.js";
+  import { MODALITY, modalities, pickerFamily, pickerGroup } from "../lib/modelData.js";
   import { searchModels } from "../lib/hf.js";
   import ModelList from "./ModelList.svelte";
   import { untrack } from "svelte";
@@ -17,19 +17,13 @@
   let hf = $state.raw([]), hfStatus = $state(""), timer, ctrl;
   /** 系列篩選（"" = 全部） */
   let fam = $state(""), moreFams = $state(false);
-  // Qwen 的各代合成一個按鈕（清單裡仍依代分組），其他系列各一個
-  const isQwen = id => id.startsWith("qwen");
-  const famOf = m => isQwen(m.family) ? "qwen" : m.family;
-  const famCount = MODELS.reduce((c, m) => (c[famOf(m)] = (c[famOf(m)] || 0) + 1, c), {});
-  // 按鈕用短名稱（清單的分組標題仍用全名）
-  const SHORT = { lfm: "LFM" };
-  const famList = [{ id: "qwen", title: "Qwen" }, ...FAMILIES.filter(f => !isQwen(f.id)).map(f => ({ ...f, title: SHORT[f.id] || f.title }))].filter(f => famCount[f.id]);
-  // 模型最多的 7 個系列直接顯示（維持原本順序），其他收在「更多」
+  const catalog = MODELS.map(model => ({ id: model.id, family: pickerFamily(model.family), title: pickerGroup(model) }));
+  const famList = [...new Map(catalog.map(m => [m.family.id, m.family])).values()];
+  const famCount = new Map();
+  for (const { family } of catalog) famCount.set(family.id, (famCount.get(family.id) || 0) + 1);
   const MAIN = 7;
-  const mainFams = new Set([...famList].sort((a, b) => famCount[b.id] - famCount[a.id]).slice(0, MAIN).map(f => f.id));
+  const mainFams = new Set([...famList].sort((a, b) => famCount.get(b.id) - famCount.get(a.id)).slice(0, MAIN).map(f => f.id));
   const shownFams = $derived(famList.filter(f => moreFams || mainFams.has(f.id) || f.id === fam));
-  const inFam = m => !fam || famOf(m) === fam;
-  const famTitle = Object.fromEntries(FAMILIES.map(f => [f.id, f.title]));
   $effect(() => { q = app.id; });
 
   // 最近看過：成功畫出圖的模型，最新的在前，最多 5 個，記在這個瀏覽器
@@ -75,11 +69,19 @@
   const showAll = $derived(!q.trim() || q.trim().toLowerCase() === app.id.toLowerCase());
   const words = $derived(showAll ? [] : q.split(/[\s/]+/).map(w => tok(w).out).filter(Boolean));
   // 也比對系列名稱（例如打「mixtral」或「liquid」）
-  const hits = (id, family) => words.every(w => hasWord(tokOf(id), w) || (!!family && hasWord(tokOf(famTitle[family] || ""), w)));
+  const hits = (...labels) => words.every(w => labels.some(label => hasWord(tokOf(label), w)));
 
   const groups = $derived.by(() => {
     // 量化版只有在查詢指名量化方式（原始模型的名稱配不到）時才列
-    const pi = MODELS.filter(m => inFam(m) && hits(m.id, m.family) && !(INFO[m.id].base && (showAll || hits(INFO[m.id].base, m.family)))).map(m => ({ id: m.id, preset: true, family: m.family, tags: tagsFor(m.id) }));
+    const presets = new Map();
+    for (const { id, family, title } of catalog) {
+      if (fam && family.id !== fam) continue;
+      if (!hits(id, title, family.title)) continue;
+      const base = INFO[id].base;
+      if (base && (showAll || hits(base, title, family.title))) continue;
+      if (!presets.has(title)) presets.set(title, []);
+      presets.get(title).push({ id, preset: true, tags: tagsFor(id) });
+    }
     const traced = fam ? [] : app.traceIds.filter(id => !INFO[id] && hits(id)).map(id => ({ id, tags: tagsFor(id) }));
     const known = new Set([...MODELS.map(m => m.id), ...app.traceIds]);
     const fromHf = showAll || fam ? [] : hf.filter(m => !known.has(m.id)).map(m => ({ id: m.id, tags: [
@@ -87,7 +89,7 @@
     const rec = showAll && !fam ? recent.map(id => ({ id, preset: !!INFO[id], tags: tagsFor(id) })) : [];
     return [
       { title: "最近看過", items: rec },
-      ...FAMILIES.map(g => ({ title: g.title, items: pi.filter(i => i.family === g.id) })),
+      ...Array.from(presets, ([title, items]) => ({ title, items })),
       { title: "有 Trace 的模型", items: traced },
       { title: "Hugging Face 搜尋", items: fromHf }];
   });

@@ -3,11 +3,22 @@ import fs from "node:fs";
 import test from "node:test";
 import { archOf, buildGraph, expectedTensors, toSpec } from "../src/lib/model.js";
 import { logicalize, quantInfo, quantizable } from "../src/lib/quant.js";
-import { modalities } from "../src/lib/modelData.js";
+import { modalities, pickerFamily, pickerGroup } from "../src/lib/modelData.js";
 import { splitTerms, termForLabel } from "../src/lib/glossary.js";
 import { walk } from "../src/lib/graph/ir.js";
 
 const preset = id => JSON.parse(fs.readFileSync(new URL(`../models/${id}.json`, import.meta.url)));
+
+test("模型選單依系列篩選，並依世代或子系列分組", () => {
+  const qwen = preset("Qwen/Qwen3-VL-8B-Instruct-FP8");
+  assert.deepEqual(pickerFamily(qwen.family), { id: "qwen", title: "Qwen" });
+  assert.equal(pickerGroup(qwen), "Qwen3 VL");
+  assert.equal(pickerGroup(preset("meta-llama/Meta-Llama-3-8B")), "Llama-3");
+  assert.equal(pickerGroup(preset("meta-llama/Llama-3.1-8B")), "Llama-3.1");
+  assert.equal(pickerGroup(preset("mistralai/Mistral-Small-3.2-24B-Instruct-2506")), "Mistral-Small");
+  assert.equal(pickerGroup(preset("mistralai/Mixtral-8x7B-v0.1")), "Mixtral");
+  assert.equal(pickerGroup(preset("google/gemma-4-E2B-it")), "Gemma-4");
+});
 
 function graphFor(id) {
   const { config } = preset(id);
