@@ -4,117 +4,118 @@
   "nodes": 1643,
   "params": 494032768,
   "revision": "060db6499f32faf8b98477b0a26969ef7d8b9987",
-  "traced_at": "2026-12-06T10:49:26Z"
+  "traced_at": "2026-12-06T12:13:53Z"
  },
  "Qwen/Qwen2.5-7B-Instruct-AWQ": {
   "file": "Qwen__Qwen2.5-7B-Instruct-AWQ.json",
   "nodes": 1911,
   "params": 7615616512,
   "revision": "b25037543e9394b818fdfca67ab2a00ecc7dd641",
-  "traced_at": "2026-12-06T10:49:36Z"
+  "traced_at": "2026-12-06T12:14:01Z"
  },
  "Qwen/Qwen2.5-VL-7B-Instruct": {
   "file": "Qwen__Qwen2.5-VL-7B-Instruct.json",
   "nodes": 4293,
   "params": 8292166656,
   "revision": "cc594898137f460bfe9f0759e9844b3ce807cfb5",
-  "traced_at": "2026-12-06T10:49:33Z"
+  "traced_at": "2026-12-06T12:13:57Z"
  },
  "Qwen/Qwen3-0.6B": {
   "file": "Qwen__Qwen3-0.6B.json",
   "nodes": 2359,
   "params": 596049920,
   "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
-  "traced_at": "2026-12-06T10:49:40Z"
+  "traced_at": "2026-12-06T12:14:04Z"
  },
  "Qwen/Qwen3-30B-A3B": {
   "file": "Qwen__Qwen3-30B-A3B.json",
   "nodes": 5219,
   "params": 30532122624,
   "revision": "ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
-  "traced_at": "2026-12-06T10:49:43Z"
+  "traced_at": "2026-12-06T12:14:08Z"
  },
  "Qwen/Qwen3-8B-FP8": {
   "file": "Qwen__Qwen3-8B-FP8.json",
   "nodes": 3023,
   "params": 8190735360,
   "revision": "220b46e3b2180893580a4454f21f22d3ebb187d3",
-  "traced_at": "2026-12-06T10:50:01Z"
+  "traced_at": "2026-12-06T12:14:17Z"
  },
  "Qwen/Qwen3-VL-8B-Instruct": {
   "file": "Qwen__Qwen3-VL-8B-Instruct.json",
   "nodes": 4714,
   "params": 8767123696,
   "revision": "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b",
-  "traced_at": "2026-12-06T10:49:57Z"
+  "traced_at": "2026-12-06T12:14:13Z"
  },
  "Qwen/Qwen3.8-Flash-Next": {
   "file": "Qwen__Qwen3.8-Flash-Next.json",
   "nodes": 13398,
   "params": 177392830576,
   "revision": "812d96e10a0dd82b69d749e68693698cf6c36daa",
-  "traced_at": "2026-12-06T10:50:56Z"
+  "traced_at": "2026-12-06T12:15:06Z"
  },
  "Qwen/Qwen4-35B-A3B": {
   "file": "Qwen__Qwen4-35B-A3B.json",
   "nodes": 11470,
   "params": 55964637040,
   "revision": "849378c8db0d4537b7c6731738147378729d8920",
-  "traced_at": "2026-12-06T10:51:22Z"
+  "traced_at": "2026-12-06T12:15:30Z"
  },
  "google-bert/bert-base-uncased": {
   "file": "google-bert__bert-base-uncased.json",
   "nodes": 365,
   "params": 109514298,
   "revision": "86b5e0934494bd15c9632b12f734a8a67f723594",
-  "traced_at": "2026-12-06T11:13:00Z"
+  "traced_at": "2026-12-06T12:16:04Z"
  },
  "google/gemma-2-2b": {
   "file": "google__gemma-2-2b.json",
   "nodes": 2397,
   "params": 2614341888,
   "revision": "c5ebcd40d208330abc697524c919956e692655cf",
-  "traced_at": "2026-12-06T10:51:36Z"
+  "traced_at": "2026-12-06T12:15:44Z"
  },
  "google/gemma-3-4b-it": {
   "file": "google__gemma-3-4b-it.json",
   "nodes": 4634,
   "params": 4300079472,
   "revision": "093f9f388b31de276ce2de164bdc2081324b9767",
-  "traced_at": "2026-12-06T10:52:53Z"
+  "traced_at": "2026-12-06T12:15:53Z"
  },
  "llava-hf/llava-1.5-7b-hf": {
   "file": "llava-hf__llava-1.5-7b-hf.json",
   "nodes": 2698,
   "params": 7063427072,
-  "traced_at": "2026-12-04T11:13:43Z"
+  "revision": "b234b804b114d9e37bb655e11cbbb5f5e971b7a9",
+  "traced_at": "2026-12-06T12:15:57Z"
  },
  "meta-llama/Llama-3.1-8B": {
   "file": "meta-llama__Llama-3.1-8B.json",
   "nodes": 2179,
   "params": 8030261248,
   "revision": "d04e592bb4f6aa9cfee91e2e20afa771667e1d4b",
-  "traced_at": "2026-12-06T10:51:25Z"
+  "traced_at": "2026-12-06T12:15:33Z"
  },
  "mistralai/Mistral-7B-v0.1": {
   "file": "mistralai__Mistral-7B-v0.1.json",
   "nodes": 2186,
   "params": 7241732096,
   "revision": "27d67f1b5f57dc0953326b2601d68371d40ea8da",
-  "traced_at": "2026-12-06T10:51:29Z"
+  "traced_at": "2026-12-06T12:15:37Z"
  },
  "mistralai/Mixtral-8x7B-v0.1": {
   "file": "mistralai__Mixtral-8x7B-v0.1.json",
   "nodes": 2979,
   "params": 46702792704,
   "revision": "fc7ac94680e38d7348cfa806e51218e6273104b0",
-  "traced_at": "2026-12-06T10:51:32Z"
+  "traced_at": "2026-12-06T12:15:40Z"
  },
  "openai-community/gpt2": {
   "file": "openai-community__gpt2.json",
   "nodes": 552,
   "params": 124439808,
   "revision": "607a30d783dfa663caf39e06633721c8d4cfcd7e",
-  "traced_at": "2026-12-06T11:12:56Z"
+  "traced_at": "2026-12-06T12:16:00Z"
  }
 }
