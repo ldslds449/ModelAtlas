@@ -56,10 +56,9 @@ export default {
       ropeTheta: c.rope_theta ?? c.rope_parameters?.rope_theta ?? 10000, ropeType: rp.rope_type || rp.type || null,
       qkvBias: c.attention_bias ?? c.use_bias ?? !!v.qkvBias, oBias: c.attention_bias ?? c.use_bias ?? false, mlpBias: c.mlp_bias ?? c.use_bias ?? false,
       qkNorm: !llama4 && (c.use_qk_norm ?? !!v.qkNorm),
-      // Qwen3-VL 的 LM head 在外層，FP8 checkpoint 由外層設定決定是否共用權重。
-      tie: cfg.model_type === "qwen3_vl" || cfg.model_type === "qwen3_vl_moe"
-        ? (cfg.tie_word_embeddings ?? c.tie_word_embeddings ?? true)
-        : (c.tie_word_embeddings ?? cfg.tie_word_embeddings ?? true),
+      // text_config 優先：Qwen3-VL-4B-*-FP8 頂層 false、text_config true，header 證實 checkpoint 沒有 lm_head.weight。
+      // tools/trace_model.py 的 sync_tie 用同一個規則。
+      tie: c.tie_word_embeddings ?? cfg.tie_word_embeddings ?? true,
       qkNormBeforeSplit: mt === "olmo3" || (mt === "minimax_m2" && c.qk_norm_type !== "per_head"),
       rotaryDim: c.rotary_dim,
       sliding: (c.sliding_window && c.use_sliding_window !== false) ? c.sliding_window : null,

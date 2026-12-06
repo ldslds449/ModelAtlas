@@ -163,8 +163,27 @@ def load_config(model_id: str | None, config_path: str | None, revision: str | N
         if isinstance(raw.get("config"), dict) and "id" in raw:  # a models/<org>/<name>.json file
             raw = raw["config"]
         raw = {k: v for k, v in raw.items() if not k.startswith("_")}
-        return CONFIG_MAPPING[raw["model_type"]](**{k: v for k, v in raw.items() if k != "model_type"})
-    return AutoConfig.from_pretrained(model_id, revision=revision, token=os.environ.get("HF_TOKEN") or None)
+        return sync_tie(CONFIG_MAPPING[raw["model_type"]](**{k: v for k, v in raw.items() if k != "model_type"}), raw)
+    from transformers import PretrainedConfig
+
+    token = os.environ.get("HF_TOKEN") or None
+    raw, _ = PretrainedConfig.get_config_dict(model_id, revision=revision, token=token)
+    return sync_tie(AutoConfig.from_pretrained(model_id, revision=revision, token=token), raw)
+
+
+def sync_tie(cfg, raw: dict):
+    """config.json 的 text_config 明確寫了 tie_word_embeddings、又和頂層不同時，以 text_config 為準。
+    例：Qwen3-VL-4B-*-FP8 頂層 false、text_config true，checkpoint 沒有 lm_head.weight。
+    和模板（src/archs/decoder.js：c.tie_word_embeddings ?? cfg.tie_word_embeddings）的規則相同。
+    只看原始 JSON：沒寫時 config 物件會帶預設值（通常是 True），不能拿來用。"""
+    text = raw.get("text_config")
+    if not isinstance(text, dict) or "tie_word_embeddings" not in text:
+        return cfg
+    tie = text["tie_word_embeddings"]
+    if getattr(cfg, "tie_word_embeddings", None) != tie:
+        print(f"note: tie_word_embeddings 頂層 {getattr(cfg, 'tie_word_embeddings', None)}，text_config {tie}，改用 text_config", file=sys.stderr)
+        cfg.tie_word_embeddings = tie
+    return cfg
 
 
 MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
@@ -206,13 +225,6 @@ def prepare_config(cfg):
                 delattr(c, "quantization_config")
             except AttributeError:
                 c.quantization_config = None
-    # 頂層和 text_config 的 tie_word_embeddings 不一致時（例如 Qwen3-VL-4B-FP8：頂層 false、text_config true，
-    # checkpoint 沒有 lm_head.weight），以 text_config 為準，和模板（src/archs/decoder.js）的規則相同
-    text_cfg = cfg.get_text_config() if hasattr(cfg, "get_text_config") else cfg
-    text_tie = getattr(text_cfg, "tie_word_embeddings", None)
-    if text_cfg is not cfg and text_tie is not None and getattr(cfg, "tie_word_embeddings", None) != text_tie:
-        log(f"tie_word_embeddings：頂層 {getattr(cfg, 'tie_word_embeddings', None)}，text_config {text_tie}，改用 text_config")
-        cfg.tie_word_embeddings = text_tie
     for c in all_configs(cfg):
         c._attn_implementation = "eager"  # explicit matmul / softmax instead of a fused kernel
         if hasattr(c, "_experts_implementation") or getattr(c, "num_experts", None) or getattr(c, "num_local_experts", None):
