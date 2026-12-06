@@ -12,6 +12,11 @@
     return out.length > 6 ? `${out.slice(0, 6).join("、")}…` : out.join("、");
   };
   const uniform = r => Object.keys(r.legend).length === 1;
+  // 格子寬度用整數像素、所有條共用同一個寬度：小數寬度會讓瀏覽器把間距四捨五入成 2px / 3px，看起來不整齊
+  const GAP = 2;
+  let avail = $state(0);
+  const nMax = $derived(Math.max(1, ...rows.map(r => r.cells.length)));
+  const cellW = $derived(avail ? Math.max(3, Math.min(16, Math.floor((avail + GAP) / nMax) - GAP)) : 8);
   // 標記（例如 DeepStack、N-gram）：相同說明的層合併成「第 1–3 層」
   const markGroups = r => {
     const by = new Map();
@@ -22,10 +27,11 @@
 
 {#if rows.length}
   <div class="strip" aria-label="每一層的 block 類型">
+    <div class="row"><span></span><div class="measure" bind:clientWidth={avail}></div></div>
     {#each rows as r}
       <div class="row">
         <span class="rl">{r.label}<small>{r.cells.length} 層</small></span>
-        <div class="cells" style:--n={r.cells.length}>
+        <div class="cells" style:grid-template-columns="repeat({r.cells.length}, {cellW}px)" style:gap="{GAP}px">
           {#each r.cells as c, i}
             <span class="c" class:mark={r.marks?.[i]} style:background="var(--{r.legend[c]?.color || 'edge'})"
               title="第 {i + 1} 層：{r.legend[c]?.name}{r.marks?.[i] ? ' · ' + r.marks[i] : ''}"></span>
@@ -51,8 +57,9 @@
   .row{display:grid;grid-template-columns:78px 1fr;gap:3px 10px;align-items:center}
   .rl{font-size:.75rem;color:var(--muted);display:flex;flex-direction:column;line-height:1.2}
   .rl small{font-size:.68rem;opacity:.8}
-  .cells{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:2px;max-width:720px;height:16px}
-  .c{border-radius:2px;min-width:2px;position:relative;opacity:.85}
+  .cells{display:grid;height:16px;width:fit-content}
+  .c{border-radius:2px;position:relative;opacity:.85}
+  .measure{grid-column:2;height:0;max-width:720px}
   .c:hover{opacity:1;outline:1.5px solid var(--fg)}
   .c.mark::after{content:"";position:absolute;left:50%;top:-6px;width:5px;height:5px;border-radius:50%;background:var(--fg);transform:translateX(-50%)}
   .lg{grid-column:2;display:flex;flex-wrap:wrap;gap:2px 14px;font-size:.78rem}
@@ -65,5 +72,5 @@
   .it b{font-weight:600;font-variant-numeric:tabular-nums}
   .rg{color:var(--muted);font-size:.72rem}
   .mk{cursor:default;color:var(--muted)}
-  @media (max-width:560px){ .row{grid-template-columns:1fr} .lg{grid-column:1} }
+  @media (max-width:560px){ .row{grid-template-columns:1fr} .lg,.measure{grid-column:1} }
 </style>

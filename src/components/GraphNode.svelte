@@ -94,7 +94,9 @@
   .step+.step::before,.conn{content:"";display:block;flex:none;margin:0 auto;width:10px;height:20px;
     background:linear-gradient(var(--edge),var(--edge)) center top/1.5px 14px no-repeat,
                conic-gradient(from -30deg at 50% 100%,var(--edge) 60deg,transparent 0) center bottom/10px 7px no-repeat}
-  .node{width:236px;border:1px solid var(--sh);background:var(--panel);border-radius:7px;padding:6px 10px;text-align:center;position:relative}
+  /* 左側 4px 色條（--c 由 app.css 的 .k-* 決定）：一眼看出是哪一類運算 */
+  .node{width:236px;border:1.5px solid var(--sh);background:var(--panel);border-radius:7px;padding:6px 10px 6px 14px;text-align:center;position:relative;
+    box-shadow:inset 5px 0 0 var(--c, transparent)}
   .node .lbl{font-weight:600;font-size:.9rem;line-height:1.3}
   .node .sub{font-size:.74rem;color:var(--muted);font-family:var(--font-mono);line-height:1.35;margin-top:1px}
   .node .shp{font-family:var(--font-mono);font-size:.72rem;color:var(--fg);opacity:.8;margin-top:3px}
@@ -127,6 +129,7 @@
   .grp.k-norm{border-color:var(--norm)} .grp.k-rope{border-color:var(--rope)}
   .grp:not(.open).k-attn{background:var(--attn-bg)} .grp:not(.open).k-mlp{background:var(--mlp-bg)}
   .grp:not(.open).k-norm{background:var(--norm-bg)} .grp:not(.open).k-rope{background:var(--rope-bg)}
+  .grp:not(.open):not(.k-layer){box-shadow:inset 5px 0 0 var(--c, transparent)}
   .grp.k-layer{border-style:dashed;border-color:var(--edge);background:transparent}
   .grp.k-layer.open>.body{padding-inline:18px}
   .grp:not(.open):hover{filter:brightness(.97)}

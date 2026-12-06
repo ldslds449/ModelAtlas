@@ -37,10 +37,16 @@
     </div>
     <div class="viz" aria-hidden="true">
       {#if cells}
-        {#each cells as on}<span class:on></span>{/each}{#if m.sharedI}<span class="sh" title="shared expert"></span>{/if}
+        <div class="grid">{#each cells as on}<span class:on></span>{/each}</div>
       {:else}
         <div class="bar"><span style:width={pct(m.k, m.E)}></span></div>
       {/if}
+      {#if m.sharedI}<span class="plus">+</span><div class="grid">{#each Array(m.sharedN || 1) as _}<span class="sh"></span>{/each}</div>{/if}
+    </div>
+    <div class="lgd">
+      <span><i class="on"></i>這個 token 選到的 {m.k} 個 expert（示意）</span>
+      <span><i></i>沒選到的 {m.E - m.k} 個</span>
+      {#if m.sharedI}<span><i class="sh"></i>shared expert（每個 token 都用）</span>{/if}
     </div>
     <dl>{#each rows as [k, v]}<dt>{k}</dt><dd>{v}</dd>{/each}</dl>
   </div>
@@ -54,11 +60,15 @@
   .muted{font-size:.78rem;color:var(--muted)}
   .q{width:16px;height:16px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:.66rem;cursor:pointer;padding:0;align-self:center}
   .q:hover{color:var(--accent);border-color:var(--accent)}
-  .viz{display:flex;flex-wrap:wrap;gap:2px;max-width:720px}
-  .viz>span{width:8px;height:8px;border-radius:2px;background:var(--line)}
-  .viz>span.on{background:var(--mlp)}
-  .viz>span.sh{background:var(--fg);margin-left:6px}
-  .bar{width:100%;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+  .viz{display:flex;align-items:flex-start;gap:8px;max-width:720px}
+  .grid{display:flex;flex-wrap:wrap;gap:2px;min-width:0}
+  .grid>span,.lgd i{width:8px;height:8px;border-radius:2px;background:var(--line);display:inline-block}
+  .grid>span.on,.lgd i.on{background:var(--mlp)}
+  .grid>span.sh,.lgd i.sh{background:var(--rope)}
+  .plus{font-size:.8rem;line-height:8px;color:var(--muted)}
+  .lgd{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:.74rem;color:var(--muted)}
+  .lgd span{display:inline-flex;align-items:center;gap:5px}
+  .bar{flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
   .bar span{display:block;height:100%;background:var(--mlp);min-width:3px}
   dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 14px;margin:0;font-size:.82rem}
   dt{color:var(--muted)}

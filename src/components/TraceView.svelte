@@ -1,6 +1,7 @@
 <!-- 「實際計算圖 (Trace)」分頁：GitHub Actions 預先跑好的 forward trace，用 ELK 排版成 SVG -->
 <script>
   import { app } from "../lib/app.svelte.js";
+  import { pan } from "../lib/pan.js";
   import { TR, layoutTrace, resetTrace, collapseModule } from "../lib/trace.js";
 
   let redraw = $state(0), result = $state.raw(null), busy = $state(false);
@@ -49,7 +50,7 @@
 
   {#if g}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="canvas" class:busy onclick={click} onkeydown={keydown}>
+    <div class="canvas" class:busy onclick={click} onkeydown={keydown} use:pan>
       {#if result?.error}<p class="note">{result.error}</p>
       {:else if result}
         <svg class="trace-svg" viewBox="0 0 {result.W} {result.H}" width={result.W * zoom} height={result.H * zoom}>{@html result.svg}</svg>

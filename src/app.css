@@ -54,8 +54,10 @@ button{cursor:pointer}
 .flash{outline:3px solid var(--accent);outline-offset:3px;transition:outline-color 1.5s}
 .hidden{display:none!important}
 
-/* 圖例 / 參數分布共用的分類顏色 */
-.k-io{border-style:dashed;background:var(--bg)}
+/* 圖例 / 計算圖共用的分類顏色；--c 是左側色條的顏色 */
+.k-io{border-style:dashed;background:var(--bg);--c:transparent}
+.k-emb,.k-mm{--c:var(--emb)} .k-attn,.k-sm{--c:var(--attn)} .k-mlp{--c:var(--mlp)} .k-norm{--c:var(--norm)}
+.k-rope{--c:var(--rope)} .k-sh{--c:var(--sh)} .k-ew{--c:var(--edge)}
 .k-emb{border-color:var(--emb);background:var(--emb-bg)}
 .k-attn{border-color:var(--attn);background:var(--attn-bg)}
 .k-mlp{border-color:var(--mlp);background:var(--mlp-bg)}
@@ -67,3 +69,7 @@ button{cursor:pointer}
 .k-sh{border-color:var(--sh);background:var(--sh-bg)}
 
 @media (prefers-reduced-motion: reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* 拖曳平移（src/lib/pan.js） */
+.pannable{cursor:grab}
+.pannable.panning,.pannable.panning *{cursor:grabbing!important;user-select:none}
