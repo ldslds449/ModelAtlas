@@ -36,7 +36,7 @@ dtype 來自 safetensors header。沒有 header 時，改用 config 的 `torch_d
 - 摘要裡有**每層的 block 類型**（序列混合、FFN、視覺編碼器各一條，一格一層），MoE 模型另有 **MoE 區塊**（路由、expert 大小、shared expert、router、MoE / dense 層數、啟用參數）。
 - 文字裡的**術語**（GQA、RoPE、Gated DeltaNet、QSA…）加了虛線底線：滑鼠移過去出現簡短說明和這個模型的數值，點一下從右邊打開完整說明，依序是：為什麼需要它（白話、從零講起）→ 圖解 → 公式和設計 → 優缺點 → 用途 → 這個模型的參數 → 補充、「在圖上看」。計算圖方塊旁的 `?` 也會打開同一個說明。
 - **術語總覽**（頁面右上角）列出所有術語，可以搜尋、只看目前模型用到的。
-- 術語表所有模型共用：`src/lib/glossary.js`。新增術語：在 `TERMS` 加一筆 `{id, name, abbr, cat, aliases, summary, what, formula, notes, applies(s), params(s, ctx), find, diagram}`；`aliases` 是文字裡要標出來的字，`diagram` 對應 `src/components/diagrams/` 裡的圖解（在 `Diagram.svelte` 註冊）。說明文字和公式可以用 LaTeX（`$...$`、`$$...$$`，由 KaTeX 排版，見 `src/lib/math.js`）。圖解裡的數學標籤用 `src/components/diagrams/Tex.svelte`。每個術語也要在 `src/lib/glossaryIntro.js` 寫 `plain`（為什麼需要它）和 `uses`（用途），在 `src/lib/tradeoffs.js` 寫優缺點；`npm run check` 會檢查有沒有缺。
+- 術語表所有模型共用：`src/lib/glossary.js`。新增術語：在 `TERMS` 加一筆 `{id, name, abbr, cat, aliases, summary, what, formula, notes, applies(s), params(s, ctx), find, diagram}`；`aliases` 是文字裡要標出來的字，`diagram` 對應 `src/components/diagrams/` 裡的圖解（在 `Diagram.svelte` 註冊）。說明文字和公式可以用 LaTeX（`$...$`、`$$...$$`，由 KaTeX 排版，見 `src/lib/math.js`）。圖解裡的數學標籤用 `src/components/diagrams/Tex.svelte`。每個術語也要在 `src/lib/glossaryIntro.js` 寫 `plain`（為什麼需要它）和 `uses`（用途），在 `src/lib/tradeoffs.js` 寫優缺點；`npm run check` 會檢查有沒有缺，也會照 `tools/glossary-style.mjs` 的用詞表檢查大陸用語和簡體字。
 - Qwen4 的說明與數據來自 Qwen3.8-Flash-Next 技術報告。
 
 ## 程式結構

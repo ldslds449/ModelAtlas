@@ -155,6 +155,15 @@ export default {
    - **以完全不懂的人為準**：第一次出現的名詞要先白話解釋（例如「hidden 向量 = 模型內部代表一個 token 的一串數字」），不要假設讀者知道 attention、softmax。
    - 一句話一個重點，用具體數字舉例（「8 個 query head 共用 2 個 KV head」比「減少 KV head 數」好懂）。
    - 能畫圖就畫圖（`diagram`，見下面）。只有真的沒有空間結構可畫的概念才省略，`npm run check` 會列出沒有圖解的術語。
+   - **照範本的語氣和長度寫**：動手前先讀這幾個寫好的術語，新的寫得像它們就對了。
+     - `kvcache`、`rope`、`gqa`（`src/lib/glossaryIntro.js`）：`plain` 的標準寫法。一段 3–5 句、約 100–200 字，第一句講問題，接著用日常的比喻（筆記、讀者、旋轉角度），最後一句點出它怎麼解決。
+     - `gdn`：從頭到尾的完整範本。`plain` 用「筆記本」比喻，`what` 和 `formula` 每一步都說明為什麼這樣設計，優缺點寫明和誰比，圖解有 5 張，從具體例子講到總覽。
+     - 好的開頭：「Attention 本身不知道字的先後順序，『狗咬人』和『人咬狗』對它來說是一樣的。」先講問題，用一個看得到的例子。
+     - 不好的開頭：「RoPE 是一種將位置資訊編碼至 query 與 key 的旋轉式位置編碼方法。」這是定義，不是問題，沒學過的人看不懂。
+   - **用詞照 `tools/glossary-style.mjs`**。檔案裡有四張表：`KEEP_EN` 列保留英文的詞（token、head、hidden、KV cache…），`ZH` 列一律用中文的詞，`PREFER` 列大陸用語和台灣用法的對照，`SIMPLIFIED` 列常見簡體字。`npm run check` 看到 `PREFER` 左邊的詞或簡體字就會失敗。`plain` 太短、太長，或一開頭就是公式，會顯示黃色警告。
+     - 排版：中文和英文、數字之間空一格（「GQA 讓幾個 head 共用」），標點用全形，引號用「」。
+     - 「推論」是 inference，「推理」留給 reasoning。
+     - 加新詞到 `PREFER` 前先想一下兩岸是不是都用、只是意思不同（例如「文件」「項目」「循環」）。這種詞不要加，會誤判。
    - **數學式用 LaTeX**（KaTeX）：`summary`、`what`、`formula`、`notes`、優缺點裡都可以寫 `$...$`（行內）或 `$$...$$`（獨立一行）。反斜線多的字串用 ``String.raw`...` ``，例如 ``String.raw`$\mathrm{softmax}(QK^\top/\sqrt{d})V$` ``。
    - `formula` 每一行：整行是 `$...$` 時用 display 排版；後面隔**兩個以上空白**可以接一段說明（說明裡也能有 `$...$`）。例：``String.raw`$\beta=\sigma(W_\beta x)$    寫入強度` ``。
    - 寫錯的式子不會讓頁面壞掉（KaTeX 會用紅字顯示原文），但改完請打開術語總覽確認沒有紅字。
