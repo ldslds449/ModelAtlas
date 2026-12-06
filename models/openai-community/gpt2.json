@@ -1,0 +1,28 @@
+{
+  "id": "openai-community/gpt2",
+  "group": "text",
+  "order": 150,
+  "trace": true,
+  "sources": [
+    "https://huggingface.co/openai-community/gpt2/blob/main/config.json"
+  ],
+  "expect": {
+    "params": 124439808,
+    "from": "trace"
+  },
+  "config": {
+    "torch_dtype": "float32",
+    "architectures": [
+      "GPT2LMHeadModel"
+    ],
+    "model_type": "gpt2",
+    "n_embd": 768,
+    "n_layer": 12,
+    "n_head": 12,
+    "n_positions": 1024,
+    "n_inner": null,
+    "vocab_size": 50257,
+    "activation_function": "gelu_new",
+    "layer_norm_epsilon": 0.00001
+  }
+}

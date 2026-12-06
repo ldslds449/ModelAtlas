@@ -1,0 +1,100 @@
+<!--
+  選模型的兩種方式：
+   1. 直接輸入 Hugging Face 名稱（例如 Qwen/Qwen2.5-VL-7B-Instruct），按 Enter 或「載入」
+   2. 打開選單，從內建範例 / 有 trace 的模型 / Hugging Face 搜尋結果中選
+  同一個輸入框兼做搜尋：打字時選單會即時篩選。
+-->
+<script>
+  import { app, loadModel, loadPreset } from "../lib/app.svelte.js";
+  import { MODELS, INFO } from "../lib/presets.js";
+  import { GROUPS } from "../lib/modelData.js";
+  import { searchModels } from "../lib/hf.js";
+  import ModelList from "./ModelList.svelte";
+
+  let q = $state(app.id), open = $state(false), active = $state(-1), input = $state();
+  let hf = $state.raw([]), hfStatus = $state(""), timer, ctrl;
+  $effect(() => { q = app.id; });
+
+  const tagsFor = (id, extra = []) => {
+    const m = INFO[id], c = m?.config;
+    return [
+      ...(c?.vision_config ? [{ k: "mm", text: "多模態" }] : []),
+      ...(c?.quantization_config ? [{ k: "", text: String(c.quantization_config.quant_method).toUpperCase() }] : []),
+      ...(app.traceIds.includes(id) ? [{ k: "tr", text: "Trace" }] : []),
+      ...(m?.note ? [{ k: "ex", text: "推測 config" }] : []),
+      ...extra];
+  };
+
+  const groups = $derived.by(() => {
+    const k = q.trim().toLowerCase();
+    const showAll = !k || k === app.id.toLowerCase();
+    const match = id => showAll || id.toLowerCase().includes(k);
+    const pi = MODELS.filter(m => match(m.id)).map(m => ({ id: m.id, preset: true, group: m.group, tags: tagsFor(m.id) }));
+    const traced = app.traceIds.filter(id => !INFO[id] && match(id)).map(id => ({ id, tags: tagsFor(id) }));
+    const known = new Set([...MODELS.map(m => m.id), ...app.traceIds]);
+    const fromHf = showAll ? [] : hf.filter(m => !known.has(m.id)).map(m => ({ id: m.id, tags: [
+      ...(m.pipeline ? [{ k: "", text: m.pipeline }] : []), ...(m.downloads ? [{ k: "", text: "↓ " + fmtN(m.downloads) }] : [])] }));
+    return [
+      ...GROUPS.map(g => ({ title: "內建範例 · " + g.title, items: pi.filter(i => i.group === g.id) })),
+      { title: "有 Trace 的模型", items: traced },
+      { title: "Hugging Face 搜尋", items: fromHf }];
+  });
+  const flat = $derived(groups.flatMap(g => g.items));
+  const fmtN = n => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(0) + "K" : String(n);
+
+  function search(){
+    clearTimeout(timer); ctrl?.abort();
+    const k = q.trim();
+    if (k.length < 2 || k === app.id) { hf = []; hfStatus = ""; return; }
+    hfStatus = "正在搜尋 Hugging Face…";
+    timer = setTimeout(async () => {
+      ctrl = new AbortController();
+      try { hf = await searchModels(k, ctrl.signal); hfStatus = hf.length ? "" : "Hugging Face 上沒有找到其他符合的模型。"; }
+      catch (e) { if (e.name !== "AbortError") { hf = []; hfStatus = "連不到 Hugging Face 搜尋，只列出內建範例和有 trace 的模型。仍然可以直接輸入完整名稱載入。"; } }
+    }, 300);
+  }
+  function pick(it){
+    open = false; active = -1; q = it.id;
+    if (it.preset) loadPreset(it.id); else loadModel(it.id);
+    input?.blur();
+  }
+  function submit(e){
+    e.preventDefault();
+    if (open && active >= 0 && flat[active]) return pick(flat[active]);
+    open = false; if (q.trim()) loadModel(q);
+  }
+  function key(e){
+    if (e.key === "ArrowDown"){ e.preventDefault(); open = true; active = Math.min(flat.length - 1, active + 1); }
+    else if (e.key === "ArrowUp"){ e.preventDefault(); active = Math.max(-1, active - 1); }
+    else if (e.key === "Escape"){ open = false; active = -1; }
+  }
+  function toggleMenu(){ open = !open; active = -1; if (open) { input.focus(); input.select(); } }
+</script>
+
+<form class="picker" onsubmit={submit} autocomplete="off">
+  <div class="combo">
+    <input bind:this={input} class="input" type="text" bind:value={q} spellcheck="false"
+      placeholder="Hugging Face 模型名稱，例如 Qwen/Qwen2.5-VL-7B-Instruct，或輸入關鍵字搜尋"
+      role="combobox" aria-label="模型名稱或搜尋" aria-expanded={open} aria-controls="model-list" aria-autocomplete="list"
+      aria-activedescendant={active >= 0 ? `model-list-${active}` : undefined}
+      oninput={() => { open = true; active = -1; search(); }} onkeydown={key} onblur={() => setTimeout(() => (open = false), 120)} />
+    <button type="button" class="menu-btn" aria-label="打開模型選單" aria-expanded={open} onmousedown={e => e.preventDefault()} onclick={toggleMenu}>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
+    </button>
+    {#if open}
+      <div class="pop"><ModelList {groups} {active} onpick={pick} status={hfStatus} listId="model-list" /></div>
+    {/if}
+  </div>
+  <button class="btn primary" type="submit" disabled={app.loading}>{app.loading ? "載入中…" : "載入"}</button>
+</form>
+
+<style>
+  .picker{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .combo{position:relative;flex:1 1 200px;display:flex;min-width:0}
+  .combo .input{flex:1;min-width:0;font-family:var(--font-mono);font-size:.9rem;padding-right:38px}
+  .menu-btn{position:absolute;right:1px;top:1px;bottom:1px;width:34px;border:0;border-left:1px solid var(--line);background:var(--panel);border-radius:0 6px 6px 0;display:grid;place-items:center;color:var(--muted)}
+  .menu-btn:hover{color:var(--fg)}
+  .menu-btn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6}
+  .menu-btn[aria-expanded="true"] svg{transform:rotate(180deg)}
+  .pop{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px #0002}
+</style>

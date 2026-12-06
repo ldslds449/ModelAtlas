@@ -1,0 +1,38 @@
+/*
+ * 架構註冊表。新增架構 = 新增一個檔案並加到 ARCHS（順序 = 比對順序，decoder 是最後的通用模板）。
+ * 架構檔的格式：
+ *   {
+ *     id, name,
+ *     modelTypes: ["..."] 或 match(model_type, mergedConfig, rawConfig) → bool,
+ *     spec(c, cfg, {mt, arch, warnings}) → s     c 是合併過 text_config 的 config
+ *     build(s) → 圖（src/lib/graph/ir.js 的節點）
+ *     kv?(s) → {perTok, full, ...}               KV cache（bf16、每 token 的 bytes）
+ *     keyPoints?(s, {kv, graph, total, active, moe}) → {infer: [], train: []}   重點整理（推論 / 訓練）
+ *     layers?(s) → 每層類型條（預設由 src/lib/layers.js 從 s.layerTypes / s.ffnTypes 產生）
+ *     sections?(s, helpers) → [[標題, [[k, v], ...]], ...]   架構細節（不給就用通用的）
+ *   }
+ * 詳細步驟見 .claude/skills/add-model-architecture/SKILL.md
+ */
+import { mergeText } from "./common.js";
+import { withVision, addVision } from "./vision/index.js";
+import qwen4 from "./qwen4.js";
+import gpt2 from "./gpt2.js";
+import bert from "./bert.js";
+import decoder from "./decoder.js";
+
+export const ARCHS = [qwen4, gpt2, bert, decoder];
+export const archOf = s => ARCHS.find(a => a.id === s.family) || decoder;
+
+export function toSpec(cfg) {
+  const { c, mt } = mergeText(cfg);
+  const arch = (cfg.architectures || [])[0] || mt || "unknown";
+  const A = ARCHS.find(a => a.match ? a.match(mt, c, cfg) : (a.modelTypes || []).includes(mt));
+  const ctx = { mt, arch, warnings: [] };
+  const s = A.spec(c, cfg, ctx);
+  Object.assign(s, { family: A.id, arch, mt, warnings: ctx.warnings, cfgType: cfg.model_type || mt });
+  return withVision(s, cfg);
+}
+export function buildGraph(s) {
+  const g = archOf(s).build(s);
+  return s.vis ? addVision(g, s) : g;
+}

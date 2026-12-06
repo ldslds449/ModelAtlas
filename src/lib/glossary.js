@@ -1,0 +1,473 @@
+/*
+ * 共用術語表：所有模型共用同一份解釋。
+ *  - aliases：文字裡出現這些字時，會變成可以滑鼠移過去 / 點開的術語
+ *  - applies(s)：目前的模型有沒有用到（決定總覽裡的「這個模型」標記和 params 要不要算）
+ *  - params(s, ctx)：用目前模型的 config 算出的實際數值（ctx 提供 pOf、graph）
+ *  - find / vision：「在圖上看」要找的節點 label
+ *  - diagram：src/components/diagrams/ 裡的圖解
+ */
+import { fmtP, fmtEps, fmtBytes } from "./format.js";
+import { actName, ngramVocab, paramsOf } from "./model.js";
+import { kvInfo } from "./keypoints.js";
+
+const kb = b => fmtBytes(b);
+const isQ4 = s => s.family === "qwen4";
+const gdnLayers = s => s.layerTypes.filter(t => t === "linear_attention").length;
+const attnLayers = s => s.L - gdnLayers(s);
+
+export const CATEGORIES = ["Attention 與序列混合", "位置編碼", "FFN 與 MoE", "Residual 與 Norm", "Embedding 與輸出", "多模態", "訓練與推論"];
+
+export const TERMS = [
+  /* ---------- Attention 與序列混合 ---------- */
+  {
+    id: "attention", name: "Self-Attention", abbr: "", cat: "Attention 與序列混合", diagram: "attention",
+    aliases: ["Self-Attention", "self-attention", "雙向 attention", "full attention"],
+    summary: "每個 token 用 query 和所有（可見的）token 的 key 算相似度，softmax 後拿 value 加權平均。",
+    what: "把輸入分別投影成 Q、K、V，每個 head 各自算 softmax(QKᵀ/√d)·V，再把所有 head 接起來投影回 hidden。Decoder 用 causal mask，每個 token 只能看自己和前面的 token；encoder（BERT）沒有 mask，可以看整句。計算量和序列長度平方成正比。",
+    formula: ["Attention(Q, K, V) = softmax(QKᵀ / √d + mask) · V", "MultiHead(x) = W_o · concat(head₁ … head_h)"],
+    applies: s => s.family !== "qwen4" || attnLayers(s) > 0,
+    find: /^Self-Attention$|^Gated Attention$|^Qwen Sparse Attention$/,
+    params: s => [["heads", `${s.nh} × ${s.hd} 維`], ["mask", s.family === "bert" ? "無（雙向）" : "causal"]],
+    notes: ["√d 的縮放讓內積的變異數不隨 head_dim 變大；Gemma 系列改用 query_pre_attn_scalar。"],
+    related: ["gqa", "kvcache", "rope"],
+  },
+  {
+    id: "gqa", name: "Grouped-Query Attention", abbr: "GQA", cat: "Attention 與序列混合", diagram: "gqa",
+    aliases: ["Grouped-Query Attention", "GQA", "MQA", "MHA", "Multi-Head Attention", "Multi-Query Attention"],
+    summary: "多個 query head 共用同一組 key / value head，KV cache 按比例變小。",
+    what: "MHA 每個 query head 都有自己的 K、V；GQA 把 query head 分組，每組共用一個 KV head（實作上用 repeat_kv 複製）。KV cache 和讀取的記憶體頻寬按 nkv / nh 縮小，品質接近 MHA。nkv = nh 就是 MHA，nkv = 1 是 MQA。",
+    formula: ["每個 KV head 給 nh / nkv 個 Q head 用（repeat_kv）", "KV cache / token = 2 × 層數 × nkv × head_dim × 2 bytes（bf16）"],
+    applies: s => s.family !== "qwen4" || attnLayers(s) > 0,
+    find: /^Self-Attention$|^Gated Attention$|^Qwen Sparse Attention$/,
+    params: s => { const kv = kvInfo(s); return [["類型", s.nkv === s.nh ? "MHA" : s.nkv === 1 ? "MQA" : "GQA"], ["Q heads", s.nh], ["KV heads", s.nkv],
+      ["每組", `${s.nh / s.nkv} 個 Q 共用 1 組 KV`], ["head_dim", s.hd], kv && ["KV cache / token", kb(kv.perTok)], kv && ["32K context", kb(kv.perTok * 32768)]]; },
+    notes: [],
+    related: ["kvcache", "attention"],
+  },
+  {
+    id: "kvcache", name: "KV cache", abbr: "", cat: "Attention 與序列混合", diagram: "kvcache",
+    aliases: ["KV cache"],
+    summary: "生成時把每個 token 的 K、V 存起來，下一個 token 只要算自己的 Q、K、V。",
+    what: "自回歸生成時，前面 token 的 key 和 value 不會再變，所以存起來重複使用，每一步只要算新 token。代價是記憶體隨序列長度線性成長，長 context 時常常比權重還大，也是 decode 速度的瓶頸（每一步都要讀完整個 cache）。GQA、sliding window、linear attention、稀疏 attention 都是在減少這塊。",
+    formula: ["每 token = 2（K 和 V）× attention 層數 × nkv × head_dim × bytes"],
+    applies: s => s.family === "decoder" || s.family === "qwen4" || s.family === "gpt2",
+    params: s => { const kv = kvInfo(s); if (!kv) return []; return [["每 token（bf16）", kb(kv.perTok)], ["32K context", kb(kv.perTok * 32768)], ["128K context", kb(kv.perTok * 131072)],
+      kv.state != null && ["GDN 固定狀態", kb(kv.state)]]; },
+    notes: [],
+    related: ["gqa", "gdn", "sliding"],
+  },
+  {
+    id: "sliding", name: "Sliding window attention", abbr: "SWA", cat: "Attention 與序列混合", diagram: "mask",
+    aliases: ["Sliding window attention", "sliding window", "SWA"],
+    summary: "每個 token 只看前面固定數量的 token，KV cache 有上限。",
+    what: "attention mask 除了 causal 以外，再限制距離：超過 window 的 token 看不到。KV cache 只需要保留最近 window 個 token，遠處資訊靠一層層往上傳遞。常和全域 attention 層交錯使用（Gemma 2 每兩層交替、Gemma 3 每 6 層 1 層全域）。",
+    formula: ["mask[i, j] = j ≤ i 且 i − j < window"],
+    applies: s => !!s.sliding, find: /^Self-Attention$/,
+    params: s => [["window", s.sliding], s.slidingPattern && ["全域層", `每 ${s.slidingPattern} 層 1 層`]],
+    notes: [],
+    related: ["kvcache", "attention"],
+  },
+  {
+    id: "softcap", name: "Logit soft-capping", abbr: "", cat: "Attention 與序列混合", diagram: null,
+    aliases: ["soft-cap", "Logit soft-capping"],
+    summary: "用 tanh 把 logit 平滑地壓在 ±cap 以內。",
+    what: "logit 太大時 softmax 會變得很尖、梯度很不穩定。soft-cap 在小值時幾乎不變，大值時平滑地飽和在 ±cap。Gemma 2 同時用在 attention logit 和最後的輸出 logit。",
+    formula: ["x ← cap · tanh(x / cap)"],
+    applies: s => !!(s.attnSoftcap || s.finalSoftcap), find: /soft-cap/,
+    params: s => [s.attnSoftcap && ["attention", s.attnSoftcap], s.finalSoftcap && ["輸出 logits", s.finalSoftcap]],
+    notes: [],
+  },
+  {
+    id: "gated-attn", name: "Attention output gate", abbr: "Gated Attention", cat: "Attention 與序列混合", diagram: null,
+    aliases: ["Gated Attention", "output gate"],
+    summary: "attention 輸出在進 o_proj 前，先乘上一個由輸入決定的 sigmoid gate。",
+    what: "gate 來自 q_proj 多出來的一半輸出，所以 q_proj 的寬度是 2 × heads × head_dim。head 在不需要時可以輸出接近 0，減少 attention sink（大量注意力集中在第一個 token）和激活值爆大的問題。",
+    formula: ["[q, g] = split(W_q x)", "o = W_o [ σ(g) ⊙ Attention(q, k, v) ]"],
+    applies: isQ4, find: /^Qwen Sparse Attention$|^Gated Attention$/,
+    params: s => [["q_proj", `${s.H} → ${2 * s.nh * s.hd}`], ["gate 維度", s.nh * s.hd]],
+    notes: ["從 Qwen3-Next 開始使用；Gated DeltaNet 的輸出也有同樣形式的 gate。"],
+    related: ["qsa", "gdn"],
+  },
+  {
+    id: "gdn", name: "Gated DeltaNet", abbr: "GDN", cat: "Attention 與序列混合", diagram: "delta",
+    aliases: ["Gated DeltaNet", "GDN", "delta rule", "linear attention"],
+    summary: "linear attention：每個 head 維護一個固定大小的狀態矩陣，用 delta rule 更新，不需要 KV cache。",
+    what: "每來一個 token：先把舊記憶整體衰減（gate α），再用 key 從狀態 S 讀出「目前記得的值」，只把新值和它的差寫回去（delta rule，寫入強度 β）。重複的 key 會更新舊的關聯，而不是一直疊加。decode 時記憶體固定、和序列長度無關；代價是固定大小的記憶很難精確地找回某個很久以前的 token，所以通常和少數 full attention 層混用。",
+    formula: ["q, k, v = SiLU(ShortConv(W x))；q, k 再做 L2Norm", "β = σ(W_β x)                         寫入強度", "α = exp(−exp(A) · softplus(W_α x + b))     衰減",
+      "S̃ = α · S_{t−1}", "e = v − S̃ᵀ k                         只寫誤差", "S_t = S̃ + β · k eᵀ", "y = S_tᵀ q", "o = W_o [ σ(W_z x) ⊙ RMSNorm(y) ]"],
+    applies: isQ4, find: /^Gated DeltaNet$/,
+    params: (s, c) => { const l = s.lin, Lg = gdnLayers(s); return [["層數", `${Lg} / ${s.L}`], ["K heads", `${l.nk} × ${l.dk}`],
+      ["V heads", `${l.nv} × ${l.dv}${l.nv > l.nk ? `（每個 K head 給 ${l.nv / l.nk} 個 V head 用）` : ""}`], ["short conv", `kernel ${l.conv}，depthwise`],
+      ["output gate", actName(s.outGate)], ["每層參數", fmtP(c.pOf(/^Gated DeltaNet$/))],
+      ["每層狀態", `${l.nv} × ${l.dk} × ${l.dv} = ${(l.nv * l.dk * l.dv).toLocaleString()} 個數`], ["全部狀態（bf16）", kb(Lg * l.nv * l.dk * l.dv * 2) + "，和序列長度無關"]]; },
+    notes: ["原版 GDN 的 output gate 用 SiLU，Qwen 改成 sigmoid，實驗上一致比較好。",
+      "Qwen3.8 技術報告的 25B-A3B 消融（每 4 層 1 層 full attention）：平均分數 full attention 49.87、sliding window hybrid 51.15、GDN hybrid 53.81。",
+      "保留 full attention 層是因為固定大小的記憶很難精確地找回某個 token；attention 層保留 RoPE，拿掉後（NoPE）post-training 之後比較容易停不下來。",
+      "訓練用 FlashQLA kernel，比 FLA 的 Triton 版本 forward 快 2–3×、backward 快約 2×。"],
+    related: ["kvcache", "qsa", "gated-attn"],
+  },
+  {
+    id: "qsa", name: "Qwen Sparse Attention", abbr: "QSA", cat: "Attention 與序列混合", diagram: "qsa",
+    aliases: ["Qwen Sparse Attention", "QSA", "indexer"],
+    summary: "先用小 indexer 替壓縮過的 key block 打分，每個 query 只對選中的 token 做 attention。",
+    what: "indexer 把 key 每 r 個 token 平均成一個 block，替每個 query 對所有「已完整」的 block 打分，選出分數最高的 ⌈K / r⌉ 個 block（約 K 個 token），再加上最後一個未滿的 block。core attention 只對這些 token 做 softmax，所以長 context 時 attention 成本接近固定。",
+    formula: ["q̂ₕ = RMSNorm(W_Q x)       H 個 query head", "k  = W_K x               1 個共用的 key head（MQA）", "k̂_b = RMSNorm(AvgPool(k[p_b … p_b+r−1]))   先壓縮再加位置",
+      "q 用 token 位置做 partial RoPE，k̄ 用 block 起點位置", "I_ib = Σₕ ReLU(⟨qₕ, k̄_b⟩)    只對已完整的 block", "Bᵢ = TopK(Iᵢ)，展開成 token，加上尾端 token", "core attention 只看這些 token，輸出再乘 σ(gate)"],
+    applies: s => isQ4(s) && !!s.qsa, find: /^Qwen Sparse Attention$/,
+    params: (s, c) => { const q = s.qsa; return [["層數", `${attnLayers(s)} / ${s.L}`], ["indexer heads", `${q.nh} Q / ${q.kvh} K × ${q.hd} 維`], ["壓縮比 r", q.ratio],
+      ["token 預算 K", q.budget], ["block 預算", `⌈K / r⌉ = ${q.budget / q.ratio}`], ["indexer key cache", `每 token ${kb(q.kvh * q.hd * 2 / q.ratio)} / 層`],
+      ["core attention", `${s.nh} Q / ${s.nkv} KV × ${s.hd} 維`], ["每層參數", fmtP(c.pOf(/^Qwen Sparse Attention$/))]]; },
+    notes: ["和 DeepSeek 的 DSA 類似，但 indexer 先壓縮 key：indexer 成本從 O(n²) 降到 O(n²/r)。",
+      "技術報告在 kernel 層級量到：1M context 時 prefill 快 7.6×、decode 快 4.9×；64K 以上開始有加速。",
+      "訓練分兩段：先 dense distillation，只訓練 indexer 1,000 步（約 2B tokens）去模仿 full attention 的分布；再 sparse training 8,000 步（約 200B tokens）。最後 loss 和 full attention 只差 10⁻⁴ 量級。",
+      "indexer 只要 4 個 query head 就夠準。MTP 多步預測時重用同一組 top-k。"],
+    related: ["attention", "gated-attn", "mtp"],
+  },
+  {
+    id: "qknorm", name: "QK-Norm", abbr: "", cat: "Attention 與序列混合", diagram: null,
+    aliases: ["QK-Norm"],
+    summary: "Q 和 K 在算內積前各自做 RMSNorm，限制 attention logit 的大小。",
+    what: "對每個 head 的 q、k 向量（head_dim 維）做 RMSNorm，再做 RoPE。內積的大小因此有上限，大模型訓練時比較不會出現 logit 爆大、loss spike。",
+    formula: ["q = RMSNorm(q)，k = RMSNorm(k)，再做 RoPE"],
+    applies: s => !!s.qkNorm || isQ4(s), find: /q_norm/,
+    params: s => [["norm 維度", s.hd]],
+    notes: [],
+    related: ["rmsnorm"],
+  },
+
+  /* ---------- 位置編碼 ---------- */
+  {
+    id: "rope", name: "RoPE", abbr: "旋轉位置編碼", cat: "位置編碼", diagram: "rope",
+    aliases: ["RoPE", "旋轉位置編碼"],
+    summary: "把 Q、K 每兩維當成平面，依 token 位置旋轉一個角度；內積只和相對距離有關。",
+    what: "第 i 組維度的旋轉頻率是 θᵢ = base^(−2i/d)：前面的維度轉得快（看近距離），後面的轉得慢（看遠距離）。兩個 token 的 q·k 只取決於位置差。延長 context 的方法（linear、NTK、YaRN、llama3）多半是在調整這些頻率。",
+    formula: ["θᵢ = base^(−2i/d)", "[x₂ᵢ, x₂ᵢ₊₁] 旋轉 m·θᵢ（m = 位置）"],
+    applies: s => s.family === "decoder" || isQ4(s), find: /^RoPE/,
+    params: s => [["base θ", s.ropeTheta], s.ropeType && ["延長方式", s.ropeType], ["最長位置", s.maxPos], isQ4(s) && ["旋轉維度", `${s.rotaryDim} / ${s.hd}`]],
+    notes: ["llama3 scaling：高頻維度不動、低頻維度拉長，中間平滑過渡，用來從 8K 延長到 128K。", "θ 越大，低頻維度轉得越慢，越適合長 context。"],
+    related: ["partial-rope", "mrope"],
+  },
+  {
+    id: "partial-rope", name: "Partial RoPE", abbr: "", cat: "位置編碼", diagram: null,
+    aliases: ["Partial RoPE", "partial RoPE"],
+    summary: "只對每個 head 的前一部分維度做 RoPE，其餘維度不帶位置資訊。",
+    what: "沒有旋轉的維度可以純粹比對內容（不受距離影響），也讓模型在超出訓練長度時比較穩。Qwen3-Next 之後的模型只旋轉 head_dim 的 1/4。",
+    formula: ["x[:r] → x·cos(mθ) + rotate_half(x)·sin(mθ)", "x[r:] 不變"],
+    applies: s => isQ4(s) && s.rotaryDim < s.hd, find: /^RoPE/,
+    params: s => [["θ", s.ropeTheta], ["旋轉維度 r", `${s.rotaryDim} / ${s.hd}`]],
+    notes: ["QSA 的 indexer 也只旋轉一部分維度，和 core attention 一致。"],
+    related: ["rope"],
+  },
+  {
+    id: "mrope", name: "M-RoPE", abbr: "多模態 RoPE", cat: "位置編碼", diagram: "mrope",
+    aliases: ["M-RoPE"],
+    summary: "把 head 維度分成時間、高、寬三段，各自用對應的位置旋轉。",
+    what: "文字 token 三個位置相同，退化成一般 RoPE；影像 token 用它在圖上的 (t, h, w) 座標，所以模型知道兩個 patch 在圖上的相對位置，而不只是在序列裡的距離。",
+    formula: ["維度分配（每段是頻率數）：時間 / 高 / 寬", "Qwen2.5-VL 三段依序排列；Qwen3-VL 三段交錯排列"],
+    applies: s => !!s.mrope, find: /^RoPE$/,
+    params: s => [["θ", s.ropeTheta], ["時間 / 高 / 寬", s.mrope.section.join(" / ")], ["排列", s.mrope.interleaved ? "交錯" : "依序"]],
+    notes: [],
+    related: ["rope", "vit"],
+  },
+  {
+    id: "abspos", name: "Learned position embedding", abbr: "絕對位置", cat: "位置編碼", diagram: null,
+    aliases: ["學習式絕對位置", "Learned position embedding", "learned absolute"],
+    summary: "每個位置有一個可學習的向量，直接加到 token embedding 上。",
+    what: "GPT-2、BERT 的作法。簡單，但超過訓練時的最長位置就沒有對應的向量，不能延長 context。",
+    formula: ["h₀ = TokenEmb(x) + PosEmb(位置)（BERT 再加 TypeEmb）"],
+    applies: s => s.family === "gpt2" || s.family === "bert", find: /^Position Embedding$/,
+    params: s => [["最長位置", s.maxPos], ["參數", fmtP(s.maxPos * s.H)]],
+    notes: [],
+  },
+
+  /* ---------- FFN 與 MoE ---------- */
+  {
+    id: "glu", name: "SwiGLU / GeGLU", abbr: "gated FFN", cat: "FFN 與 MoE", diagram: "glu",
+    aliases: ["SwiGLU", "GeGLU", "gated FFN"],
+    summary: "FFN 有兩個並排的投影，一個過激活函數當 gate，一個當值，逐元素相乘。",
+    what: "傳統 FFN 是 W₂·act(W₁x)。GLU 類的 FFN 多一個矩陣：act(W_gate x) ⊙ W_up x，再用 W_down 投影回 hidden。激活函數用 SiLU 叫 SwiGLU，用 GELU 叫 GeGLU。同樣參數量下效果較好，所以 intermediate 通常取約 8/3 × hidden 而不是 4 ×。",
+    formula: ["FFN(x) = W_down( act(W_gate x) ⊙ W_up x )"],
+    applies: s => s.family === "decoder" || isQ4(s), find: /^MLP$|^Expert$|^Shared Expert/,
+    params: s => s.moe ? [["激活", actName(s.act)], ["expert", `${s.H} → ${s.moe.I} → ${s.H}`]]
+      : [["激活", actName(s.act)], ["hidden → intermediate", `${s.H} → ${s.I}`], ["倍數", (s.I / s.H).toFixed(2)], ["每層參數", fmtP(3 * s.H * s.I)]],
+    notes: [],
+    related: ["moe"],
+  },
+  {
+    id: "moe", name: "Mixture of Experts", abbr: "MoE", cat: "FFN 與 MoE", diagram: "moe",
+    aliases: ["Mixture of Experts", "MoE", "expert", "shared expert", "router"],
+    summary: "FFN 換成很多個小 FFN（expert），router 替每個 token 只挑幾個來跑。",
+    what: "router 替每個 token 打分，只跑分數最高的 k 個 expert，輸出按 router 權重加總；有些模型另有一個每個 token 都會跑的 shared expert。總參數很多，但每個 token 的計算量只和 k 個 expert 有關。「A3B」這類名稱指每個 token 實際啟用的參數量；記憶體還是要放得下全部 expert。",
+    formula: ["p = softmax(W_router x)", "選 top-k：{e₁ … e_k}，權重重新歸一", "y = Σⱼ pⱼ · Expert_{eⱼ}(x) (+ σ(W_g x) · Shared(x))"],
+    applies: s => !!s.moe, find: /^MoE$/,
+    params: (s, c) => { const m = s.moe; const ex = isQ4(s) ? c.pOf(/^Experts$/) * s.L : c.pOf(/^Expert$/) * m.E * s.L;
+      return [["expert 數", m.E], ["每 token", `${m.k} 個`], ["expert 大小", `${s.H} → ${m.I} → ${s.H}`], m.sharedI && ["shared expert", `${s.H} → ${m.sharedI} → ${s.H}`],
+        ["全部 expert", fmtP(ex)], ["每 token 用到的 expert", fmtP(ex * m.k / m.E)]]; },
+    notes: ["Mixtral 用 8 選 2；Qwen3 / Qwen4 系列用上百個小 expert 選 8～10 個，讓組合更細。"],
+    related: ["glu"],
+  },
+
+  /* ---------- Residual 與 Norm ---------- */
+  {
+    id: "residual", name: "Residual connection", abbr: "", cat: "Residual 與 Norm", diagram: "prepost",
+    aliases: ["residual stream", "Residual", "residual"],
+    summary: "每個 sub-block 的輸出加回輸入，形成一條貫穿所有層的「residual stream」。",
+    what: "h ← h + Block(h)。梯度可以直接沿著加法回傳，深層網路才訓練得動。可以把 residual stream 想成各層共用的工作記憶：每層讀出一部分、算完再寫回去。",
+    formula: ["h ← h + Block(Norm(h))"],
+    applies: () => true,
+    params: s => [["寬度", s.H], isQ4(s) && ["stream 數", s.hc]],
+    notes: [],
+    related: ["prepost", "gr"],
+  },
+  {
+    id: "prepost", name: "Pre-LN / Post-LN", abbr: "Norm 位置", cat: "Residual 與 Norm", diagram: "prepost",
+    aliases: ["Pre-LN", "Post-LN", "pre-norm", "post-LN", "Sandwich norm", "sandwich norm", "sandwich"],
+    summary: "Norm 放在 sub-block 前面（Pre-LN）還是加完 residual 之後（Post-LN）。",
+    what: "Post-LN（原始 Transformer、BERT）：h = Norm(h + Block(h))，residual 路徑上有 norm，深層時比較難訓練、需要 warmup。Pre-LN（GPT-2 之後的大多數模型）：h = h + Block(Norm(h))，residual 路徑乾淨，最後再補一個 final norm。Sandwich norm（Gemma 2/3）在 Block 輸出加回去之前再做一次 norm。",
+    formula: ["Post-LN：h = Norm(h + Block(h))", "Pre-LN：h = h + Block(Norm(h))", "Sandwich：h = h + Norm_post(Block(Norm_pre(h)))"],
+    applies: () => true, find: /^LayerNorm|post-attn|RMSNorm/,
+    params: s => [["這個模型", s.family === "bert" ? "Post-LN" : isQ4(s) ? "GR（取代 pre-norm）" : s.sandwich ? "Sandwich" : "Pre-LN"]],
+    notes: [],
+    related: ["residual", "rmsnorm"],
+  },
+  {
+    id: "rmsnorm", name: "RMSNorm", abbr: "", cat: "Residual 與 Norm", diagram: null,
+    aliases: ["RMSNorm", "LayerNorm", "zero-centered", "Zero-centered RMSNorm"],
+    summary: "只除以均方根、不減平均的 normalization；比 LayerNorm 省一點計算。",
+    what: "LayerNorm 會減平均、除標準差，再乘 γ 加 β。RMSNorm 只除以均方根再乘 γ，效果相近但更簡單，是現在 decoder 的主流。Gemma 和 Qwen4 用 zero-centered 的寫法：增益寫成 (1 + w)、w 從 0 開始，搭配 weight decay 時增益會被拉回 1 附近。",
+    formula: ["LayerNorm(x) = (x − μ) / √(σ² + ε) · γ + β", "RMSNorm(x) = x / √(mean(x²) + ε) · γ", "zero-centered：γ = 1 + w"],
+    applies: () => true, find: /RMSNorm|LayerNorm/,
+    params: s => [["類型", s.norm === "layer" ? "LayerNorm" : (s.gemma || isQ4(s)) ? "RMSNorm（× (1 + w)）" : "RMSNorm"], ["ε", fmtEps(s.eps)]],
+    notes: [],
+    related: ["prepost", "qknorm"],
+  },
+  {
+    id: "gr", name: "Gated Residual", abbr: "GR", cat: "Residual 與 Norm", diagram: "gr",
+    aliases: ["Gated Residual", "GR Mixer", "GR", "Hyper-Connections", "mHC"],
+    summary: "把 residual stream 加寬成 n 條，用逐元素 gate「讀」、用資料決定的倍率「寫」，取代 pre-norm。",
+    what: "每個 sub-block（token mixer 和 FFN 各一個）用 GR 讀：每條 stream 各自 RMSNorm，再由所有 stream 一起預測逐元素的 sigmoid gate，把 gate 後的 stream 平均成 block 的輸入。寫的時候每條 stream 用一個由資料決定的倍率加上 block 輸出。GR 本身就做了 normalize，所以不需要 pre-norm；最後一層之後用只讀不寫的 GR（mixer）合併成一條，沒有 final norm。",
+    formula: ["R̂ᵢ = RMSNorm(Rᵢ) · γᵢ            每條 stream 各自 normalize", "G  = σ( W_u · SiLU( W_d · vec(R̂) / n ) )   逐元素 gate",
+      "x  = meanᵢ( Gᵢ ⊙ R̂ᵢ )            block 的輸入", "y  = Block(x)", "s  = 2 · σ( W_w · vec(R̂) / n )      每條 stream 一個倍率", "Rᵢ ← Rᵢ + sᵢ · y"],
+    applies: isQ4, find: /^GR Read$/,
+    params: s => { const n = s.hc, d = s.H, r = s.hcRank, per = n * d + r * n * d + n * d * r + n * n * d;
+      return [["stream 數 n", n], ["低秩 rank r", `${r}（技術報告：r = d/8）`], ["W_d", `${r} × ${n * d}`], ["W_u", `${n * d} × ${r}`], ["W_w", `${n} × ${n * d}`],
+        ["每個 GR", fmtP(per)], ["數量", `每層 2 個 + 最後的 mixer = ${2 * s.L + 1} 個`], ["全部 GR", fmtP(per * 2 * s.L)]]; },
+    notes: ["和 Hyper-Connections / mHC 同一家族，差別是把表達力放在「讀」（逐元素 gate），並拿掉 stream 之間的混合矩陣 H_res：效果不變，但每個 block 少讀一次整個 residual state。",
+      "技術報告的 25B-A3B 消融：平均分數 pre-norm 50.91 → mHC (dynamic) 54.47 → GR 54.66。GR 裡的 gate 也是訓練穩定性的主要來源。",
+      "分析：4 條 stream 裡固定有 1 條專門把很前面的輸出（例如第 0 層 GDN）帶到 10 層以後的 attention 層，其他 3 條只連附近幾層。"],
+    related: ["residual", "prepost"],
+  },
+
+  /* ---------- Embedding 與輸出 ---------- */
+  {
+    id: "embedding", name: "Token Embedding", abbr: "詞嵌入", cat: "Embedding 與輸出", diagram: null,
+    aliases: ["Token Embedding", "token embedding", "embed_tokens"],
+    summary: "用 token id 到一張 vocab × hidden 的表裡查出向量，是模型的第一步。",
+    what: "Tokenizer 把文字切成 token id（整數），embedding 表的第 id 列就是那個 token 的向量。查表不做乘法，所以計算量幾乎是零，但參數量是 vocab × hidden，小模型裡常常佔很大比例。Gemma 會再乘上 √hidden，讓 embedding 的大小和後面的 hidden state 相近。",
+    formula: ["h₀ = W_emb[input_ids]      W_emb：vocab × hidden"],
+    applies: () => true, find: /^Token Embedding|^Word Embedding|^Embedding/,
+    params: s => [["表的大小", `${s.V} × ${s.H}`], ["參數", fmtP(s.V * s.H)], s.gemma && ["縮放", `× √${s.H}`]].filter(Boolean),
+    notes: ["量化時 embedding 通常不量化：它只是查表，量化省不了計算，也容易傷到品質。"],
+    related: ["lmhead", "tied"],
+  },
+  {
+    id: "lmhead", name: "LM Head", abbr: "輸出層", cat: "Embedding 與輸出", diagram: null,
+    aliases: ["LM Head", "LM head", "lm_head"],
+    summary: "最後一個 Linear：把 hidden state 投影成整個詞表的分數（logits），softmax 後就是下一個 token 的機率。",
+    what: "Decoder 最後一層的輸出先經過 final norm，再乘上 hidden × vocab 的矩陣，得到每個 token 在詞表上的 logits。訓練時每個位置都算 cross-entropy；推論時通常只需要最後一個位置。vocab 很大（Qwen 約 15 萬）時，這一步的輸出張量 B × T × V 很佔記憶體，所以訓練框架常把它切塊計算。",
+    formula: ["logits = Norm(h_L) · W_headᵀ       W_head：vocab × hidden", "p(next token) = softmax(logits)"],
+    applies: s => s.family !== "bert", find: /^LM Head/,
+    params: s => [["形狀", `${s.H} → ${s.V}`], ["參數", s.tie ? "0（與 embedding 共用）" : fmtP(s.V * s.H)], s.finalSoftcap && ["soft-cap", s.finalSoftcap]].filter(Boolean),
+    notes: ["量化時 LM head 通常維持 16-bit，因為它直接決定輸出分布，誤差影響最大。"],
+    related: ["tied", "embedding", "softcap"],
+  },
+  {
+    id: "tied", name: "Tied embedding", abbr: "共用 embedding", cat: "Embedding 與輸出", diagram: null,
+    aliases: ["共用同一個矩陣", "Tied embedding", "共用 embedding"],
+    summary: "輸入的 token embedding 和輸出的 LM head 用同一個矩陣。",
+    what: "LM head 把最後的 hidden 投影成 vocab 大小的 logits。小模型的詞表矩陣佔參數比例很大（Qwen2.5-0.5B 約 27%），共用可以省下一份；大模型通常分開，讓輸入和輸出各自學。",
+    formula: ["logits = h · W_embᵀ"],
+    applies: s => s.family !== "bert", find: /^LM Head|^lm_head/,
+    related: ["lmhead", "embedding"],
+    params: s => [["共用", s.tie ? "是" : "否"], ["矩陣大小", `${s.V} × ${s.H} = ${fmtP(s.V * s.H)}`]],
+    notes: [],
+  },
+  {
+    id: "ngram", name: "N-gram Embedding", abbr: "PLE", cat: "Embedding 與輸出", diagram: "ngram",
+    aliases: ["N-gram Embedding", "n-gram 表", "PLE", "per-layer embedding"],
+    summary: "用「目前和前面幾個 token」組成的 n-gram hash 到大表查向量，在指定層注入 residual。",
+    what: "查表幾乎不花計算，而且查哪幾列只看 token id，可以事先算好，所以整張表能放在 CPU 記憶體、和前面幾層的計算重疊預取。每種 n-gram 用多個 hash head，每個 head 的表大小是不同的質數，減少碰撞。config 裡的欄位叫 ple_*（per-layer embedding），技術報告稱 N-gram Embedding。",
+    formula: ["對每個位置取 2-gram … n-gram（遇到 EOS 截斷）", "idx = XOR(tokenᵢ × 乘數ᵢ) mod pₕ          pₕ 是不同的質數",
+      "e = concatₕ Tableₕ[idx]", "k = GroupRMSNorm(W_k e)，q = GroupRMSNorm(R)", "gateᵢ = sign·√|⟨kᵢ, qᵢ⟩ / √d|       每條 stream 一個",
+      "Rᵢ ← Rᵢ + σ(gateᵢ) · W_v e", "再加 dilated causal conv1d + SiLU"],
+    applies: s => isQ4(s) && s.ple.length > 0, find: /^N-gram Embedding/,
+    params: s => { const heads = (s.ngram - 1) * s.headsPerNgram, hd = s.pleDim / heads, rows = s.ple.map((_, i) => ngramVocab(s, i)), tab = rows.reduce((a, v) => a + v * hd, 0);
+      return [["注入的層", s.ple.join("、")], ["n-gram", `2 ～ ${s.ngram}`], ["hash head", `${heads}（${s.ngram - 1} 種 × ${s.headsPerNgram}）`], ["每個 head", `${hd} 維`],
+        ["表的總列數", rows.map(r => r.toLocaleString()).join(" + ")], ["查表參數", fmtP(tab)], ["每 token 讀取", `${heads} 列 × ${hd} 維 ≈ ${kb(heads * hd * 2)}`],
+        ["W_k", `${s.pleDim} → ${s.hc}×${s.H}`], ["W_v", `${s.pleDim} → ${s.H}`], ["conv", `kernel ${s.pleConv}，dilation ${s.ngram}`]]; },
+    notes: ["技術報告的消融：放在單一淺層就夠，分散到多層沒有一致好處；選第 2 層是為了讓預取和第 1 層的計算重疊。",
+      "n-gram 詞表從基礎詞表的 20 倍加到 200 倍，loss 一路下降，但多數 benchmark 會飽和；中文（C-Eval、CMMLU）則持續進步。",
+      "在固定總參數下拿 MoE expert 換 n-gram 表沒有明顯好處，所以作者把它當成「額外」的容量，而不是取代 expert。",
+      "Qwen3.8-Flash-Next：主模型 125B + 51B n-gram 表，每 token 啟用 6B。"],
+    related: ["gr", "moe"],
+  },
+  {
+    id: "mlm", name: "Masked Language Model", abbr: "MLM", cat: "Embedding 與輸出", diagram: null,
+    aliases: ["MLM head", "Masked Language Model", "MLM"],
+    summary: "隨機遮住一部分 token，讓模型用左右兩邊的上下文猜回來。",
+    what: "BERT 的預訓練目標：遮住 15% 的 token（80% 換成 [MASK]、10% 換成隨機 token、10% 不變）。輸出層和 word embedding 共用權重。",
+    formula: ["logits = W_embᵀ · LayerNorm(GELU(W h)) + b"],
+    applies: s => s.family === "bert", find: /^MLM Head$|^Pooler$/,
+    params: s => [["vocab", s.V]],
+    notes: [],
+  },
+
+  /* ---------- 多模態 ---------- */
+  {
+    id: "vit", name: "Vision Transformer", abbr: "ViT", cat: "多模態", diagram: "patch",
+    aliases: ["Vision Transformer", "ViT", "視覺編碼器", "patch"],
+    summary: "把圖片切成小方塊（patch），每個 patch 當成一個 token 送進 transformer。",
+    what: "每個 patch 用一個卷積（stride = patch 大小）投影成向量，加上位置資訊後過多層雙向 attention。CLIP、SigLIP 固定輸入解析度；Qwen-VL 系列支援任意解析度，patch 數隨圖片大小變，位置用 2D RoPE。",
+    formula: ["N = (H / p) × (W / p) 個 patch", "x = Conv(p×p, stride p)(image) → [N, D]"],
+    applies: s => !!s.vis, vision: true, find: /^Patch Embed/,
+    params: (s, c) => [["編碼器", s.vis.name], ["層數", s.vis.depth], ["hidden", s.vis.D], ["heads", s.vis.nh], ["patch", `${s.vis.p}×${s.vis.p}`],
+      ["參數", fmtP(c.pOf(/^Vision Block$|^Encoder Layer$/, true) * s.vis.depth)]],
+    notes: [],
+    related: ["merger", "projector"],
+  },
+  {
+    id: "merger", name: "Patch Merger", abbr: "", cat: "多模態", diagram: "patch",
+    aliases: ["Patch Merger", "merger"],
+    summary: "把相鄰 2×2 個 patch 的特徵接起來，再用 MLP 投影到語言模型的維度。",
+    what: "Qwen-VL 系列的 projector。影像 token 數變成 patch 數的 1/4，每個 token 帶著 4 個 patch 的資訊。",
+    formula: ["[P, D] → [P/4, 4D] → MLP → [P/4, D_LLM]"],
+    applies: s => s.vis && s.vis.kind === "qwen", vision: true, find: /^Patch Merger$/,
+    params: (s, c) => [["合併", `${s.vis.ms}×${s.vis.ms}`], ["輸出維度", s.vis.out], ["參數", fmtP(c.pOf(/^Patch Merger$/, true))]],
+    notes: [],
+    related: ["vit", "deepstack"],
+  },
+  {
+    id: "projector", name: "Multi-modal Projector", abbr: "", cat: "多模態", diagram: null,
+    aliases: ["Multi-modal Projector", "Projector", "projector"],
+    summary: "把視覺編碼器的輸出投影到語言模型的維度，變成影像 token。",
+    what: "LLaVA 用 2 層 MLP，把 ViT 倒數第二層的 patch 特徵（不含 [CLS]）各自投影；用倒數第二層是因為最後一層太偏向 CLIP 的對比學習目標。Gemma 3 先把 patch 網格 avg pool 成固定 256 個，再 RMSNorm + 一個矩陣。",
+    formula: [],
+    applies: s => s.vis && !!s.vis.proj, vision: true, find: /^Multi-modal Projector$/,
+    params: (s, c) => [["類型", s.vis.proj === "llava" ? "2 層 MLP" : "avg pool → RMSNorm → Linear"], ["參數", fmtP(c.pOf(/^Multi-modal Projector$/, true))]],
+    notes: [],
+    related: ["vit"],
+  },
+  {
+    id: "window-attn", name: "Window attention", abbr: "Qwen2.5-VL", cat: "多模態", diagram: null,
+    aliases: ["Window attention", "window attention"],
+    summary: "視覺編碼器的大部分層只在小區塊內做 attention，少數層才看整張圖。",
+    what: "高解析度圖片的 patch 很多，全域 attention 成本是平方。把圖切成固定大小的視窗，視窗內做 attention，只有少數幾層全域，成本接近線性。",
+    formula: [],
+    applies: s => s.vis && !!s.vis.window, vision: true, find: /^Vision Block$/,
+    params: s => [["window", `${s.vis.window} px`], ["全域層", s.vis.fullatt.join("、")]],
+    notes: [],
+  },
+  {
+    id: "deepstack", name: "DeepStack", abbr: "Qwen3-VL", cat: "多模態", diagram: null,
+    aliases: ["DeepStack"],
+    summary: "視覺編碼器中間層的特徵也送進語言模型，加到前幾層的影像 token 上。",
+    what: "除了最後一層，ViT 中間幾層的輸出也各自經過一個 merger，分別加到語言模型前幾層的影像 token 上，讓 LLM 拿到不同深度（細節 → 語意）的視覺特徵，而不只是最後一層。",
+    formula: ["h_ℓ[影像位置] += Mergerₖ(ViT 第 k 層輸出)，ℓ = 0 … n−1"],
+    applies: s => s.vis && s.vis.deepstack && s.vis.deepstack.length > 0, vision: true, find: /^DeepStack/,
+    params: (s, c) => [["來源層", s.vis.deepstack.join("、")], ["merger 參數", fmtP(c.pOf(/^DeepStack/, true))]],
+    notes: [],
+    related: ["merger"],
+  },
+
+  /* ---------- 訓練與推論 ---------- */
+  {
+    id: "mtp", name: "Multi-Token Prediction", abbr: "MTP", cat: "訓練與推論", diagram: null,
+    aliases: ["Multi-Token Prediction", "MTP", "speculative decoding"],
+    summary: "額外的小模組一次多預測後面幾個 token，推論時當 speculative decoding 的草稿。",
+    what: "訓練時多一個預測更遠 token 的目標，讓表示更有前瞻性；推論時 MTP 先猜出幾個 token，主模型一次平行驗證，接受的部分就省下逐字生成的時間。",
+    formula: [],
+    applies: s => isQ4(s) && s.mtp > 0, find: /^MTP/,
+    params: s => [["MTP 層數", s.mtp], ["權重", "mtp.*（不在主圖裡）"]],
+    notes: ["Qwen4 的 MTP 裡 attention 也換成 QSA，多步預測重用 top-k 索引，降低草稿成本。"],
+  },
+  {
+    id: "quant", name: "權重量化", abbr: "Quantization", cat: "訓練與推論", diagram: null,
+    aliases: ["量化", "GPTQ", "AWQ", "FP8", "NF4", "bitsandbytes", "MXFP4"],
+    summary: "把 Linear 權重從 16-bit 壓成 8 / 4 bit 存放，用一組 scale（和 zero point）還原，記憶體和頻寬大約省一半到四分之三。",
+    what: "權重每 g 個（group，常見 128）共用一個 scale：w ≈ scale · (q − zero)。GPTQ / AWQ 把 8 個 4-bit 數字打包成一個 int32，所以檔案裡的 qweight shape 是原本的 1/8，旁邊再存 scales、qzeros；FP8 直接用 8-bit 浮點數，每個 128×128 區塊一個 scale；bitsandbytes NF4 把權重攤平成 uint8，每 64 個一個 absmax。計算時多半先還原成 16-bit 再乘（weight-only），或直接用 FP8 / INT8 的矩陣乘法。embedding、norm、router、LM head 通常不量化。這個網站在「權重 Tensors」會把 qweight / scales 合併回原本的權重、還原 shape。",
+    formula: ["w ≈ s_g · (q − z_g)      q：4-bit 整數，s / z：每個 group 一組", "平均 bits ≈ b + (16 + b) / g     例：4-bit、g = 128 → 約 4.16 bits",
+      "GPTQ qweight：[in · b/32, out]     AWQ qweight：[in, out · b/32]"],
+    applies: () => true, find: null,
+    params: () => [],
+    notes: ["KV cache 也可以量化成 FP8，長 context 時省下的記憶體可能比權重還多。"],
+    related: ["kvcache"],
+  },
+  {
+    id: "muon", name: "Muon", abbr: "optimizer", cat: "訓練與推論", diagram: null,
+    aliases: ["Muon"],
+    summary: "對 2D 權重矩陣的更新做正交化（Newton–Schulz 迭代）的 optimizer。",
+    what: "把 momentum 矩陣近似成最接近的正交矩陣再更新，讓每個方向的更新幅度相近。只適用於 2D 的線性層權重；embedding、norm、LM head 這類參數仍然用 AdamW。",
+    formula: ["M ← μM + G", "W ← W − η · NewtonSchulz(M)"],
+    applies: isQ4,
+    params: () => [],
+    notes: ["Qwen3.8 技術報告：2D 線性權重用 Muon，embedding、n-gram 表、LM head、router 和 GR 的低秩投影用 AdamW。"],
+  },
+];
+
+export const TERM_BY_ID = new Map(TERMS.map(t => [t.id, t]));
+
+/* 文字比對：所有 alias 依長度排序做成一個 regex（長的優先，避免 RoPE 吃掉 M-RoPE） */
+const ALIAS = [];
+for (const t of TERMS) for (const a of t.aliases) ALIAS.push([a, t.id]);
+ALIAS.sort((a, b) => b[0].length - a[0].length);
+const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const ALIAS_RE = new RegExp(ALIAS.map(([a]) => {
+  const ascii = /^[\x00-\x7f]+$/.test(a);
+  return ascii ? `(?<![A-Za-z0-9_-])${escRe(a)}(?![A-Za-z0-9_])` : escRe(a);
+}).join("|"), "g");
+const ALIAS_MAP = new Map(ALIAS);
+
+/** 把文字切成 [{text} | {text, term}]；同一段文字裡每個術語只標第一次出現的地方 */
+export function splitTerms(text, seen = new Set()) {
+  const out = []; let last = 0;
+  for (const m of String(text).matchAll(ALIAS_RE)) {
+    const id = ALIAS_MAP.get(m[0]);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    if (m.index > last) out.push({ text: text.slice(last, m.index) });
+    out.push({ text: m[0], term: id });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push({ text: text.slice(last) });
+  return out;
+}
+
+/** 目前模型套用到這個術語時的數值；術語不適用或算不出來回傳 null */
+export function termParams(t, s, graph, pOfFn) {
+  if (!s) return null;
+  let ok = false; try { ok = !!t.applies(s); } catch (_) {}
+  if (!ok) return null;
+  try { return (t.params(s, { graph, pOf: pOfFn, total: paramsOf(graph) }) || []).filter(r => r && r[1] != null && r[1] !== "" && !String(r[1]).includes("undefined") && !String(r[1]).includes("NaN")); }
+  catch (_) { return null; }
+}
+export function applies(t, s) { if (!s) return false; try { return !!t.applies(s); } catch (_) { return false; } }
+
+/* 計算圖方塊旁的「?」：label → 依序嘗試的術語（第一個適用的） */
+const NODE_TERMS = [
+  [/^Self-Attention$/, ["gqa"]], [/^Gated Attention$/, ["gated-attn"]], [/^Qwen Sparse Attention$/, ["qsa"]], [/^Gated DeltaNet$/, ["gdn"]],
+  [/^MoE$/, ["moe"]], [/^MLP$/, ["glu"]], [/^RoPE/, ["mrope", "partial-rope", "rope"]], [/^GR Read$/, ["gr"]], [/^N-gram Embedding/, ["ngram"]],
+  [/^Patch Merger$/, ["merger"]], [/^Patch Embed/, ["vit"]], [/^Multi-modal Projector$/, ["projector"]], [/^DeepStack/, ["deepstack"]], [/^MTP/, ["mtp"]],
+  [/^Position Embedding$/, ["abspos"]],
+  [/^LM Head/, ["lmhead"]], [/^(Token |Word )?Embedding$/, ["embedding"]],
+  [/^[qk]_norm/, ["qknorm"]], [/RMSNorm|LayerNorm/, ["rmsnorm"]],
+];
+export function termForLabel(label, s, vision = false) {
+  if (!s || !label) return null;
+  for (const [re, ids] of NODE_TERMS) if (re.test(label)) {
+    for (const id of ids) { const t = TERM_BY_ID.get(id); if (!!t.vision === vision && applies(t, s)) return t; }
+    return null;
+  }
+  return null;
+}
+/** 多段文字一起切：每個術語在整組文字裡只標第一次 */
+export function splitMany(texts) { const seen = new Set(); return texts.map(t => splitTerms(String(t ?? ""), seen)); }

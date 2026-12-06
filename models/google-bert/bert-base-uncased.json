@@ -1,0 +1,29 @@
+{
+  "id": "google-bert/bert-base-uncased",
+  "group": "text",
+  "order": 160,
+  "trace": true,
+  "sources": [
+    "https://huggingface.co/google-bert/bert-base-uncased/blob/main/config.json"
+  ],
+  "expect": {
+    "params": 109514298,
+    "from": "trace"
+  },
+  "config": {
+    "torch_dtype": "float32",
+    "architectures": [
+      "BertForMaskedLM"
+    ],
+    "model_type": "bert",
+    "hidden_size": 768,
+    "num_hidden_layers": 12,
+    "num_attention_heads": 12,
+    "intermediate_size": 3072,
+    "vocab_size": 30522,
+    "max_position_embeddings": 512,
+    "type_vocab_size": 2,
+    "hidden_act": "gelu",
+    "layer_norm_eps": 1e-12
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "id": "meta-llama/Llama-3.1-8B",
+  "group": "text",
+  "order": 30,
+  "trace": true,
+  "sources": [
+    "https://huggingface.co/meta-llama/Llama-3.1-8B/blob/main/config.json"
+  ],
+  "expect": {
+    "params": 8030261248,
+    "from": "trace"
+  },
+  "config": {
+    "torch_dtype": "bfloat16",
+    "architectures": [
+      "LlamaForCausalLM"
+    ],
+    "model_type": "llama",
+    "hidden_size": 4096,
+    "intermediate_size": 14336,
+    "num_hidden_layers": 32,
+    "num_attention_heads": 32,
+    "num_key_value_heads": 8,
+    "vocab_size": 128256,
+    "max_position_embeddings": 131072,
+    "rms_norm_eps": 0.00001,
+    "rope_theta": 500000,
+    "rope_scaling": {
+      "rope_type": "llama3",
+      "factor": 8,
+      "low_freq_factor": 1,
+      "high_freq_factor": 4,
+      "original_max_position_embeddings": 8192
+    },
+    "hidden_act": "silu",
+    "tie_word_embeddings": false,
+    "attention_bias": false,
+    "mlp_bias": false
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "id": "Qwen/Qwen3-8B-FP8",
+  "group": "quantized",
+  "order": 140,
+  "trace": true,
+  "sources": [
+    "https://huggingface.co/Qwen/Qwen3-8B-FP8/blob/main/config.json"
+  ],
+  "expect": {
+    "params": 8190735360,
+    "from": "trace"
+  },
+  "config": {
+    "torch_dtype": "bfloat16",
+    "architectures": [
+      "Qwen3ForCausalLM"
+    ],
+    "model_type": "qwen3",
+    "hidden_size": 4096,
+    "intermediate_size": 12288,
+    "num_hidden_layers": 36,
+    "num_attention_heads": 32,
+    "num_key_value_heads": 8,
+    "head_dim": 128,
+    "vocab_size": 151936,
+    "max_position_embeddings": 40960,
+    "rms_norm_eps": 1e-06,
+    "rope_theta": 1000000,
+    "hidden_act": "silu",
+    "tie_word_embeddings": false,
+    "attention_bias": false,
+    "use_sliding_window": false,
+    "quantization_config": {
+      "activation_scheme": "dynamic",
+      "fmt": "e4m3",
+      "quant_method": "fp8",
+      "weight_block_size": [
+        128,
+        128
+      ]
+    }
+  }
+}

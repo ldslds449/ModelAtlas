@@ -1,0 +1,141 @@
+#!/usr/bin/env node
+/*
+ * 檢查架構模板：npm run check [-- 選項]
+ *
+ *   （沒有參數）              檢查所有模型檔（models/<org>/<name>.json）
+ *   --id <org/name>          只檢查這個模型（可重複）
+ *   --config <file.json>     檢查一份 config.json 或模型檔（還沒放進 models/ 時用）
+ *   --header <file.json>     和 safetensors header 比對名稱與 shape：
+ *                            可以是 header 的 JSON（{name: {dtype, shape}}），或 [{name, shape, dtype}]
+ *   --hf <org/name>          直接從 Hugging Face 讀 config.json 和 safetensors header 比對（需要網路；HF_TOKEN 環境變數可選）
+ *   --strict                 名稱對不上也算失敗（預設只列出來）
+ *
+ * 每個模型檢查：
+ *   0. 模型檔的格式（id 和路徑一致、group、config…）
+ *   1. toSpec / buildGraph 不丟錯
+ *   2. validateGraph：節點種類、kind、權重 shape、{i} 變數都有代入、tensor 名稱不重複
+ *   2b. 模型檔有 expect.params 時：模板參數量和它相差 < 0.5%（from = template 時要完全相同）
+ *   3. 有 trace（public/graphs）時：模板參數量和 trace 的 num_params 相差 < 0.5%，權重 shape 的集合一致
+ *   4. 有 header 時：量化的權重先合併回邏輯權重，再比對名稱、shape、參數量
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { loadModels } from "./models.mjs";
+import { toSpec, buildGraph, paramsOf, expectedTensors } from "../src/lib/model.js";
+import { validateGraph } from "../src/lib/graph/ir.js";
+import { quantInfo, logicalize } from "../src/lib/quant.js";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const GRAPHS = path.join(ROOT, "public/graphs");
+const argv = process.argv.slice(2);
+const opt = { ids: [], strict: false };
+for (let i = 0; i < argv.length; i++) {
+  const a = argv[i], v = () => argv[++i];
+  if (a === "--id") opt.ids.push(v());
+  else if (a === "--config") opt.config = v();
+  else if (a === "--header") opt.header = v();
+  else if (a === "--hf") opt.hf = v();
+  else if (a === "--strict") opt.strict = true;
+  else if (a === "-h" || a === "--help") { console.log(fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("*/")[0]); process.exit(0); }
+  else { console.error(`不認得的參數 ${a}`); process.exit(2); }
+}
+
+const prod = s => s.reduce((a, b) => a * b, 1);
+const fmt = n => n >= 1e9 ? (n / 1e9).toFixed(2) + "B" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : String(n);
+const C = { ok: s => `\x1b[32m${s}\x1b[0m`, bad: s => `\x1b[31m${s}\x1b[0m`, warn: s => `\x1b[33m${s}\x1b[0m`, dim: s => `\x1b[2m${s}\x1b[0m` };
+const traceIdx = fs.existsSync(path.join(GRAPHS, "index.json")) ? JSON.parse(fs.readFileSync(path.join(GRAPHS, "index.json"), "utf8")) : {};
+const shapeBag = list => { const m = new Map(); for (const sh of list) { const k = sh.join("x"); m.set(k, (m.get(k) || 0) + 1); } return m; };
+const bagDiff = (a, b) => [...new Set([...a.keys(), ...b.keys()])].map(k => [k, (a.get(k) || 0) - (b.get(k) || 0)]).filter(([, d]) => d);
+const normHeader = h => Array.isArray(h) ? h : Object.entries(h).filter(([k]) => k !== "__metadata__").map(([name, v]) => ({ name, shape: v.shape, dtype: v.dtype }));
+
+async function hf(id) {
+  const H = process.env.HF_TOKEN ? { Authorization: `Bearer ${process.env.HF_TOKEN}` } : {};
+  const url = f => `https://huggingface.co/${id}/resolve/main/${f}`;
+  const get = async (f, extra = {}) => { const r = await fetch(url(f), { headers: { ...H, ...extra } }); if (!r.ok) throw new Error(`${f}: HTTP ${r.status}`); return r; };
+  const cfg = await (await get("config.json")).json();
+  let files = ["model.safetensors"];
+  try { files = [...new Set(Object.values((await (await get("model.safetensors.index.json")).json()).weight_map))]; } catch (_) {}
+  const tensors = [];
+  for (const f of files) {
+    const n = Number(new DataView(await (await get(f, { Range: "bytes=0-7" })).arrayBuffer()).getBigUint64(0, true));
+    tensors.push(...normHeader(JSON.parse(await (await get(f, { Range: `bytes=8-${7 + n}` })).text())));
+  }
+  return { cfg, tensors };
+}
+
+let failed = 0;
+function check(id, cfg, header, expect = null) {
+  const errs = [], warns = [], info = [];
+  let s, g;
+  try { s = toSpec(cfg); g = buildGraph(s); }
+  catch (e) { console.log(`${C.bad("✗")} ${id}\n    ${C.bad(e.stack.split("\n").slice(0, 3).join("\n    "))}`); failed++; return; }
+  warns.push(...s.warnings);
+  errs.push(...validateGraph(g));
+  const exp = expectedTensors(g), total = paramsOf(g);
+  info.push(`架構 ${s.arch}（${s.family}），${exp.length} 個權重，${fmt(total)} 參數`);
+  if (expect?.params) {
+    const d = Math.abs(expect.params - total) / expect.params;
+    if (expect.from === "template" ? expect.params !== total : d >= 0.005)
+      errs.push(`模型檔的 expect.params = ${expect.params.toLocaleString()}（${expect.from || "?"}），模板算出 ${total.toLocaleString()}（差 ${(d * 100).toFixed(2)}%）`
+        + (expect.from === "template" ? "。如果是刻意改了模板，請更新 expect.params" : ""));
+    else info.push(`和 expect.params 一致（來源：${expect.from || "未註明"}）`);
+  } else warns.push("模型檔沒有 expect.params，無法做回歸檢查");
+
+  const tr = traceIdx[id] && JSON.parse(fs.readFileSync(path.join(GRAPHS, traceIdx[id].file), "utf8"));
+  if (tr) {
+    const d = Math.abs(tr.num_params - total) / tr.num_params;
+    (d < 0.005 ? info : errs).push(`trace 參數 ${fmt(tr.num_params)}，模板 ${fmt(total)}（差 ${(d * 100).toFixed(2)}%）`);
+    const diff = bagDiff(shapeBag(exp.map(t => t.shape)), shapeBag(Object.values(tr.params || {})));
+    if (diff.length) (d < 0.005 ? warns : errs).push(`權重 shape 和 trace 不同：${diff.slice(0, 6).map(([k, n]) => `${k} ${n > 0 ? "多" : "少"} ${Math.abs(n)} 個`).join("、")}`);
+    else info.push("權重 shape 和 trace 完全一致");
+    const tn = new Set(Object.keys(tr.params || {})), miss = exp.filter(t => !tn.has(t.name)).length;
+    if (miss) info.push(C.dim(`（${miss} 個名稱和 trace 的 runtime 命名不同；模板用 checkpoint 命名，這是正常的）`));
+  } else info.push(C.dim("沒有 trace（public/graphs），跳過 trace 比對"));
+
+  if (header) {
+    const q = quantInfo(cfg);
+    const L = logicalize(header, q, new Map(exp.map(t => [t.name, t.shape])));
+    const hm = new Map(L.map(t => [t.name, t.shape.join("x")]));
+    const isExtra = n => /^mtp\.|(^|\.)mtp\./.test(n);
+    const miss = exp.filter(t => !hm.has(t.name)), extra = L.filter(t => !exp.some(e => e.name === t.name) && !isExtra(t.name));
+    const bad = exp.filter(t => hm.has(t.name) && hm.get(t.name) !== t.shape.join("x"));
+    const hp = L.filter(t => !isExtra(t.name)).reduce((a, t) => a + prod(t.shape), 0), d = Math.abs(hp - total) / hp;
+    info.push(`header：${header.length} 個 tensor → ${L.length} 個邏輯權重${q ? `（${q.label}）` : ""}，${fmt(hp)} 參數`);
+    (d < 0.005 ? info : errs).push(`header 參數和模板差 ${(d * 100).toFixed(2)}%`);
+    if (bad.length) errs.push(`${bad.length} 個權重 shape 不同，例如 ${bad.slice(0, 3).map(t => `${t.name} 模板 ${t.shape.join("x")} / 實際 ${hm.get(t.name)}`).join("；")}`);
+    const nm = [miss.length && `模板有、header 沒有 ${miss.length} 個（例如 ${miss.slice(0, 2).map(t => t.name).join("、")}）`,
+      extra.length && `header 有、模板沒有 ${extra.length} 個（例如 ${extra.slice(0, 2).map(t => t.name).join("、")}）`].filter(Boolean);
+    if (nm.length) (opt.strict ? errs : warns).push("名稱：" + nm.join("；"));
+    else info.push("header 的權重名稱和模板完全一致");
+  }
+
+  const ok = !errs.length;
+  if (!ok) failed++;
+  console.log(`${ok ? C.ok("✓") : C.bad("✗")} ${id}`);
+  for (const x of info) console.log("    " + x);
+  for (const x of warns) console.log("    " + C.warn("! " + x));
+  for (const x of errs) console.log("    " + C.bad("✗ " + x));
+}
+
+if (opt.hf) {
+  try { const { cfg, tensors } = await hf(opt.hf); check(opt.hf, cfg, tensors); }
+  catch (e) { console.error(C.bad(`讀不到 ${opt.hf}：${e.message}`)); process.exit(2); }
+} else if (opt.config) {
+  const j = JSON.parse(fs.readFileSync(opt.config, "utf8"));
+  const isModel = j.config && j.id;   // 模型檔或純 config.json
+  const header = opt.header ? normHeader(JSON.parse(fs.readFileSync(opt.header, "utf8"))) : null;
+  check(opt.ids[0] || (isModel ? j.id : path.basename(opt.config)), isModel ? j.config : j, header, isModel ? j.expect : null);
+} else {
+  const { MODELS, INFO, errors } = loadModels();
+  const byFile = new Map(); for (const [f, e] of errors) byFile.set(f, [...(byFile.get(f) || []), e]);
+  for (const [f, es] of byFile) { console.log(`${C.bad("✗")} ${f}`); for (const e of es) console.log("    " + C.bad("✗ " + e)); failed++; }
+  const ids = opt.ids.length ? opt.ids : MODELS.map(m => m.id);
+  const header = opt.header ? normHeader(JSON.parse(fs.readFileSync(opt.header, "utf8"))) : null;
+  for (const id of ids) {
+    if (!INFO[id]) { console.error(C.bad(`models/ 裡沒有 ${id}`)); failed++; continue; }
+    check(id, INFO[id].config, header, INFO[id].expect);
+  }
+}
+console.log(failed ? C.bad(`\n${failed} 個模型沒通過`) : C.ok("\n全部通過"));
+process.exit(failed ? 1 : 0);

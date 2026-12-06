@@ -1,0 +1,15 @@
+<script>
+  import Figure from "./Figure.svelte";
+  const w = [0.15, 0.2, 0.25, 0.4];
+</script>
+<Figure viewBox="0 0 320 130" caption="第 4 個 token 的輸出 = 前 4 個 token 的 value 依 softmax 權重相加；第 5 個被 causal mask 擋掉">
+  <rect class="b attn" x="128" y="8" width="64" height="24" rx="5" /><text x="160" y="24" text-anchor="middle">輸出 t₄</text>
+  {#each [0,1,2,3,4] as i}
+    {@const x = 28 + i * 62}
+    <rect class={i === 4 ? "b off" : i === 3 ? "b attn" : "b"} x={x - 22} y="94" width="44" height="24" rx="5" />
+    <text x={x} y="110" text-anchor="middle" class={i === 4 ? "m" : ""}>t{"₁₂₃₄₅"[i]}</text>
+    {#if i < 4}<line x1={x} y1="94" x2="160" y2="32" stroke="var(--attn)" stroke-width={1 + w[i] * 9} stroke-opacity=".55" />
+      <text x={(x + 160) / 2 + (i < 2 ? -10 : 8)} y="66" class="m">{w[i]}</text>
+    {:else}<line x1={x} y1="94" x2="186" y2="32" class="ln dash" /><text x="250" y="70" class="m">mask</text>{/if}
+  {/each}
+</Figure>

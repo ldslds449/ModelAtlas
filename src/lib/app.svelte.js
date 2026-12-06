@@ -1,0 +1,182 @@
+/* 全站狀態（Svelte 5 runes）與主要動作：載入模型、切換分頁、在圖上定位、打開術語 */
+import { SvelteMap } from "svelte/reactivity";
+import { tick } from "svelte";
+import { PRESETS, INFO } from "./presets.js";
+import { toSpec, buildGraph } from "./model.js";
+import { hfFetch, loadHeader, explain, setToken } from "./hf.js";
+import { configDtype } from "./tensors.js";
+import { quantInfo, logicalize, quantizable, DTYPE_BITS } from "./quant.js";
+import { expectedTensors } from "./graph/ir.js";
+import { prod } from "./format.js";
+import { fetchTrace, setTrace, traceIndex } from "./trace.js";
+import { findInGraph, pOf } from "./graphSearch.js";
+
+const store = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_) {} };
+const read = k => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+
+class App {
+  id = $state("");
+  cfg = $state.raw(null);
+  spec = $state.raw(null);
+  graph = $state.raw(null);
+  /** safetensors header：{tensors, bytes, shards}；沒有讀到時是 null */
+  header = $state.raw(null);
+  /** 為什麼沒有 header：{kind:"preset"|"network"|"http"|"other"|"loading", text} */
+  headerErr = $state.raw(null);
+  /** config 從哪來：hf（Hugging Face）、preset（內建範例）、fallback（連不到 HF，改用內建） */
+  configSrc = $state(null);
+  msgs = $state.raw([]);
+  loading = $state(false);
+  tab = $state("graph");
+  /** 計算圖：高層 / 預設 / 全部展開，和個別方塊的展開狀態 */
+  mode = $state("default");
+  open = new SvelteMap();
+  /** Trace：status = idle | loading | ok | notlisted | nofetch；ver 每次重畫加 1 */
+  trace = $state.raw({ status: "idle", g: null });
+  traceVer = $state(0);
+  traceIds = $state.raw([]);
+  /** 權重分頁：合併結構相同的層（預設全部列出） */
+  tensorFold = $state(read("tensor_fold") === "1");
+  /** 術語：hover 的 popover、drawer、總覽 */
+  hover = $state.raw(null);
+  drawer = $state(null);
+  overview = $state(false);
+  focusReq = $state.raw(null);
+  token = $state(read("hf_token") || "");
+  /** token 設定區塊是否展開（遇到 401 / 403 時自動打開） */
+  tokenOpen = $state(false);
+  remember = $state(!!read("hf_token"));
+
+  /** 目前模型的 dtype（header 沒讀到時，從 config 推定） */
+  get inferredDtype() { return configDtype(this.cfg); }
+  /** 量化設定（config 的 quantization_config），沒有量化是 null */
+  quant = $derived(quantInfo(this.cfg));
+  /**
+   * 權重清單（邏輯權重）：{name, shape, dtype, bytes, inferred, stored?, quant?}
+   *  - 有 header：量化的 qweight / scales… 合併回原本的權重，shape 還原
+   *  - 沒有 header：模板推算；dtype 依 config 推定（量化的 Linear 用量化格式）
+   */
+  tensors = $derived.by(() => {
+    if (!this.graph && !this.header) return [];
+    const exp = this.graph ? expectedTensors(this.graph) : [];
+    if (this.header) return logicalize(this.header.tensors, this.quant, new Map(exp.map(t => [t.name, t.shape])));
+    const d = configDtype(this.cfg), q = this.quant;
+    return exp.map(t => {
+      const qq = quantizable(t.name, t.shape, q), n = prod(t.shape);
+      return { ...t, dtype: qq ? q.short : (d || ""), inferred: true, quant: qq,
+        bytes: n * (qq ? q.bpw : (DTYPE_BITS[d] ?? 16)) / 8 };
+    });
+  });
+  pOf = (re, vision = false) => pOf(this.graph, re, vision);
+}
+export const app = new App();
+setToken(app.token);
+
+export function saveToken() {
+  setToken(app.token);
+  store("hf_token", app.remember && app.token ? app.token : null);
+}
+export function setTensorFold(v) { app.tensorFold = v; store("tensor_fold", v ? "1" : null); }
+
+function applyConfig(cfg) {
+  app.cfg = cfg; app.spec = null; app.graph = null;
+  const msgs = [];
+  try {
+    const spec = toSpec(cfg);
+    app.graph = buildGraph(spec);
+    app.spec = spec;
+    for (const w of spec.warnings) msgs.push({ kind: "warn", text: w });
+    // 用內建的 config 時，如果模型檔有 note（有推測的數值），顯示出來
+    const note = app.configSrc !== "hf" && INFO[app.id]?.note;
+    if (note) msgs.push({ kind: "warn", title: "推測的 config", text: "官方還沒公開完整 config，部分欄位是推算或預設值。", detail: note });
+  } catch (e) { msgs.push({ kind: "err", text: e.message }); }
+  return msgs;
+}
+function reset(id) {
+  app.id = id; app.open.clear(); app.mode = "default";
+  app.header = null;
+}
+const normId = id => id.trim().replace(/^https?:\/\/huggingface\.co\//, "").replace(/\/(tree|blob)\/.*$/, "").replace(/\/+$/, "");
+
+/** 從 Hugging Face 讀 config.json 和 safetensors header；連不到時如果是內建範例就改用內建 config */
+export async function loadModel(raw) {
+  const id = normId(raw);
+  if (!id) return;
+  reset(id);
+  app.loading = true;
+  app.headerErr = { kind: "loading" };
+  app.msgs = [{ kind: "info", text: `正在讀取 ${id} 的 config.json…` }];
+  let cfg = null; const msgs = [];
+  try { cfg = await (await hfFetch(id, "config.json")).json(); app.configSrc = "hf"; }
+  catch (e) {
+    if (PRESETS[id]) { cfg = PRESETS[id]; app.configSrc = "fallback"; if (!e.network) msgs.push({ kind: "warn", text: explain(e, "config.json") + " 改用內建的 config。" }); }
+    else { msgs.push({ kind: "err", text: explain(e, "config.json") }); app.configSrc = null; }
+    if (e.status === 401 || e.status === 403) app.tokenOpen = true;
+  }
+  if (app.id !== id) return;
+  if (cfg) msgs.push(...applyConfig(cfg)); else { app.cfg = null; app.spec = null; app.graph = null; }
+  app.msgs = [...msgs, ...(cfg ? [{ kind: "info", text: "正在讀取 safetensors header…" }] : [])];
+  loadTrace(id);
+  setUrl(id);
+  if (!cfg) { app.headerErr = null; app.loading = false; app.msgs = msgs; return; }
+  try {
+    const h = await loadHeader(id);
+    if (app.id !== id) return;
+    app.header = h; app.headerErr = null;
+  } catch (e) {
+    if (app.id !== id) return;
+    if (e.status === 401 || e.status === 403) app.tokenOpen = true;
+    app.headerErr = e.network ? { kind: "network", text: "連不到 huggingface.co（可能是網路或瀏覽器擋住了外部連線）" }
+      : e.status ? { kind: "http", text: explain(e, "safetensors header") }
+      : { kind: "other", text: explain(e, "safetensors header") };
+  }
+  app.msgs = msgs;
+  app.loading = false;
+}
+
+/** 內建範例：只有 config.json 的快照，不連 Hugging Face */
+export function loadPreset(id) {
+  reset(id);
+  app.loading = false;
+  app.configSrc = "preset";
+  app.headerErr = { kind: "preset", text: "內建範例只有 config.json 的快照，沒有去 Hugging Face 讀 safetensors header。" };
+  app.msgs = applyConfig(PRESETS[id]);
+  loadTrace(id);
+  setUrl(id);
+}
+
+function setUrl(id) {
+  try { const u = new URL(location.href); if (u.protocol.startsWith("http")) { u.searchParams.set("model", id); history.replaceState(null, "", u); } } catch (_) {}
+}
+
+async function loadTrace(id) {
+  app.trace = { status: "loading", g: null };
+  setTrace(id, null, null);
+  const { g, err } = await fetchTrace(id);
+  if (app.id !== id) return;
+  setTrace(id, g, err);
+  app.trace = { status: g ? "ok" : err, g };
+  app.traceVer++;
+}
+export async function loadTraceIndex() {
+  try { app.traceIds = Object.keys(await traceIndex()); } catch (_) { app.traceIds = []; }
+}
+
+/** 在「計算圖」分頁找到 label 符合的方塊：展開上層、捲過去、閃一下 */
+export async function focusGraph(re, vision = false) {
+  const hit = findInGraph(app.graph, re, vision);
+  if (!hit) return false;
+  app.tab = "graph";
+  for (const a of hit.anc) app.open.set(a, true);
+  app.drawer = null; app.overview = false;
+  await tick();
+  const el = document.querySelector(`[data-gid="${hit.id}"]`);
+  if (el) {
+    el.scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });
+    el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1800);
+  }
+  return true;
+}
+export const canFind = (re, vision = false) => !!(re && findInGraph(app.graph, re, vision));
+
+export function openTerm(id) { app.hover = null; app.drawer = id; }
