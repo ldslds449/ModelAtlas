@@ -5,4 +5,4 @@ const files = import.meta.glob("/models/**/*.json", { eager: true, import: "defa
 const data = buildModels(files);
 for (const [f, e] of data.errors) console.warn(`[models] ${f}：${e}`);
 
-export const { MODELS, PRESETS, INFO } = data;
+export const { MODELS, PRESETS, INFO, VARIANTS } = data;

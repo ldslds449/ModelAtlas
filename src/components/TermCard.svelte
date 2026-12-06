@@ -28,7 +28,7 @@
       <p class="plain"><MathText text={term.plain} /></p>
     {/if}
     {#if term.diagram}<div class="figs">{#each [term.diagram].flat() as d (d)}<Diagram name={d} />{/each}</div>{/if}
-    <section>
+    <section class="part">
       <h4>做法</h4>
       <p><MathText text={term.what} /></p>
     </section>
@@ -50,7 +50,7 @@
 
   {#if variant === "full"}
     {#if term.tradeoff}
-      <section class="to">
+      <section class="part to">
         <h4>優缺點{#if term.tradeoff.vs}<span class="vs">（相對於 {term.tradeoff.vs}）</span>{/if}</h4>
         <div class="pc">
           <div class="pro"><b>優點</b><ul>{#each term.tradeoff.pros as x}<li><MathText text={x} /></li>{/each}</ul></div>
@@ -59,15 +59,17 @@
       </section>
     {/if}
     {#if term.uses?.length}
-      <section>
+      <section class="part">
         <h4>用在哪裡</h4>
         <ul>{#each term.uses as u}<li><MathText text={u} /></li>{/each}</ul>
       </section>
     {/if}
     {@render modelBlock()}
     {#if term.notes?.length}
-      <h4>補充</h4>
-      <ul>{#each term.notes as n}<li><MathText text={n} /></li>{/each}</ul>
+      <section class="part">
+        <h4>補充</h4>
+        <ul>{#each term.notes as n}<li><MathText text={n} /></li>{/each}</ul>
+      </section>
     {/if}
     {#if related.length || findable}
       <footer>
@@ -94,6 +96,10 @@
   .summary{font-weight:500}
   .full .summary{color:var(--muted);font-weight:400}
   h4{margin:4px 0 0;font-size:var(--fs-ui);color:var(--fg);font-weight:500}
+  /* 完整卡片的段落（做法、優缺點、用在哪裡、補充）：細線分開，段落標題用小一級的灰色標籤，和內文分得出來 */
+  .part{border-top:1px solid var(--line);padding-top:10px;margin-top:4px;gap:6px}
+  .part > h4{margin:0;font-size:var(--fs-label);color:var(--muted);font-weight:500;line-height:1.4}
+  .part .vs{font-weight:400}
   h4 .mono{font-weight:400;overflow-wrap:anywhere}
   .model{background:var(--bg);border:1px solid var(--line);border-radius:var(--r);padding:8px 12px;display:flex;flex-direction:column;gap:4px}
   dl{margin:0;display:grid;grid-template-columns:fit-content(48%) minmax(0,1fr);gap:2px 10px}
@@ -103,7 +109,9 @@
   .to{display:flex;flex-direction:column;gap:4px}
   .vs{font-weight:400}
   .pc{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}
-  .pc>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .pc>div{display:flex;flex-direction:column;gap:4px;min-width:0;padding-left:10px;border-left:2px solid var(--line)}
+  .pc>.pro{border-left-color:color-mix(in srgb,var(--ok) 55%,var(--line))}
+  .pc>.con{border-left-color:color-mix(in srgb,var(--err) 50%,var(--line))}
   .pc b{font-size:var(--fs-label);font-weight:500;color:var(--fg)}
   footer{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding-top:2px}
   .rel{color:var(--muted);font-size:var(--fs-label)}

@@ -56,6 +56,14 @@ export function modalities(m) {
   return out;
 }
 
+/* 官方量化版的名稱後綴，依顯示順序（bits 多的在前） */
+const QUANT_ORDER = ["FP8", "GPTQ-Int8", "AWQ", "GPTQ-Int4"];
+const QUANT_RE = new RegExp(`-(${QUANT_ORDER.join("|")})$`);
+/** 量化版名稱的後綴（"Qwen/Qwen2-7B-Instruct-AWQ" → "AWQ"），不是量化版時是 null */
+export const quantSuffix = id => id.match(QUANT_RE)?.[1] ?? null;
+/** 量化版對應的原始模型名稱（只看名稱） */
+export const quantBase = id => quantSuffix(id) ? id.replace(QUANT_RE, "") : null;
+
 /** 檢查一個模型檔；回傳錯誤訊息陣列（空的代表沒問題） */
 export function modelErrors(m, file) {
   const e = [];
@@ -78,7 +86,8 @@ export function modelErrors(m, file) {
  * files：{路徑: 內容}。回傳
  *   MODELS   排好順序的模型清單
  *   PRESETS  {id: config}
- *   INFO     {id: 模型資料（含 note、sources、expect）}
+ *   INFO     {id: 模型資料（含 note、sources、expect）；官方量化版會多一個 base = 原始模型的 id}
+ *   VARIANTS {原始模型 id: [官方量化版 id…]}（同一個模型的 AWQ / GPTQ / FP8 等另外的 Hugging Face repo）
  *   errors   [[檔案, 訊息]]（網頁會略過有錯的檔案，npm run check 會報錯）
  */
 export function buildModels(files) {
@@ -92,5 +101,15 @@ export function buildModels(files) {
   MODELS.sort((a, b) => gi[a.family] - gi[b.family] || (a.order ?? 1e9) - (b.order ?? 1e9) || a.id.localeCompare(b.id));
   const PRESETS = Object.fromEntries(MODELS.map(m => [m.id, m.config]));
   const INFO = Object.fromEntries(MODELS.map(m => [m.id, m]));
-  return { MODELS, PRESETS, INFO, errors };
+  // 官方量化版：名稱是「原始模型名稱-量化方式」、config 有 quantization_config，且原始模型也在內建資料裡
+  const VARIANTS = {};
+  for (const m of MODELS) {
+    const b = quantBase(m.id);
+    if (!b || !m.config.quantization_config || !INFO[b] || INFO[b].config.quantization_config) continue;
+    INFO[m.id] = { ...m, base: b };
+    (VARIANTS[b] ||= []).push(m.id);
+  }
+  const rank = id => QUANT_ORDER.indexOf(quantSuffix(id));
+  for (const l of Object.values(VARIANTS)) l.sort((a, b) => rank(a) - rank(b));
+  return { MODELS, PRESETS, INFO, VARIANTS, errors };
 }

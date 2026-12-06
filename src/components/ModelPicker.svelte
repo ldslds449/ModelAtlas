@@ -2,11 +2,12 @@
   選模型的兩種方式：
    1. 直接輸入 Hugging Face 名稱（例如 Qwen/Qwen2.5-VL-7B-Instruct），按 Enter 載入
    2. 打開選單，從最近看過 / 內建範例 / 有 trace 的模型 / Hugging Face 搜尋結果中選；上方的系列按鈕可以只看某個系列（模型少的系列收在「更多」）
+  官方量化版（-AWQ、-GPTQ-Int4、-FP8…）不另外列，收在原始模型底下，在摘要卡的「精度」切換；搜尋時打出量化方式（例如「awq」）才會列出來。
   同一個輸入框兼做搜尋：打字時選單會即時篩選。在頁面任何地方按 / 可以跳到這個輸入框。
 -->
 <script>
   import { app, loadModel, loadPreset } from "../lib/app.svelte.js";
-  import { MODELS, INFO } from "../lib/presets.js";
+  import { MODELS, INFO, VARIANTS } from "../lib/presets.js";
   import { FAMILIES, MODALITY, modalities } from "../lib/modelData.js";
   import { searchModels } from "../lib/hf.js";
   import ModelList from "./ModelList.svelte";
@@ -47,6 +48,7 @@
       // 只有文字的模型不標（大多數都是），多模態才列出支援的輸入
       ...(m && modalities(m).some(x => x !== "text") ? modalities(m).map(x => ({ k: "mod " + x, text: MODALITY[x] })) : []),
       ...(c?.quantization_config ? [{ k: "q", text: String(c.quantization_config.quant_method).toUpperCase() }] : []),
+      ...(VARIANTS[id] ? [{ k: "qv", text: `${VARIANTS[id].length} 個量化版`, title: VARIANTS[id].map(v => v.slice(id.length + 1)).join("、") }] : []),
       ...(app.traceIds.includes(id) ? [{ k: "tr", text: "Trace" }] : []),
       ...(m?.note ? [{ k: "ex", text: "推測 config" }] : []),
       ...extra];
@@ -76,7 +78,8 @@
   const hits = (id, family) => words.every(w => hasWord(tokOf(id), w) || (!!family && hasWord(tokOf(famTitle[family] || ""), w)));
 
   const groups = $derived.by(() => {
-    const pi = MODELS.filter(m => inFam(m) && hits(m.id, m.family)).map(m => ({ id: m.id, preset: true, family: m.family, tags: tagsFor(m.id) }));
+    // 量化版只有在查詢指名量化方式（原始模型的名稱配不到）時才列
+    const pi = MODELS.filter(m => inFam(m) && hits(m.id, m.family) && !(INFO[m.id].base && (showAll || hits(INFO[m.id].base, m.family)))).map(m => ({ id: m.id, preset: true, family: m.family, tags: tagsFor(m.id) }));
     const traced = fam ? [] : app.traceIds.filter(id => !INFO[id] && hits(id)).map(id => ({ id, tags: tagsFor(id) }));
     const known = new Set([...MODELS.map(m => m.id), ...app.traceIds]);
     const fromHf = showAll || fam ? [] : hf.filter(m => !known.has(m.id)).map(m => ({ id: m.id, tags: [
@@ -143,16 +146,20 @@
     </button>
     {#if open}
       <div class="pop">
-        <div class="fams" role="group" aria-label="依模型系列篩選">
+        <div class="fams">
+        <div class="fl" role="group" aria-label="依模型系列篩選">
           <button type="button" class="fam" aria-pressed={fam === ""} onmousedown={e => e.preventDefault()} onclick={() => { fam = ""; active = -1; }}>全部</button>
           {#each shownFams as f (f.id)}
             <button type="button" class="fam" aria-pressed={fam === f.id} onmousedown={e => e.preventDefault()} onclick={() => { fam = fam === f.id ? "" : f.id; active = -1; }}>{f.title}</button>
           {/each}
-          {#if famList.length > MAIN}
-            <button type="button" class="fam more" aria-expanded={moreFams} onmousedown={e => e.preventDefault()} onclick={() => (moreFams = !moreFams)}>{moreFams ? "收起" : "更多"}</button>
-          {/if}
         </div>
-        <ModelList {groups} {active} current={app.id} reveal={showAll} onpick={pick} status={hfStatus} listId="model-list" /></div>
+        {#if famList.length > MAIN}
+          <!-- 固定在右上角：展開、收起都在同一個位置，不會跟著按鈕數量跳 -->
+          <button type="button" class="more" aria-expanded={moreFams} onmousedown={e => e.preventDefault()} onclick={() => (moreFams = !moreFams)}>
+            {moreFams ? "收起" : `更多 ${famList.length - mainFams.size}`}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg></button>
+        {/if}
+        </div>
+        <ModelList {groups} {active} current={INFO[app.id]?.base ?? app.id} reveal={showAll} onpick={pick} status={hfStatus} listId="model-list" /></div>
     {/if}
   </div>
 </form>
@@ -172,8 +179,15 @@
   .menu-btn:hover{color:var(--fg)}
   .menu-btn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6}
   .menu-btn[aria-expanded="true"] svg{transform:rotate(180deg)}
-  .fams{display:flex;flex-wrap:wrap;gap:4px;padding:8px 10px;border-bottom:1px solid var(--line)}
-  .fam{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:var(--r-sm);padding:2px 8px;font-size:var(--fs-label);cursor:pointer}
+  .fams{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line)}
+  .fl{display:flex;flex-wrap:wrap;gap:4px;flex:1;min-width:0}
+  .more{all:unset;cursor:pointer;flex:none;display:inline-flex;align-items:center;gap:2px;height:24px;padding:0 4px;font-size:var(--fs-label);color:var(--muted);white-space:nowrap;border-radius:var(--r-sm)}
+  .more:hover{color:var(--fg)}
+  .more:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  .more svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.6}
+  .more[aria-expanded=true] svg{transform:rotate(180deg)}
+  @media (pointer:coarse){ .more{height:32px;padding:0 8px} }
+  .fam{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:var(--r-sm);padding:2px 8px;font-size:var(--fs-label);line-height:18px;cursor:pointer}
   .fam:hover{color:var(--fg)}
   .fam[aria-pressed=true]{border-color:var(--fg);color:var(--fg);background:var(--bg)}
   .pop{--panel:var(--raised);position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;background:var(--panel);border:1px solid color-mix(in srgb,var(--fg) 22%,var(--line));border-radius:var(--r-lg);

@@ -6,7 +6,9 @@
 <script>
   import { app, switchToHf, loadPreset } from "../lib/app.svelte.js";
   import { radios } from "../lib/radios.js";
-  import { INFO } from "../lib/presets.js";
+  import { INFO, VARIANTS } from "../lib/presets.js";
+  import { quantSuffix } from "../lib/modelData.js";
+  import { configDtype } from "../lib/tensors.js";
   import { paramsOf } from "../lib/model.js";
   import { prod, fmtP, fmtBytes } from "../lib/format.js";
   import { paramBreakdown, detailSections, dimsOf } from "../lib/summary.js";
@@ -33,6 +35,13 @@
   import SourceBar from "./SourceBar.svelte";
   import { compareTensors, namePatterns, badPatterns } from "../lib/verify.js";
 
+  // 精度選項：官方 repo（原始模型、量化版）換模型；估算的格式只改 app.precision（在量化版上會先換回原始模型）
+  function pickPrec(o) {
+    if (o.repo) { if (o.repo === app.id) app.precision = null; else loadPreset(o.repo); return; }
+    const root = INFO[app.id]?.base;
+    if (root) loadPreset(root);
+    app.precision = o.est;
+  }
   const s = $derived(app.spec);
   const q = $derived(app.quant);
   const d = $derived.by(() => {
@@ -54,9 +63,25 @@
     // 和原本精度一樣的那一個選項（最接近的格式）不重複列
     const nearest = q ? SCHEMES.reduce((a, m) => Math.abs(m.bpw - q.bpw) < Math.abs(a.bpw - q.bpw) ? m : a) : null;
     const same = m => q ? m === nearest && Math.abs(m.bpw - q.bpw) < 0.3 : m.id === "bf16" && /^(BF16|F16)$/.test(nativeDt);
-    const precOpts = [{ id: null, l: nativeDt, title: `模型原本的精度（${q ? q.label : nativeDt}）` },
-      ...SCHEMES.filter(m => !same(m)).map(m => ({ id: m.id, l: m.id.toUpperCase(), title: m.label }))];
-    const pc = SCHEMES.find(m => m.id === app.precision && !same(m)) || null;
+    // 有官方量化版時：原始模型和各個量化版都是一個選項（各自是不同的 Hugging Face repo，選了就換成那個 repo）；
+    // 估算的格式接在後面，已經有官方版的格式（例如有 -FP8 repo 就不估 FP8）不列。在量化版上選估算，會先換回原始模型
+    const root = INFO[app.id]?.base ?? (VARIANTS[app.id] ? app.id : null);
+    const COVERS = { FP8: "fp8", "GPTQ-Int8": "int8", AWQ: "int4", "GPTQ-Int4": "int4" };
+    let precOpts, est;
+    if (root) {
+      const rootDt = configDtype(INFO[root].config) || "BF16";
+      const covered = new Set(VARIANTS[root].map(v => COVERS[quantSuffix(v)]));
+      est = SCHEMES.filter(m => !covered.has(m.id) && !(m.id === "bf16" && /^(BF16|F16)$/.test(rootDt)));
+      precOpts = [{ key: root, repo: root, l: rootDt, orig: true, title: `原始模型 ${root}` },
+        ...VARIANTS[root].map(v => ({ key: v, repo: v, l: quantSuffix(v), title: `官方量化版 ${v}（另一個 Hugging Face repo，數字讀自它的 config）` }))];
+    } else {
+      est = SCHEMES.filter(m => !same(m));
+      precOpts = [{ key: app.id, repo: app.id, l: nativeDt, orig: true, title: `模型原本的精度（${q ? q.label : nativeDt}）` }];
+    }
+    const onRoot = !root || app.id === root;
+    const pc = onRoot ? est.find(m => m.id === app.precision) || null : null;
+    precOpts.push(...est.map(m => ({ key: "est:" + m.id, est: m.id, l: m.id.toUpperCase(), title: `${m.label}：估算的權重大小` })));
+    const precOn = pc ? "est:" + pc.id : app.id;
     const wBytes = pc ? sp.q * pc.bpw / 8 + sp.rest * 2 : size;
     const wLabel = pc ? `${pc.id.toUpperCase()}，估算` : app.header ? `${nativeDt}，實際檔案` : `${nativeDt}，推算`;
     // 記憶體計算機「怎麼算的」裡的權重算式
@@ -95,7 +120,7 @@
       return { id: o.id, l: o.l, bpw, total: memEstimate(m ? sp.q * m.bpw / 8 + sp.rest * 2 : size, kv, s.maxPos, app.mem).total };
     });
     const curBpw = alts.find(a => a.id === (pc?.id ?? null))?.bpw ?? 16;
-    return { dims: dimsOf(s), scale, bd, total, verify, sections: detailSections(s), sp, kv, precOpts, pc, wBytes, wLabel, wHow, alts, curBpw };
+    return { dims: dimsOf(s), scale, bd, total, verify, sections: detailSections(s), sp, kv, precOpts, precOn, root, pc, wBytes, wLabel, wHow, alts, curBpw };
   });
   let vOpen = $state(false), dimsAll = $state(false);
   // 手機：混合架構也不自動打開「每層結構」，第一屏留給數字，計算圖不被推到一屏以外
@@ -162,9 +187,17 @@
   {#if d}
     <div class="prec">
       <span class="gl">精度</span>
-      <div class="pseg" role="radiogroup" aria-label="精度" {@attach radios}>
-        {#each d.precOpts as o}
-          <button type="button" role="radio" aria-checked={(d.pc?.id ?? null) === o.id} title={o.title} onclick={() => (app.precision = o.id)}>{o.l}{#if o.id === null}<span class="orig">原始</span>{/if}</button>
+      <!-- 一個 radiogroup，畫成兩段：實際的 repo（原始、官方量化版）和估算的格式；窄螢幕各佔一行 -->
+      <div class="pgrp" role="radiogroup" aria-label="精度" {@attach radios}>
+        {#each [d.precOpts.filter(o => o.repo), d.precOpts.filter(o => o.est)] as part, pi}
+          {#if part.length}
+            <div class="pseg">
+              {#if pi}<span class="sep" aria-hidden="true">估算</span>{/if}
+              {#each part as o (o.key)}
+                <button type="button" role="radio" aria-checked={d.precOn === o.key} title={o.title} onclick={() => pickPrec(o)}>{o.l}{#if o.orig}<span class="orig">原始</span>{/if}</button>
+              {/each}
+            </div>
+          {/if}
         {/each}
       </div>
     </div>
@@ -249,6 +282,9 @@
   .pseg button[aria-checked=true]{background:var(--accent);color:var(--accent-fg)}
   .pseg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   .pseg button[aria-checked=true]:focus-visible{outline-color:var(--accent-fg);outline-offset:-4px}
+  .pgrp{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+  .pseg .sep{display:inline-flex;align-items:center;padding:0 8px;font-size:var(--fs-meta);color:var(--muted);background:var(--bg);border-right:1px solid var(--line);white-space:nowrap}
+  .pseg .sep + button{border-left:0}
   .orig{font-size:var(--fs-meta);margin-left:4px;opacity:.7}
   /* 規模和維度：維度放得進同一列（不換行）時並排，放不下就整組換到下一列佔滿寬度，不會在左下角留一塊空白。
      兩組之間的直線是每組自己的左邊框；換到下一列開頭的那組，邊框落在左邊 33px 外，被 clip-path 切掉 */

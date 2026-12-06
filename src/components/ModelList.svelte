@@ -23,7 +23,7 @@
           onmousedown={e => e.preventDefault()} onclick={() => onpick(it)} onkeydown={() => {}}>
           <span class="id">{it.id}</span>
           {#if it.id === current}<span class="now">目前</span>{/if}
-          {#if it.tags?.length}<span class="tags">{#each it.tags as t}<span class="tag {t.k}">{t.text}</span>{/each}</span>{/if}
+          {#if it.tags?.length}<span class="tags">{#each it.tags as t}<span class="tag {t.k}" title={t.title}>{t.text}</span>{/each}</span>{/if}
         </div>
       {/each}
     {/if}
