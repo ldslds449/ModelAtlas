@@ -5,7 +5,7 @@ import { LM_PREFIX } from "./shared.js";
 
 export default {
   id: "vit",
-  match: vc => !!(vc.image_size && vc.patch_size && vc.hidden_size),
+  match: vc => !["llama4_vision_model", "pixtral"].includes(vc.model_type) && !!(vc.image_size && vc.patch_size && vc.hidden_size),
   spec(vc, cfg, s, mt) {
     const H = s.H, vmt = String(vc.model_type || "");
     const clip = /clip/.test(vmt), S=vc.image_size, p=vc.patch_size, N=(S/p)**2;

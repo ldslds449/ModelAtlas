@@ -98,7 +98,7 @@ function check(id, cfg, header, expect = null) {
 
   if (header) {
     const q = quantInfo(cfg);
-    const L = logicalize(header, q, new Map(exp.map(t => [t.name, t.shape])));
+    const L = logicalize(header, q, new Map(exp.map(t => [t.name, t.shape])), s.tie);
     const { miss, extra, bad } = compareTensors(exp, L);
     const hp = L.filter(t => !isMtp(t.name)).reduce((a, t) => a + prod(t.shape), 0), d = Math.abs(hp - total) / hp;
     info.push(`header：${header.length} 個 tensor → ${L.length} 個邏輯權重${q ? `（${q.label}）` : ""}，${fmt(hp)} 參數`);

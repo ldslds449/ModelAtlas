@@ -35,12 +35,16 @@
   import GdnRw from "./GdnRw.svelte";
   import GdnDelta from "./GdnDelta.svelte";
   import GdnGate from "./GdnGate.svelte";
+  import SequenceMechanism from "./SequenceMechanism.svelte";
   const MAP = { attention: Attention, gqa: Gqa, kvcache: KvCache, mask: Mask, delta: Delta, qsa: Qsa, rope: Rope, mrope: Mrope,
     glu: Glu, moe: Moe, prepost: PrePost, gr: Gr, ngram: Ngram, patch: Patch, mla: Mla,
     "softcap": Softcap, "gated-attn": GatedAttn, "qknorm": QkNorm, "partial-rope": PartialRope, "abspos": AbsPos, "rmsnorm": RmsNorm, "embedding": Embedding, "lmhead": LmHead, "tied": Tied, "mlm": Mlm, "projector": Projector, "window-attn": WindowAttn, "deepstack": DeepStack, "mtp": Mtp, "quant": Quant, "muon": Muon,
-    "gdn-memory": GdnMemory, "gdn-rw": GdnRw, "gdn-delta": GdnDelta, "gdn-gate": GdnGate };
+    "gdn-memory": GdnMemory, "gdn-rw": GdnRw, "gdn-delta": GdnDelta, "gdn-gate": GdnGate,
+    "compressed-attn": SequenceMechanism, "shared-kv": SequenceMechanism, "per-layer-embedding": SequenceMechanism,
+    mhc: SequenceMechanism, mamba2: SequenceMechanism, "attention-sink": SequenceMechanism,
+    "short-conv": SequenceMechanism, nope: SequenceMechanism, mxfp4: SequenceMechanism };
   let { name } = $props();
   const C = $derived(MAP[name]);
 </script>
 
-{#if C}<C />{/if}
+{#if C === SequenceMechanism}<SequenceMechanism {name} />{:else if C}<C />{/if}

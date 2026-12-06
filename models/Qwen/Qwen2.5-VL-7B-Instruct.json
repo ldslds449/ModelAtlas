@@ -3,8 +3,9 @@
   "family": "qwen2.5",
   "order": 70,
   "trace": true,
+  "revision": "cc594898137f460bfe9f0759e9844b3ce807cfb5",
   "sources": [
-    "https://huggingface.co/Qwen/Qwen2.5-VL-7B-Instruct/blob/main/config.json"
+    "https://huggingface.co/Qwen/Qwen2.5-VL-7B-Instruct/blob/cc594898137f460bfe9f0759e9844b3ce807cfb5/config.json"
   ],
   "expect": {
     "params": 8292166656,
@@ -14,7 +15,6 @@
     "architectures": [
       "Qwen2_5_VLForConditionalGeneration"
     ],
-    "model_type": "qwen2_5_vl",
     "attention_dropout": 0,
     "bos_token_id": 151643,
     "eos_token_id": 151645,
@@ -29,6 +29,7 @@
     "intermediate_size": 18944,
     "max_position_embeddings": 128000,
     "max_window_layers": 28,
+    "model_type": "qwen2_5_vl",
     "num_attention_heads": 28,
     "num_hidden_layers": 28,
     "num_key_value_heads": 4,
@@ -37,9 +38,9 @@
     "sliding_window": 32768,
     "tie_word_embeddings": false,
     "torch_dtype": "bfloat16",
+    "transformers_version": "4.41.2",
     "use_cache": true,
     "use_sliding_window": false,
-    "vocab_size": 152064,
     "vision_config": {
       "depth": 32,
       "hidden_act": "silu",
@@ -68,6 +69,7 @@
         24,
         24
       ]
-    }
+    },
+    "vocab_size": 152064
   }
 }

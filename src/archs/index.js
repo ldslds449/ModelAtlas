@@ -16,11 +16,17 @@
 import { mergeText } from "./common.js";
 import { withVision, addVision } from "./vision/index.js";
 import qwen4 from "./qwen4.js";
+import qwenHybrid from "./qwenHybrid.js";
 import gpt2 from "./gpt2.js";
 import bert from "./bert.js";
 import decoder from "./decoder.js";
+import lfm from "./lfm.js";
+import nemotron from "./nemotron.js";
+import deepseek4 from "./deepseek4.js";
+import gemma4 from "./gemma4.js";
+import { renamePaths } from "../lib/graph/ir.js";
 
-export const ARCHS = [qwen4, gpt2, bert, decoder];
+export const ARCHS = [qwen4, qwenHybrid, gpt2, bert, lfm, nemotron, deepseek4, gemma4, decoder];
 export const archOf = s => ARCHS.find(a => a.id === s.family) || decoder;
 
 export function toSpec(cfg) {
@@ -34,5 +40,9 @@ export function toSpec(cfg) {
 }
 export function buildGraph(s) {
   const g = archOf(s).build(s);
+  if (s.lmPrefix) renamePaths(g, p => {
+    if (p.startsWith("model.")) return s.lmPrefix + p.slice(6);
+    return p === "lm_head.weight" && s.lmPrefix.startsWith("language_model.") ? "language_model.lm_head.weight" : p;
+  });
   return s.vis ? addVision(g, s) : g;
 }

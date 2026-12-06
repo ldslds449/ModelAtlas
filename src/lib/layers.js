@@ -8,10 +8,19 @@
 import { archOf } from "./model.js";
 
 const ATTN = s => ({
-  full_attention: { name: s.sliding || s.slidingPattern ? "全域 attention" : "Attention", color: "attn", find: /^Decoder Layer（global）|^Decoder Layer$/ },
-  sliding_attention: { name: `Sliding window${s.sliding ? ` ${s.sliding}` : ""}`, color: "norm", find: /^Decoder Layer（local）/ },
+  full_attention: { name: s.sliding || s.slidingPattern ? "全域 attention" : "Attention", color: "attn", find: /^Decoder Layer（global）|^Decoder Layer$|^Attention Layer$/ },
+  sliding_attention: { name: `Sliding window${s.sliding ? ` ${s.sliding}` : ""}`, color: "norm", find: /^Decoder Layer（local）|^Local Attention Layer$|^Hybrid Sparse Attention$/ },
+  compressed_4: { name: "4:1 壓縮 + top-k 索引", color: "emb", find: /^Hybrid Sparse Attention$/ },
+  compressed_128: { name: "128:1 壓縮", color: "attn", find: /^KV Compressor$/ },
   linear_attention: { name: "Gated DeltaNet（線性）", color: "emb", find: /^GDN Layer$/ },
   indexed_attention: { name: s.qsa ? "Qwen Sparse Attention" : "Gated Attention", color: "attn", find: /^QSA Layer$|^Attention Layer$/ },
+  conv: { name: "短卷積", color: "emb", find: /^Convolution Layer$/ },
+  chunked_attention: { name: `Chunked attention ${s.chunk}`, color: "norm", find: /^Decoder Layer（local）/ },
+  no_rope: { name: "全域 attention（NoPE）", color: "attn", find: /^Decoder Layer（global）/ },
+  M: { name: "Mamba-2", color: "emb", find: /^Mamba-2$/ },
+  E: { name: "MoE", color: "mlp", find: /^MoE$/ },
+  "*": { name: "全域 attention", color: "attn", find: /^Self-Attention$/ },
+  "-": { name: "Dense FFN", color: "rope", find: /^MLP$/ },
 });
 const UNIFORM = {
   gpt2: { name: "Causal attention", find: /^Transformer Block$/ },
@@ -45,7 +54,7 @@ export function layerRows(s) {
       moe: { name: `MoE（${s.moe.E} 選 ${s.moe.k}${s.moe.sharedI ? " + shared" : ""}）`, color: "mlp", find: /^MoE$/ },
       dense: { name: `Dense FFN（${s.I}）`, color: "rope", find: /^MLP$/ },
     };
-    rows.push({ label: "FFN", cells: f, legend: Object.fromEntries(Object.entries(legendF).filter(([k]) => f.includes(k))) });
+    if (f.every(Boolean)) rows.push({ label: "FFN", cells: f, legend: Object.fromEntries(Object.entries(legendF).filter(([k]) => f.includes(k))) });
   }
   // 視覺編碼器
   const v = s.vis;

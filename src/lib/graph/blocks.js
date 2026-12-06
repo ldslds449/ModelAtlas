@@ -19,7 +19,7 @@ export function lin(label, path, inD, outD, inShape, bias, conv1d){
 export function normGrp(s,label,path,shape,opt={}){
   const H = shape[shape.length-1], red=[...shape.slice(0,-1),1];
   if (s.norm==="rms"){
-    const plus1 = s.gemma;
+    const plus1 = s.gemma || s.centeredNorm;
     return grp(label||"RMSNorm",{kind:"norm",shape,sub:`ε = ${fmtEps(s.eps)}`},[
       op("x²",{kind:"ew",shape}),
       op("mean (最後一維)",{kind:"ew",shape:red}),
@@ -49,10 +49,27 @@ export function attnGrp(s,x,o){
   const rep = nkv<nh ? nh/nkv : 1;
   const branch = (lab,n,d,name,isQ,isV) => {
     const sh=[B,n,T,hd], steps=[];
-    if (!o.fused) steps.push(lin(`${name}`,P+"."+name,H,d,x,o.bias.qkv,o.conv1d));
-    steps.push(headSplit(n,hd,x));
-    if (!isV && s.qkNorm) steps.push(normGrp(s,`${isQ?"q":"k"}_norm (RMSNorm)`,P+(isQ?".q_norm":".k_norm"),sh));
-    if (!isV && o.rope) steps.push(ropeGrp(s,sh));
+    const normName = `${isQ ? "q" : "k"}${o.qkNormSuffix || "_norm"}`;
+    if (!isQ && o.sharedKv) {
+      steps.push(op("Reuse KV", {kind:"sh",shape:sh}));
+    } else {
+      if (!o.fused) steps.push(isV && o.tiedKv ? op("Reuse K projection", {kind:"sh",shape:[B,T,d]})
+        : lin(`${name}`,P+"."+name,H,d,x,o.bias.qkv,o.conv1d));
+      if (!isV && s.qkNorm && o.qkNormBeforeSplit)
+        steps.push(normGrp(s, normName + " (RMSNorm)", P + "." + normName, [B,T,d]));
+      steps.push(headSplit(n,hd,x));
+      if (!isV && s.qkNorm && !o.qkNormBeforeSplit)
+        steps.push(normGrp(s, normName + " (RMSNorm)", P + "." + normName, sh));
+      if (isV && o.vNorm) steps.push(op("RMSNorm（無權重）", {kind:"norm",shape:sh}));
+      if (!isV && o.rope) {
+        const rotary = o.rotaryDim;
+        if (rotary && rotary < hd) {
+          steps.push(ropeGrp(s,[B,n,T,rotary]));
+          steps.push(op("Concat rotary + passthrough", {kind:"sh",shape:sh,sub:`${rotary} + ${hd - rotary}`}));
+        } else steps.push(ropeGrp(s,sh));
+      }
+      if (!isV && o.weightlessQkNorm) steps.push(op("RMSNorm（無權重）", {kind:"norm",shape:sh}));
+    }
     if (!isQ && rep>1) steps.push(op("repeat_kv",{kind:"sh",shape:h4,sub:`每個 KV head 複製 ${rep} 份`}));
     return {label:lab,c:steps};
   };
@@ -62,12 +79,19 @@ export function attnGrp(s,x,o){
     o.fused && op("split → Q, K, V",{kind:"sh",sub:`${qD} / ${kD} / ${kD}`,shape:[B,T,qD]}),
     par([branch("Q",nh,qD,o.names.q,true,false),branch("K",nkv,kD,o.names.k,false,false),branch("V",nkv,kD,o.names.v,false,true)]),
     op("Q · Kᵀ",{kind:"mm",shape:[B,nh,T,T],sub:"attention scores"}),
-    op(scale,{kind:"ew",shape:[B,nh,T,T]}),
+    !o.unscaled && op(scale,{kind:"ew",shape:[B,nh,T,T]}),
     s.attnSoftcap && op("soft-cap",{kind:"ew",shape:[B,nh,T,T],sub:`${s.attnSoftcap} · tanh(x / ${s.attnSoftcap})`}),
     o.mask ? op(o.mask[0],{kind:"ew",shape:[B,nh,T,T],sub:o.mask[1]})
     : op(o.causal?"+ causal mask":"+ padding mask",{kind:"ew",shape:[B,nh,T,T],sub:o.causal?(s.sliding?`sliding window ${s.sliding}${s.slidingPattern?`（每 ${s.slidingPattern} 層有 1 層看全部）`:""}`:"只看自己和之前的 token"):"雙向，遮掉 padding"}),
-    op("softmax",{kind:"sm",shape:[B,nh,T,T]}),
+    o.sinks && op("Append attention sink", {kind:"ew",shape:[B,nh,T,"T+1"],w:[[P+".sinks",[nh]]]}),
+    op("softmax",{kind:"sm",shape:[B,nh,T,o.sinks?"T+1":T]}),
+    o.sinks && op("Drop sink probability",{kind:"sh",shape:[B,nh,T,T]}),
     op("· V",{kind:"mm",shape:h4}),
+    o.attnGate && par([
+      { label:"Attention", c:[op("Attention output", {kind:"sh",shape:h4})] },
+      { label:"Gate", c:[lin("gate_proj", P+".gate_proj", H, o.attnGate, x, false), op("sigmoid", {kind:"ew",shape:[B,T,o.attnGate]})] },
+    ]),
+    o.attnGate && op("× attention gate", {kind:"ew",shape:h4}),
     op("transpose + reshape",{kind:"sh",shape:[B,T,qD],sub:`${nh} heads 合併`}),
     lin(o.oLabel||o.names.o,o.oPath||P+"."+o.names.o,qD,H,[B,T,qD],o.bias.o,o.conv1d)
   ];
@@ -85,19 +109,69 @@ export function gatedMlp(s,x,P,I,names,title,o={}){
     op("gate ⊙ up",{kind:"ew",shape:I3,sub:"逐元素相乘"}),
     lin(nm.down,P+"."+nm.down,I,H,I3,s.mlpBias)]);
 }
+export function gptOssMoe(s, x, P) {
+  const [B,T,H] = x, {E,k,I} = s.moe, expert = P + ".experts";
+  return grp("MoE", {kind:"mlp",shape:x,sub:`${E} experts · top-${k}`}, [
+    lin("router", P+".router", H, E, x, true),
+    op("top-k → softmax", {kind:"sm",shape:[B,T,k]}),
+    op("Gate / up projections", {kind:"mm",shape:[B,T,k,2*I],w:[[expert+".gate_up_proj",s.mxfp4?[E,2*I,H]:[E,H,2*I]],[expert+".gate_up_proj_bias",[E,2*I]]]}),
+    op("Clamped SwiGLU", {kind:"ew",shape:[B,T,k,I],sub:`gate × sigmoid(1.702 × gate) × (up + 1) · clamp ${s.swigluLimit}`}),
+    op("Down projection", {kind:"mm",shape:[B,T,k,H],w:[[expert+".down_proj",s.mxfp4?[E,H,I]:[E,I,H]],[expert+".down_proj_bias",[E,H]]]}),
+    op("加權相加", {kind:"ew",shape:x}),
+  ]);
+}
+
+export function mlaGrp(s, x, path) {
+  const [B,T,H] = x, {nh} = s, {qRank,kvRank,nope,rotary,value} = s.mla;
+  const q = [B,nh,T,nope+rotary], v = [B,nh,T,value], rope = [B,1,T,rotary], scores = [B,nh,T,T];
+  const qLow = [B,T,qRank], kvLow = [B,T,kvRank], qWidth = nh*(nope+rotary), kvWidth = nh*(nope+value);
+  return grp("Multi-head Latent Attention", {kind:"attn",shape:x,sub:`KV latent ${kvRank} · RoPE key ${rotary}`}, [
+    par([
+      {label:"Q",c:[
+        ...(qRank ? [lin("q_a_proj",path+".q_a_proj",H,qRank,x,s.qkvBias),
+          normGrp(s,"Q latent RMSNorm",path+".q_a_layernorm",qLow),
+          lin("q_b_proj",path+".q_b_proj",qRank,qWidth,qLow,false)]
+          : [lin("q_proj",path+".q_proj",H,qWidth,x,false)]),
+        ropeGrp(s,[B,nh,T,rotary]), op("Concat Q", {kind:"sh",shape:q}),
+      ]},
+      {label:"KV",c:[
+        lin("kv_a_proj_with_mqa",path+".kv_a_proj_with_mqa",H,kvRank+rotary,x,s.qkvBias),
+        op("Split KV latent and shared key", {kind:"sh",shape:kvLow}),
+        normGrp(s,"KV latent RMSNorm",path+".kv_a_layernorm",kvLow), ropeGrp(s,rope),
+        op("KV cache", {kind:"sh",shape:[B,T,kvRank+rotary],sub:"壓縮 KV 與共用 RoPE key"}),
+        lin("kv_b_proj",path+".kv_b_proj",kvRank,kvWidth,kvLow,false),
+        op("Split K / V · 加上 RoPE key", {kind:"sh",shape:q}),
+      ]},
+    ]),
+    op("Q · Kᵀ", {kind:"mm",shape:scores}),
+    op("縮放 + causal mask", {kind:"ew",shape:scores}),
+    op("softmax", {kind:"sm",shape:scores}),
+    op("· V", {kind:"mm",shape:v}),
+    op("合併 attention heads", {kind:"sh",shape:[B,T,nh*value]}),
+    lin("o_proj",path+".o_proj",nh*value,H,[B,T,nh*value],s.oBias),
+  ]);
+}
+
 export function moeGrp(s,x,P){
   const [B,T,H]=x, m=s.moe, nm = m.mixtral ? {gate:"w1",up:"w3",down:"w2"} : null;
   const base = m.mixtral ? P.replace(/\.mlp$/,".block_sparse_moe") : P;
   return grp("MoE",{kind:"mlp",shape:x,sub:`${m.E} experts · 每個 token 用 top-${m.k}`},[
-    lin("router",base+".gate",H,m.E,x,false),
-    op(`${m.router==="sigmoid"?"sigmoid":"softmax"} → top-k`,{kind:"sm",shape:[B,T,m.k],
-      sub:`${m.nGroup?`先選 ${m.topkGroup} 組（共 ${m.nGroup} 組），`:""}選出 ${m.k} 個 expert 和權重${m.normTopk?"，再正規化成總和 1":""}`}),
+    lin("router",base+(m.transposeExperts?".router":".gate"),H,m.E,x,false),
+    op(m.transposeExperts ? "top-k → sigmoid" : `${m.router==="sigmoid"?"sigmoid":"softmax"} → top-k`,{kind:"sm",shape:[B,T,m.k],
+      sub:`${m.nGroup?`先選 ${m.topkGroup} 組（共 ${m.nGroup} 組），`:""}選出 ${m.k} 個 expert 和權重${m.normTopk?"，再正規化成總和 1":""}${m.correctionBias?"；偏差只用於選擇 expert":""}`,
+      w:m.correctionBias?[[base+".e_score_correction_bias",[m.E]]]:undefined}),
     par([
-      {label:"ROUTED",c:[gatedMlp(s,x,base+".experts.{e}",m.I,nm,"Expert",{repeat:m.E,rvar:"e",noFuse:true})]},
-      m.sharedI && {label:"SHARED",c:[gatedMlp(s,x,base+".shared_expert",m.sharedI,null,"Shared Expert",{noFuse:true}),
-        m.sharedGate && lin("shared_expert_gate",base+".shared_expert_gate",H,1,x,false)]}
+      {label:"ROUTED",c:m.stacked ? [
+        m.transposeExperts && op("× router 權重", {kind:"ew",shape:[B,T,m.k,H]}),
+        op("gate_up_proj", {kind:"mm",shape:[B,T,m.k,2*m.I],w:[[base+".experts.gate_up_proj",m.transposeExperts?[m.E,H,2*m.I]:[m.E,2*m.I,H]]]}),
+        op("SwiGLU", {kind:"ew",shape:[B,T,m.k,m.I]}),
+        op("down_proj", {kind:"mm",shape:[B,T,m.k,H],w:[[base+".experts.down_proj",m.transposeExperts?[m.E,m.I,H]:[m.E,H,m.I]]]}),
+      ] : [gatedMlp(s,x,base+".experts.{e}",m.I,m.expertNames || nm,"Expert",{repeat:m.E,rvar:"e",noFuse:true})]},
+      m.sharedI && {label:"SHARED",c:[gatedMlp(s,x,base+(m.sharedName || ".shared_expert"),m.sharedI,null,"Shared Expert",{noFuse:true}),
+        m.sharedGate && lin("shared_expert_gate",base+".shared_expert_gate",H,1,x,false),
+        m.sharedGate && op("× sigmoid(gate)",{kind:"ew",shape:x})]}
     ].filter(Boolean)),
-    op("加權相加",{kind:"ew",shape:x,sub:`top-${m.k} 輸出 × router 權重${m.sharedI?" + shared":""}`})]);
+    op(m.transposeExperts?"相加":"加權相加",{kind:"ew",shape:x,sub:`top-${m.k} 輸出${m.transposeExperts?"":" × router 權重"}${m.sharedI?" + shared":""}`})]);
 }
 
 /** 兩層的 FFN：up → act → down（GPT-2、BERT、ViT 用） */

@@ -15,12 +15,30 @@
  * 網頁用 import.meta.glob 讀（src/lib/presets.js），Node 工具用 tools/models.mjs 讀，兩邊都經過 buildModels。
  */
 export const FAMILIES = [
+  { id: "qwen2", title: "Qwen2" },
   { id: "qwen2.5", title: "Qwen2.5" },
   { id: "qwen3", title: "Qwen3" },
+  { id: "qwen3.5", title: "Qwen3.5" },
+  { id: "qwen3.6", title: "Qwen3.6" },
+  { id: "qwen3.8", title: "Qwen3.8" },
   { id: "qwen4", title: "Qwen4（實驗）" },
   { id: "llama", title: "Llama" },
   { id: "mistral", title: "Mistral / Mixtral" },
   { id: "gemma", title: "Gemma" },
+  { id: "inkling", title: "Inkling" },
+  { id: "lfm", title: "Liquid Foundation Models" },
+  { id: "deepseek", title: "DeepSeek" },
+  { id: "minimax", title: "MiniMax" },
+  { id: "ornith", title: "Ornith" },
+  { id: "glm", title: "GLM" },
+  { id: "kimi", title: "Kimi" },
+  { id: "hunyuan", title: "Hunyuan" },
+  { id: "gpt-oss", title: "gpt-oss" },
+  { id: "nemotron", title: "Nemotron" },
+  { id: "muse", title: "Muse Glimmer" },
+  { id: "smollm", title: "SmolLM" },
+  { id: "phi", title: "Phi" },
+  { id: "olmo", title: "Olmo" },
   { id: "llava", title: "LLaVA" },
   { id: "gpt2", title: "GPT-2" },
   { id: "bert", title: "BERT" },
@@ -34,7 +52,7 @@ export function modalities(m) {
   const c = m.config || {}, out = ["text"];
   if (c.vision_config) out.push("image");
   if (c.video_token_id != null || c.video_token_index != null) out.push("video");
-  if (c.audio_config || c.audio_token_id != null || c.audio_token_index != null) out.push("audio");
+  if (c.audio_config || (c.audio_config !== null && (c.audio_token_id != null || c.audio_token_index != null))) out.push("audio");
   return out;
 }
 

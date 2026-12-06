@@ -8,7 +8,7 @@
     "build": "vite build",
     "build:single": "vite build --mode single",
     "preview": "vite preview",
-    "check": "node tools/check-archs.mjs"
+    "check": "node --test tools/*.test.mjs && node tools/check-archs.mjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.3",

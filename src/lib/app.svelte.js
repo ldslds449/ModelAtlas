@@ -68,7 +68,7 @@ class App {
   tensors = $derived.by(() => {
     if (!this.graph && !this.header) return [];
     const exp = this.graph ? expectedTensors(this.graph) : [];
-    if (this.header) return logicalize(this.header.tensors, this.quant, new Map(exp.map(t => [t.name, t.shape])));
+    if (this.header) return logicalize(this.header.tensors, this.quant, new Map(exp.map(t => [t.name, t.shape])), this.spec?.tie);
     const d = configDtype(this.cfg), q = this.quant;
     return exp.map(t => {
       const qq = quantizable(t.name, t.shape, q), n = prod(t.shape);

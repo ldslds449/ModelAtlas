@@ -20,7 +20,7 @@ export function ngramVocab(s,pleIndex){
   for (let h=0; h<nheads; h++){ p++; while(!isPrime(p)) p++; total += p; }
   return Math.ceil(total / s.ngramDiv) * s.ngramDiv;
 }
-function q4Norm(label,path,dim,shape,opt={}){
+export function q4Norm(label,path,dim,shape,opt={}){
   return op(label,{kind:"norm",shape,sub:opt.sub||"zero-centered：x̂ · (1 + w)",w:[[path+".weight",[dim]]]});
 }
 function grRead(s,P,x,label,combine){
@@ -39,29 +39,29 @@ function grRead(s,P,x,label,combine){
     ].filter(Boolean)),
     op(`mean(G ⊙ R̂) over ${n} streams`,{kind:"ew",shape:x,sub:"block 的輸入 x"})]);
 }
-function q4Gdn(s,P,x){
+export function q4Gdn(s,P,x){
   const [B,T,H]=x, l=s.lin, kd=l.nk*l.dk, vd=l.nv*l.dv, cd=2*kd+vd;
   return grp("Gated DeltaNet",{kind:"attn",shape:x,sub:`linear attention · ${l.nk} K / ${l.nv} V heads · ${l.dk}/${l.dv} dim`},[
     par([
       {label:"Q K V",c:[
-        lin("in_proj_qkv",P+".in_proj_qkv",H,cd,x,false),
+        s.fusedGdn ? op("in_proj_qkvz / in_proj_ba → split",{kind:"mm",shape:[B,T,cd],sub:"依 K head 分組拆出 q、k、v、z、β、decay",w:[[P+".in_proj_qkvz.weight",[cd+vd,H]],[P+".in_proj_ba.weight",[2*l.nv,H]]]}) : lin("in_proj_qkv",P+".in_proj_qkv",H,cd,x,false),
         op(`causal conv1d (k=${l.conv}) + SiLU`,{kind:"ew",shape:[B,T,cd],sub:"depthwise，每個 channel 各自卷積",w:[[P+".conv1d.weight",[cd,1,l.conv]]]}),
         op("split → q, k, v",{kind:"sh",shape:[B,T,l.nv,l.dv],sub:`q,k: ${l.nk}×${l.dk} · v: ${l.nv}×${l.dv}`}),
         op("L2Norm(q), L2Norm(k)",{kind:"ew",shape:[B,T,l.nk,l.dk]})]},
       {label:"β · DECAY",c:[
-        lin("in_proj_b",P+".in_proj_b",H,l.nv,x,false),
+        !s.fusedGdn && lin("in_proj_b",P+".in_proj_b",H,l.nv,x,false),
         op("β = sigmoid(b)",{kind:"ew",shape:[B,T,l.nv],sub:"寫入強度"}),
-        lin("in_proj_a",P+".in_proj_a",H,l.nv,x,false),
+        !s.fusedGdn && lin("in_proj_a",P+".in_proj_a",H,l.nv,x,false),
         op("g = −exp(A) · softplus(a + dt_bias)",{kind:"ew",shape:[B,T,l.nv],sub:"α = exp(g)，記憶衰減",w:[[P+".A_log",[l.nv]],[P+".dt_bias",[l.nv]]]})]},
-      {label:"OUTPUT GATE",c:[lin("in_proj_z",P+".in_proj_z",H,vd,x,false)]}
+      {label:"OUTPUT GATE",c:[s.fusedGdn ? op("z（來自 in_proj_qkvz）",{kind:"sh",shape:[B,T,vd]}) : lin("in_proj_z",P+".in_proj_z",H,vd,x,false)]}
     ]),
     op("gated delta rule",{kind:"mm",shape:[B,T,l.nv,l.dv],sub:"S = α(I − β k kᵀ) S + β k vᵀ · y = Sᵀ q"+(l.nv>l.nk?` · K heads 共用給 ${l.nv/l.nk} 個 V heads`:"")}),
     op(`RMSNorm(y) ⊙ ${s.outGate}(z)`,{kind:"norm",shape:[B,T,vd],sub:"每個 head 各自 normalize",w:[[P+".norm.weight",[l.dv]]]}),
     lin("out_proj",P+".out_proj",vd,H,[B,T,vd],false)]);
 }
-function q4Attn(s,P,x){
+export function q4Attn(s,P,x){
   const [B,T,H]=x, {nh,nkv,hd}=s, rep=nh/nkv, q=s.qsa, K = q ? "K" : "T";
-  const rope = (sh)=>op(`RoPE（前 ${s.rotaryDim} 維）`,{kind:"rope",shape:sh,sub:`θ = ${s.ropeTheta}${s.rotaryDim<hd?" · partial RoPE":""}`});
+  const rope = (sh)=>op(`RoPE（前 ${s.rotaryDim} 維）`,{kind:"rope",shape:sh,sub:`θ = ${s.ropeTheta}${s.rotaryDim<hd?" · partial RoPE":""}${s.mrope?` · M-RoPE ${s.mrope.section.join("/")}`:""}`});
   const branches = [
     {label:"Q",c:[lin("q_proj",P+".q_proj",H,nh*hd*2,x,s.attnBias),
       op("split → query, gate",{kind:"sh",shape:[B,nh,T,hd],sub:`各 ${nh}×${hd}`}),
@@ -94,7 +94,7 @@ function q4Attn(s,P,x){
     op("⊙ sigmoid(gate)",{kind:"ew",shape:[B,T,nh*hd],sub:"output gate（來自 q_proj 的另一半）"}),
     lin("o_proj",P+".o_proj",nh*hd,H,[B,T,nh*hd],s.attnBias)]);
 }
-function q4Ffn(s,P,x){
+export function q4Ffn(s,P,x){
   const [B,T,H]=x;
   if (!s.moe) return gatedMlp({...s,fused:false,mlpBias:false},x,P,s.I);
   const m=s.moe;

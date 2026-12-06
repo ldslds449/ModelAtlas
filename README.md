@@ -18,6 +18,10 @@ npm run build:single   # 輸出 dist-single/index.html：JS、CSS 全部內嵌�
 
 ## 選模型
 
+內建 Qwen 2、2.5、3、3.5、3.6、3.8 的官方生成模型，包含 Base／Instruct／Thinking、Coder、Math、VL，以及 FP8／AWQ／GPTQ 版本。每份設定固定 Hugging Face commit；GGUF、MLX、音訊、embedding、reranker 與 reward 模型不在此清單內。
+
+更新官方清單可執行 `node tools/import-qwen.mjs`（需要網路），再跑 `npm run check` 與 `npm run build`。`expect.from: header` 表示已用官方 checkpoint 檔頭核對；沒有 `expect` 的模型尚未逐一核對全部權重。新模型的實際 forward trace 由 GitHub Actions 產生。
+
 - **直接輸入名稱**：例如 `Qwen/Qwen2.5-VL-7B-Instruct`（也可以貼整個 huggingface.co 網址），按 Enter 或「載入」。會讀 `config.json` 和 safetensors header。開始讀之前會先查 `main` 目前指向哪個 commit，之後全部固定讀那個 commit（頁面上會顯示 commit，可點到 Hugging Face 看那個版本）。只認 Transformers 標準檔名 `model.safetensors.index.json` / `model.safetensors`，根目錄和子資料夾都會找。同一個 repo 有好幾份（例如不同量化版本放在不同子資料夾）時，來源列會出現「權重版本」選單可以切換（網址會帶 `&dir=`）；子資料夾有自己的 `config.json` 時用它的。只有 GGUF 或其他檔名時，會說明 repo 裡有什麼、改用推算的數字。
 - **選單**：點輸入框右邊的 ▾，或直接打關鍵字。清單分成內建範例（語言 / 多模態 / Qwen4 系列）、有 trace 的模型、Hugging Face 搜尋結果（`/api/models?search=`，依下載數排序）。選內建範例只用內建的 config 快照，不連網。
 - 摘要標題旁的「已和實際模型核對」：計算圖是用 config + 架構模板推算的，這裡拿實際權重檔（safetensors header）或 trace 的參數量比對，確認沒畫錯；不一致時會直接展開說明。讀不到 Hugging Face 的權重檔時（連不到網路等），摘要上方會有黃色提示，展開「哪些資料受影響」可以看到哪些數字是推算的。

@@ -33,15 +33,20 @@ export function detailSections(s){
     : [["結構", s.family==="gpt2"||s.family==="bert" ? "兩層 Linear" : /gelu/i.test(s.act)?"GeGLU（gate × up）":"SwiGLU（gate × up）"],["intermediate",`${s.H} → ${s.I} → ${s.H}`]];
   const A = archOf(s);
   if (A.sections){ sec.push(...A.sections(s,{yes,attnKind,ffn})); } else {
-    const dec = s.family==="decoder";
+    const dec = !["gpt2", "bert"].includes(s.family);
+    const attn = s.mla ? "MLA" : s.family === "deepseek4" ? "Hybrid Sparse Attention" : attnKind(s.nh,s.nkv);
+    const position = s.family === "nemotron" ? "NoPE" : dec
+      ? (s.mrope ? `M-RoPE · θ = ${s.ropeTheta} · ${s.mrope.section.join("/")}` : `RoPE · θ = ${s.ropeTheta}${s.ropeType ? ` · ${s.ropeType}` : ""}`)
+      : "learned absolute";
     sec.push(["架構",[["模型類別",s.arch],["model_type",s.cfgType],["層數",s.L],["hidden",s.H],["vocab",s.V],s.maxPos && ["最長位置",s.maxPos],
       dec && ["共用 embedding",yes(s.tie)], s.family==="bert" && ["輸出",s.mlmHead?"MLM head":"pooler"]]]);
-    sec.push(["Attention",[["類型",`${attnKind(s.nh,s.nkv)}`],["heads",`${s.nh} Q / ${s.nkv} KV`],["head_dim",s.hd],
+    sec.push(["Attention",[["類型",attn],["heads",s.mla ? `${s.nh} Q` : `${s.nh} Q / ${s.nkv} KV`],["head_dim",s.mla ? s.mla.nope + s.mla.rotary : s.hd],
+      s.mla && ["KV latent",s.mla.kvRank],
       s.qkNorm && ["QK-Norm","有（q_norm / k_norm）"], s.sliding && ["sliding window",`${s.sliding}${s.slidingPattern?`（每 ${s.slidingPattern} 層 1 層全域）`:""}`],
       s.attnScale && ["縮放",`× ${s.attnScale}^-0.5`], s.attnSoftcap && ["soft-cap",s.attnSoftcap],
-      ["位置編碼", s.family==="decoder" ? (s.mrope?`M-RoPE · θ = ${s.ropeTheta} · ${s.mrope.section.join("/")}`:`RoPE · θ = ${s.ropeTheta}${s.ropeType?` · ${s.ropeType}`:""}`) : "learned absolute"]]]);
+      ["位置編碼", position]]]);
     sec.push(["FFN",[...ffn,["激活",actName(s.act)]]]);
-    sec.push(["Norm",[["類型",s.norm==="rms"?(s.gemma?"RMSNorm（× (1 + w)）":"RMSNorm"):"LayerNorm"],["ε",fmtEps(s.eps)],
+    sec.push(["Norm",[["類型",s.norm==="rms"?(s.gemma || s.centeredNorm?"RMSNorm（× (1 + w)）":"RMSNorm"):"LayerNorm"],["ε",fmtEps(s.eps)],
       s.sandwich && ["位置","sandwich（attention / FFN 前後都有）"], s.family==="bert" && ["位置","post-LN"],
       s.finalSoftcap && ["logit soft-cap",s.finalSoftcap]]]);
   }

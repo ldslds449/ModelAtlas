@@ -3,16 +3,19 @@
  *   { id, match(vision_config, cfg), spec(vision_config, cfg, s, model_type) → v, build(s) → 圖片分支的節點陣列 }
  * spec 回傳的 v 會放在 s.vis，build 可以從 s.vis 讀。
  */
-import { op, par, renamePaths } from "../../lib/graph/ir.js";
+import { op, par } from "../../lib/graph/ir.js";
 import { withDefaults } from "../common.js";
 import qwenVl from "./qwenvl.js";
 import vit from "./vit.js";
+import { LM_PREFIX } from "./shared.js";
 
 export const ENCODERS = [qwenVl, vit];
 
 export function withVision(s, cfg) {
   if (!cfg.vision_config) return s;
-  const mt = String(cfg.model_type || "").toLowerCase(), vc = withDefaults(cfg.vision_config);
+  const mt = String(cfg.model_type || "").toLowerCase();
+  const vc = withDefaults({ model_type: mt, ...cfg.vision_config });
+  s.lmPrefix = LM_PREFIX[mt];
   const E = ENCODERS.find(e => e.match(vc, cfg));
   if (!E) { s.warnings.push(`看不懂這個模型的 vision_config（${vc.model_type || "沒有 model_type"}），圖只畫語言模型。`); return s; }
   const v = E.spec(vc, cfg, s, mt);
@@ -25,7 +28,6 @@ export const visionBranch = s => ENCODERS.find(e => e.id === s.vis.encoder).buil
 
 /* 把語言模型的輸入改成「文字」「圖片」兩條分支，在 <image> token 的位置合併 */
 export function addVision(root,s){
-  if (s.lmPrefix) renamePaths(root, p => p.startsWith("model.") ? s.lmPrefix+p.slice(6) : p==="lm_head.weight" && /^language_model\./.test(s.lmPrefix) ? "language_model.lm_head.weight" : p);
   const i = root.c.findIndex(n=>n.label==="Token Embedding");
   if (i<0) return root;
   const emb = root.c[i], x = emb.shape;

@@ -76,6 +76,7 @@ export function quantInfo(cfg) {
 const NEVER = /(embed|lm_head|wte\.|wpe\.|position|patch_embed|norm|ngram|\.gate\.weight$|router|\.bias$|class_embedding|A_log|dt_bias|conv1d)/i;
 export function quantizable(name, shape, q) {
   if (!q || !shape || shape.length < 2) return false;
+  if (q.method === "mxfp4") return /\.experts\.(gate_up_proj|down_proj)$/.test(name);
   if (NEVER.test(name)) return false;
   if (q.skip.some(s => name.includes(s.replace(/^re:/, "").replace(/\.\*$/, "")))) return false;
   return true;
@@ -105,9 +106,9 @@ function unpack(t, q) {
 /**
  * 把 header 的 tensor 清單轉成邏輯權重：
  *   {name, shape（還原後）, dtype（顯示用，例如 INT4）, bytes（含附屬 tensor）, stored:[原始 tensor…], quant:true}
- * expected：模板推算的 {name → shape}，用來還原 bitsandbytes 這類攤平的 shape
+ * expected：模板推算的 {name → shape}，用來還原 bitsandbytes 這類攤平的 shape；tied：config 宣告 embedding 與 LM head 共用權重
  */
-export function logicalize(tensors, q, expected = new Map()) {
+export function logicalize(tensors, q, expected = new Map(), tied = false) {
   const out = new Map(), aux = [];
   for (const t of tensors) {
     const a = AUX.find(([re]) => re.test(t.name));
@@ -116,7 +117,7 @@ export function logicalize(tensors, q, expected = new Map()) {
     const low = /^(F8_|I8$|U8$|F4)/.test(t.dtype) && t.shape.length >= 2;
     if (u || (q && low)) {
       const name = u ? u.name : t.name;
-      const shape = expected.get(name) || (u ? u.shape : t.shape);
+      const shape = q?.method === "mxfp4" && u ? u.shape : expected.get(name) || (u ? u.shape : t.shape);
       out.set(name, { name, shape, dtype: q?.short || t.dtype, stored: [t], bytes: bytesOfTensor(t), quant: true });
     } else out.set(t.name, { ...t, bytes: bytesOfTensor(t), stored: [t] });
   }
@@ -124,6 +125,16 @@ export function logicalize(tensors, q, expected = new Map()) {
     const o = out.get(owner);
     if (o) { o.stored.push(t); o.bytes += bytesOfTensor(t); }
     else out.set(t.name, { ...t, bytes: bytesOfTensor(t), stored: [t], auxOnly: true });   // 找不到主權重：照原樣列出
+  }
+  // tied checkpoint 可能仍存兩份相同權重；參數只算一次，實際儲存空間保留兩份。
+  if (tied && !expected.has("lm_head.weight")) {
+    const head = out.get("lm_head.weight");
+    const embedding = [...out.values()].find(t => /\.embed_tokens\.weight$/.test(t.name) && expected.has(t.name));
+    if (head && embedding && String(head.shape) === String(embedding.shape)) {
+      embedding.stored.push(...head.stored);
+      embedding.bytes += head.bytes;
+      out.delete(head.name);
+    }
   }
   return [...out.values()];
 }

@@ -4,6 +4,51 @@
  * key 是 glossary.js 裡 TERMS 的 id。vs：拿來比較的對象（顯示在標題旁）。
  */
 export const TRADEOFFS = {
+  "compressed-attn": {
+    vs: "對所有較早的 token 做 attention",
+    pros: ["較少的遠距 KV 項目，節省長 context 的記憶體與讀取量。"],
+    cons: ["合併會失去個別 token 的細節。CSA 另有索引器的成本。"],
+  },
+  "shared-kv": {
+    vs: "每一層各自建立 KV cache",
+    pros: ["減少 K、V 投影與 KV cache 記憶體。"],
+    cons: ["共用的層無法依自身的 hidden 重新產生 K、V。"],
+  },
+  "per-layer-embedding": {
+    vs: "只在輸入端查 token embedding",
+    pros: ["逐層提供 token 專屬資訊，每個 token 只查表中對應的一列。"],
+    cons: ["完整的逐層查表仍會增加權重大小，各層也多了投影與 gate。"],
+  },
+  "mhc": {
+    vs: "單條 residual connection",
+    pros: ["可在多條 stream 之間交流資訊，並限制舊訊號的混合幅度。"],
+    cons: ["需要維護多條 stream，混合也增加權重與運算。"],
+  },
+  "mamba2": {
+    vs: "每層都保留完整 KV cache 的 attention",
+    pros: ["Mamba-2 層的狀態大小固定，長 context 時也能逐 token 更新。"],
+    cons: ["固定大小的狀態會濃縮前文，逐字找回某個早期 token 較困難。"],
+  },
+  "attention-sink": {
+    vs: "softmax 僅在可見 token 間分配機率",
+    pros: ["head 可以降低從所有可見 token 取得的訊號。"],
+    cons: ["增加每個 head 的分數參數，模型也需要在訓練中學會何時使用。"],
+  },
+  "short-conv": {
+    vs: "每個 token 分開做線性投影",
+    pros: ["以固定大小的卷積狀態加入局部序列資訊。"],
+    cons: ["單層卷積只涵蓋 kernel 視窗，較遠的資訊需要其他層傳遞。"],
+  },
+  "nope": {
+    vs: "每個 attention 層都使用 RoPE",
+    pros: ["省略該層的旋轉步驟，保留直接比對 Q、K 的路徑。"],
+    cons: ["該層少了一個明確表示相對位置的機制。"],
+  },
+  "mxfp4": {
+    vs: "以 BF16 儲存所有專家權重",
+    pros: ["明顯減少專家矩陣的儲存空間與載入時的頻寬需求。"],
+    cons: ["4-bit 表示會引入量化誤差，執行速度取決於硬體與 kernel。"],
+  },
   attention: {
     vs: "linear attention / RNN",
     pros: ["每個 token 都能直接看到任何一個前面的 token，精確找回很久以前的資訊（retrieval、複製）最強", "訓練時整段序列可以平行計算，硬體利用率高"],
