@@ -1,7 +1,7 @@
 <!--
   選模型的兩種方式：
    1. 直接輸入 Hugging Face 名稱（例如 Qwen/Qwen2.5-VL-7B-Instruct），按 Enter 或「載入」
-   2. 打開選單，從內建範例 / 有 trace 的模型 / Hugging Face 搜尋結果中選
+   2. 打開選單，從內建範例 / 有 trace 的模型 / Hugging Face 搜尋結果中選；上方的系列按鈕可以只看某個系列
   同一個輸入框兼做搜尋：打字時選單會即時篩選。
 -->
 <script>
@@ -13,6 +13,10 @@
 
   let q = $state(app.id), open = $state(false), active = $state(-1), input = $state();
   let hf = $state.raw([]), hfStatus = $state(""), timer, ctrl;
+  /** 系列篩選（"" = 全部） */
+  let fam = $state("");
+  const famList = FAMILIES.filter(f => MODELS.some(m => m.family === f.id));
+  const famTitle = Object.fromEntries(FAMILIES.map(f => [f.id, f.title.toLowerCase()]));
   $effect(() => { q = app.id; });
 
   const tagsFor = (id, extra = []) => {
@@ -29,10 +33,11 @@
     const k = q.trim().toLowerCase();
     const showAll = !k || k === app.id.toLowerCase();
     const match = id => showAll || id.toLowerCase().includes(k);
-    const pi = MODELS.filter(m => match(m.id)).map(m => ({ id: m.id, preset: true, family: m.family, tags: tagsFor(m.id) }));
-    const traced = app.traceIds.filter(id => !INFO[id] && match(id)).map(id => ({ id, tags: tagsFor(id) }));
+    // 搜尋也比對系列名稱（例如打「mixtral」或「llava」）
+    const pi = MODELS.filter(m => (!fam || m.family === fam) && (match(m.id) || (!showAll && famTitle[m.family].includes(k)))).map(m => ({ id: m.id, preset: true, family: m.family, tags: tagsFor(m.id) }));
+    const traced = fam ? [] : app.traceIds.filter(id => !INFO[id] && match(id)).map(id => ({ id, tags: tagsFor(id) }));
     const known = new Set([...MODELS.map(m => m.id), ...app.traceIds]);
-    const fromHf = showAll ? [] : hf.filter(m => !known.has(m.id)).map(m => ({ id: m.id, tags: [
+    const fromHf = showAll || fam ? [] : hf.filter(m => !known.has(m.id)).map(m => ({ id: m.id, tags: [
       ...(m.pipeline ? [{ k: "", text: m.pipeline }] : []), ...(m.downloads ? [{ k: "", text: "↓ " + fmtN(m.downloads) }] : [])] }));
     return [
       ...FAMILIES.map(g => ({ title: g.title, items: pi.filter(i => i.family === g.id) })),
@@ -82,7 +87,14 @@
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
     </button>
     {#if open}
-      <div class="pop"><ModelList {groups} {active} onpick={pick} status={hfStatus} listId="model-list" /></div>
+      <div class="pop">
+        <div class="fams" role="group" aria-label="依模型系列篩選">
+          <button type="button" class="fam" aria-pressed={fam === ""} onmousedown={e => e.preventDefault()} onclick={() => { fam = ""; active = -1; }}>全部</button>
+          {#each famList as f}
+            <button type="button" class="fam" aria-pressed={fam === f.id} onmousedown={e => e.preventDefault()} onclick={() => { fam = fam === f.id ? "" : f.id; active = -1; }}>{f.title}</button>
+          {/each}
+        </div>
+        <ModelList {groups} {active} onpick={pick} status={hfStatus} listId="model-list" /></div>
     {/if}
   </div>
   <button class="btn primary" type="submit" disabled={app.loading}>{app.loading ? "載入中…" : "載入"}</button>
@@ -96,5 +108,9 @@
   .menu-btn:hover{color:var(--fg)}
   .menu-btn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6}
   .menu-btn[aria-expanded="true"] svg{transform:rotate(180deg)}
+  .fams{display:flex;flex-wrap:wrap;gap:4px;padding:8px 10px;border-bottom:1px solid var(--line)}
+  .fam{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:999px;padding:1px 10px;font-size:.76rem;cursor:pointer}
+  .fam:hover{color:var(--fg)}
+  .fam[aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--panel))}
   .pop{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px #0002}
 </style>

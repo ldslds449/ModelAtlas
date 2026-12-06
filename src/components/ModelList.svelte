@@ -25,7 +25,7 @@
 </div>
 
 <style>
-  .list{max-height:min(420px,60vh);overflow:auto;padding:4px 0}
+  .list{max-height:min(420px,60vh);overflow:auto;overscroll-behavior:contain;padding:4px 0}
   .gh{font-size:.7rem;color:var(--muted);font-weight:600;letter-spacing:.04em;padding:8px 12px 3px;position:sticky;top:-4px;background:var(--panel)}
   .opt{display:flex;gap:8px;align-items:center;padding:5px 12px;cursor:pointer;font-size:.86rem}
   .opt:hover{background:var(--bg)}

@@ -45,7 +45,7 @@
 
 <style>
   .notes{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;min-width:0}
-  @media (min-width:1180px){ .notes{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto} }
+  @media (min-width:1180px){ .notes{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;overscroll-behavior:contain} }
   .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}
   h2{font-size:.9rem;margin:0;font-weight:600}
   .topic{display:flex;flex-direction:column;gap:8px}

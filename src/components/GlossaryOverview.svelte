@@ -51,7 +51,7 @@
 
 <style>
   .scrim{position:fixed;inset:0;background:#0004;z-index:45}
-  .ov{position:fixed;z-index:46;inset:24px max(16px,calc(50vw - 640px));background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:auto;
+  .ov{position:fixed;z-index:46;inset:24px max(16px,calc(50vw - 640px));background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:auto;overscroll-behavior:contain;
     padding:0 20px 32px;display:flex;flex-direction:column;gap:12px;outline:none;box-shadow:0 10px 40px #0003}
   @media (max-width:700px){ .ov{inset:0;border-radius:0;padding:0 16px 24px} }
   .top{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:14px 0 10px;border-bottom:1px solid var(--line)}

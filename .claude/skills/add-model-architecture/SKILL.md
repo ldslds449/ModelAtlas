@@ -127,7 +127,7 @@ export default {
    ```json
    {
      "id": "org/name",                  // 和路徑一致
-     "family": "qwen3",                 // 模型系列，見 modelData.js 的 FAMILIES（選單分組；新系列先加進去）
+     "family": "qwen3",                 // 模型系列，見 modelData.js 的 FAMILIES（選單分組和上方的系列篩選按鈕；新系列先加進去）
      "modalities": ["text","image"],    // 選填；沒寫時從 config 判斷
      "order": 100,                      // 系列內順序，選填
      "trace": true,                     // 要不要由 GitHub Actions 產生 trace

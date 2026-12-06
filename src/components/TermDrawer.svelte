@@ -26,7 +26,7 @@
 <style>
   .scrim{position:fixed;inset:0;background:#0003;z-index:50}
   .drawer{position:fixed;z-index:51;top:0;right:0;bottom:0;width:min(460px,100vw);background:var(--panel);border-left:1px solid var(--line);
-    box-shadow:-8px 0 30px #0002;overflow:auto;padding:12px 18px 28px;display:flex;flex-direction:column;gap:10px;outline:none;animation:slide .18s ease-out}
+    box-shadow:-8px 0 30px #0002;overflow:auto;overscroll-behavior:contain;padding:12px 18px 28px;display:flex;flex-direction:column;gap:10px;outline:none;animation:slide .18s ease-out}
   .bar{display:flex;justify-content:space-between;align-items:center;position:sticky;top:-12px;background:var(--panel);padding:6px 0;margin-top:-6px;z-index:1}
   @keyframes slide{from{transform:translateX(24px);opacity:.4}}
 </style>

@@ -66,7 +66,7 @@
   .tools label{display:flex;gap:6px;align-items:center}
   .spacer{flex:1}
   .tools .btn{padding:4px 10px;font-size:.82rem}
-  .canvas{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:auto;padding:12px;max-height:80vh;min-width:0}
+  .canvas{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:auto;overscroll-behavior:contain;padding:12px;max-height:80vh;min-width:0}
   .canvas.busy{opacity:.7}
   .trace-svg{display:block;margin:0 auto}
   .trace-svg :global(text){font-family:var(--font-mono);fill:var(--fg)}
