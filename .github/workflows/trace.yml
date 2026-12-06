@@ -20,7 +20,7 @@ concurrency:
 jobs:
   trace:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,7 +53,16 @@ jobs:
           fi
           if [ -z "$ids" ]; then echo "沒有要 trace 的模型"; exit 0; fi
           echo "$ids"
-          python tools/trace_model.py $ids
+          # 一個模型一個 process、各自限時：某個模型卡住時不會拖垮其他模型，log 也看得出卡在哪
+          failed=""
+          for id in $ids; do
+            echo "::group::$id"
+            start=$(date +%s)
+            if ! timeout 20m python -u tools/trace_model.py "$id"; then failed="$failed $id"; echo "::warning::trace 失敗或超時：$id"; fi
+            echo "用了 $(( $(date +%s) - start )) 秒"
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then echo "失敗：$failed"; fi
       - name: Commit graphs
         if: always()
         run: |
