@@ -5,7 +5,7 @@
   --attn:#7a4cc2; --attn-bg:#f1eafb;
   --mlp:#b0670b; --mlp-bg:#fcf1e1;
   /* 同一色相的變體（每層結構色條用）：越淺 = 看的範圍越小或越便宜；Cells 另外用格子高度區分（-2 約六成高、-3 約三成高），不只靠深淺。attn-2 sliding／window，attn-3 線性、卷積、Mamba；mlp-2 dense FFN */
-  --attn-2:#a483e0; --attn-3:#c9b3f0; --mlp-2:#dca259;
+  --attn-2:#9670d1; --attn-3:#cfbaef; --mlp-2:#e7b566;
   --norm:#147a6e; --norm-bg:#e2f4f1;
   --emb:#2f5bd3; --emb-bg:#e6ecfb;
   --rope:#b23a6a; --rope-bg:#fbe8f0;
@@ -22,7 +22,7 @@
   --bg:#151412; --panel:#1c1b18; --fg:#ebe7e0; --muted:#a49e94; --line:#302d28; --edge:#78726a;
   --accent:#ebe7e0; --accent-fg:#151412;
   --attn:#bb98f6; --attn-bg:#2a2140; --mlp:#f0aa52; --mlp-bg:#33260f;
-  --attn-2:#8c6cc9; --attn-3:#5f4894; --mlp-2:#a8722f;
+  --attn-2:#9974d3; --attn-3:#5c4b8d; --mlp-2:#94612e;
   --norm:#5ccbbb; --norm-bg:#12302b; --emb:#7d9cff; --emb-bg:#1b2645;
   --rope:#f08bb4; --rope-bg:#3a1a29; --sh:#a8a298; --sh-bg:#272520;
   --warn:#f2c46b; --warn-bg:#33280f; --err:#ff8a80; --err-bg:#3a1714; --ok:#6fd08f; --scrim:#000000a0; --raised:#24221e; color-scheme:dark}}
@@ -30,7 +30,7 @@
   --bg:#151412; --panel:#1c1b18; --fg:#ebe7e0; --muted:#a49e94; --line:#302d28; --edge:#78726a;
   --accent:#ebe7e0; --accent-fg:#151412;
   --attn:#bb98f6; --attn-bg:#2a2140; --mlp:#f0aa52; --mlp-bg:#33260f;
-  --attn-2:#8c6cc9; --attn-3:#5f4894; --mlp-2:#a8722f;
+  --attn-2:#9974d3; --attn-3:#5c4b8d; --mlp-2:#94612e;
   --norm:#5ccbbb; --norm-bg:#12302b; --emb:#7d9cff; --emb-bg:#1b2645;
   --rope:#f08bb4; --rope-bg:#3a1a29; --sh:#a8a298; --sh-bg:#272520;
   --warn:#f2c46b; --warn-bg:#33280f; --err:#ff8a80; --err-bg:#3a1714; --ok:#6fd08f; --scrim:#000000a0; --raised:#24221e; color-scheme:dark}

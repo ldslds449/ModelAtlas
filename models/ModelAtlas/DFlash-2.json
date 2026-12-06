@@ -1,0 +1,12 @@
+{
+  "id": "ModelAtlas/DFlash-2",
+  "family": "draft",
+  "order": 4,
+  "sources": [
+    "https://inco.ai/blog/dflash2/"
+  ],
+  "config": {
+    "model_type": "draft_reference",
+    "draft_method": "dflash2"
+  }
+}

@@ -71,6 +71,13 @@
         <ul>{#each term.notes as n}<li><MathText text={n} /></li>{/each}</ul>
       </section>
     {/if}
+    {#if term.source || term.sources}
+      <div class="rel">
+        {#each term.sources || [["原始資料", term.source]] as [label, url]}
+          <a class="link" href={url} target="_blank" rel="noopener noreferrer">{label}</a>
+        {/each}
+      </div>
+    {/if}
     {#if related.length || findable}
       <footer>
         {#if findable}<button class="btn sm" type="button" onclick={() => focusGraph(term.find, !!term.vision)}>在圖上看</button>{/if}

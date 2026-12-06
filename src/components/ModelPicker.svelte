@@ -23,7 +23,7 @@
   for (const { family } of catalog) famCount.set(family.id, (famCount.get(family.id) || 0) + 1);
   const MAIN = 7;
   const mainFams = new Set([...famList].sort((a, b) => famCount.get(b.id) - famCount.get(a.id)).slice(0, MAIN).map(f => f.id));
-  const shownFams = $derived(famList.filter(f => moreFams || mainFams.has(f.id) || f.id === fam));
+  const shownFams = $derived(famList.filter(f => moreFams || mainFams.has(f.id) || f.id === fam || f.id === "draft"));
   $effect(() => { q = app.id; });
 
   // 最近看過：成功畫出圖的模型，最新的在前，最多 5 個，記在這個瀏覽器
@@ -115,7 +115,10 @@
   function submit(e){
     e.preventDefault();
     if (open && active >= 0 && flat[active]) return pick(flat[active]);
-    open = false; if (q.trim()) loadModel(q);
+    open = false;
+    const id = q.trim();
+    if (INFO[id]?.family === "draft") loadPreset(id);
+    else if (id) loadModel(id);
   }
   function key(e){
     if (e.key === "ArrowDown"){ e.preventDefault(); open = true; active = Math.min(flat.length - 1, active + 1); }

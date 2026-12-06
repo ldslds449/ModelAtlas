@@ -39,7 +39,7 @@
       <div class="row">
         <span class="rl">{r.label}<small>{r.cells.length} 層</small></span>
         <Cells cell={cellW} height={16} label="{r.label}：每一層的類型"
-          items={r.cells.map((c, i) => ({ color: r.legend[c]?.color || "edge", mark: !!r.marks?.[i],
+          items={r.cells.map((c, i) => ({ color: r.legend[c]?.color || "edge", solid: true, mark: !!r.marks?.[i],
             title: `第 ${i + 1} 層：${r.legend[c]?.name}${r.marks?.[i] ? " · " + r.marks[i] : ""}` }))} />
         <div class="lg">
           {#each Object.entries(r.legend) as [k, l]}

@@ -52,6 +52,6 @@ export default {
     return { infer: [`${kv.Lg} 層 Gated DeltaNet 使用固定狀態，${kv.La} 層 Gated Attention 使用 KV cache（每 token ${fmtBytes(kv.perTok)}）。`,
       `GDN 狀態約 ${fmtBytes(kv.stateTotal)}（遞迴矩陣 FP32、卷積 BF16），不隨 context 長度成長。`,
       ...(s.moe ? [`MoE：每 token 選 ${s.moe.k} / ${s.moe.E} 個 expert，另有 shared expert。`] : [])],
-    train: ["Pre-norm residual；RMSNorm 使用 zero-centered 權重（1 + w）。", "全域 attention 有 QK-Norm、partial RoPE 與 sigmoid output gate；GDN 用 SiLU output gate。"] };
+    train: ["Pre-norm residual；RMSNorm 使用 zero-centered 權重（1 + w）。", "Global Attention 有 QK-Norm、partial RoPE 與 sigmoid output gate；GDN 用 SiLU output gate。"] };
   },
 };

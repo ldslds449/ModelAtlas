@@ -1,0 +1,12 @@
+{
+  "id": "ModelAtlas/P-EAGLE",
+  "family": "draft",
+  "order": 11,
+  "sources": [
+    "https://arxiv.org/abs/2602.01469"
+  ],
+  "config": {
+    "model_type": "draft_reference",
+    "draft_method": "p-eagle"
+  }
+}

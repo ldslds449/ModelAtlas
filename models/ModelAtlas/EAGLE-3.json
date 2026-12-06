@@ -1,0 +1,12 @@
+{
+  "id": "ModelAtlas/EAGLE-3",
+  "family": "draft",
+  "order": 8,
+  "sources": [
+    "https://arxiv.org/abs/2503.01840"
+  ],
+  "config": {
+    "model_type": "draft_reference",
+    "draft_method": "eagle3"
+  }
+}

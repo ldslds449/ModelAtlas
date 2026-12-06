@@ -1,0 +1,12 @@
+{
+  "id": "ModelAtlas/Gemma-4-MTP",
+  "family": "draft",
+  "order": 1,
+  "sources": [
+    "https://gemma.ai/get-started/capabilities/mtp/"
+  ],
+  "config": {
+    "model_type": "draft_reference",
+    "draft_method": "mtp-gemma4"
+  }
+}

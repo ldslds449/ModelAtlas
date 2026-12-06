@@ -6,6 +6,10 @@
  * key 是 glossary.js 裡 TERMS 的 id；新增術語時這裡也要補一筆（npm run check 會檢查）。
  */
 export const INTRO = {
+  "global-attention": {
+    plain: "回答長文章末尾的問題時，線索可能出現在第一段。Global Attention 讓模型在同一層直接查看所有可見的 token，所以開頭的線索可以直接影響結尾的表示。即使有完整前文可讀，自回歸模型仍不能偷看下一個 token。",
+    uses: ["Gemma 3 和 Qwen3-Next 在部分層使用 Global Attention，並和成本較低的序列混合層交替。"],
+  },
   lightning: {
     plain: "每讀一段文字就更新一份摘要，可以省下反覆讀全文的時間。Lightning Attention 把歷史記在固定大小的矩陣，讓近期讀到的資料有較大的影響。",
     uses: ["MiniMax M1 在多數層使用 Lightning Attention，間隔插入一般的 softmax 注意力。"],
@@ -55,12 +59,12 @@ export const INTRO = {
     uses: ["gpt-oss 20B／120B 與 DeepSeek V4 的 attention。"],
   },
   "short-conv": {
-    plain: "理解短語時，眼前這個字往往要和緊鄰的字一起看。想像用一張只露出三格的小紙窗逐字滑過句子，每移一格就整理這三格提供的線索。短卷積做的是類似的事，讓模型花固定的成本把附近幾步的資訊合在一起。",
+    plain: "理解短語時，眼前這個字往往要和緊鄰的字一起看。想像用一張只露出三格的小紙窗逐字滑過句子，每移一格就整理這三格提供的線索。Short Convolution做的是類似的事，讓模型花固定的成本把附近幾步的資訊合在一起。",
     uses: ["LFM 2／2.5／3 的卷積層與 Qwen Gated DeltaNet 的局部混合。"],
   },
   "nope": {
     plain: "有的層需要明確知道兩個字相隔多遠，有的層更適合先看內容有多相似。像讀同一篇文章時，可以先看有頁碼的目錄，再把找出的段落放在一起比對內容。模型也可以只在部分層加入位置線索，讓其他層直接比對傳入的內容。",
-    uses: ["Llama 4 的部分全域 attention 層與 Muse Glimmer 的全域層。"],
+    uses: ["Llama 4 的部分Global Attention 層與 Muse Glimmer 的全域層。"],
   },
   "mxfp4": {
     plain: "用很少的位元存比例不同的數字時，有些小值容易被四捨五入成零。像量不同大小的物體時，先替一組物體挑一把合適的尺，再記錄它們在尺上的刻度。MXFP4 讓一小組權重共用自己的 scale，兼顧儲存空間和數值範圍。",
@@ -84,7 +88,7 @@ export const INTRO = {
   },
   sliding: {
     plain: "一般的 attention 每個字都能回頭看整篇文章，文章越長越貴。Sliding window 規定每個字只看最近的一段（例如前 4096 個字），像讀書時只看得到眼前這幾頁。更早的內容要靠一層一層往上傳遞才間接看得到。",
-    uses: ["Mistral 7B、Gemma 2 / 3（和全域 attention 交替使用）", "長文件時把記憶體和計算量壓在固定範圍"],
+    uses: ["Mistral 7B、Gemma 2 / 3（和Global Attention 交替使用）", "長文件時把記憶體和計算量壓在固定範圍"],
   },
   softcap: {
     plain: "模型內部會算很多「分數」，有時某個分數會變得超級大，讓訓練不穩定。Soft-capping 用一個平滑的函數把分數「軟性封頂」：小的分數幾乎不變，很大的分數會被慢慢壓到上限附近，不會無限變大。",
@@ -179,16 +183,56 @@ export const INTRO = {
     uses: ["LLaVA、Gemma 3、Qwen-VL 等多模態模型", "多模態訓練的第一階段常常只訓練它"],
   },
   "window-attn": {
-    plain: "高解析度圖片切出的 patch 很多，每個 patch 都看全部 patch 太貴。Window attention 把圖切成幾個區域（視窗），patch 只和同一個視窗裡的 patch 做 attention；再穿插幾層全域 attention，讓不同區域也能交換資訊。",
+    plain: "高解析度圖片切出的 patch 很多，每個 patch 都看全部 patch 太貴。Window attention 把圖切成幾個區域（視窗），patch 只和同一個視窗裡的 patch 做 attention；再穿插幾層Global Attention，讓不同區域也能交換資訊。",
     uses: ["Qwen2.5-VL 的視覺編碼器、Swin Transformer", "處理高解析度圖片、長影片"],
   },
   deepstack: {
     plain: "一般多模態模型只把視覺編碼器「最後一層」的結果交給語言模型。DeepStack 另外把視覺編碼器中間幾層的結果，分別加到語言模型的前幾層，讓語言模型同時拿到細節（淺層）和整體意義（深層）的影像資訊。",
     uses: ["Qwen3-VL"],
   },
+  "speculative": {
+    plain: "主模型每生成一個 token 都要跑一次。讓小模型先猜接下來幾個 token，主模型就有機會在一次運算中確認好幾個。",
+    uses: ["生成文字與程式碼的推論服務。"],
+  },
+  "dflash": {
+    plain: "一次猜完整段可以省下逐步猜測的等待。目標模型的中間結果也能提供線索，讓小草稿器沿著原文往下猜。",
+    uses: ["官方發布了 Qwen3 等模型的對應草稿權重。"],
+  },
+  "dflash2": {
+    plain: "平行猜測時，每個位置最看好的 token 湊在一起可能讀不通。DFlash 2 保留幾個備選，再從中挑出接得上的一串。",
+    uses: ["Inco AI 發布了 Qwen3.8 等目標模型的對應草稿。"],
+  },
+  "dspark": {
+    plain: "草稿的後半段如果很可能被拒絕，每輪都驗證到底就會浪費算力。DSpark 讓後面的猜測參考前面的選擇，並依信心決定驗證多少。",
+    uses: ["DeepSeek-V4 推論服務與相容的獨立 DSpark 草稿器。"],
+  },
+  "eagle1": {
+    plain: "目標模型留下的中間表示可以當成猜測線索。已經選定的 token 也會交給草稿器，讓它知道接下來要沿哪條分支猜。",
+    uses: ["有對應草稿權重的 LLaMA 2 等目標模型。"],
+  },
+  "eagle2": {
+    plain: "有些前綴只有一種很明顯的接法，有些前綴有好幾種合理接法。每輪都用同一形狀的樹，容易把驗證額度花在不太可能通過的分支。",
+    uses: ["自回歸草稿的樹狀驗證。"],
+  },
+  "eagle3": {
+    plain: "只看主模型最後幾層的表示，可能漏掉較早的線索。草稿器也需要在訓練時練習接續自己的猜測。",
+    uses: ["LLaMA、Qwen 等模型的對應草稿器。"],
+  },
+  "eagle31": {
+    plain: "草稿器連續猜多步時，可能愈猜愈忽略原本讀到的遠處資訊。這個版本針對這種偏移做改善。",
+    uses: ["Kimi K2.6 等有對應 EAGLE-3.1 草稿器的模型。"],
+  },
+  "eagle4": {
+    plain: "批次大時，多驗證一條分支的成本可能比批次小時高。EAGLE-4 依執行條件改變要猜多深、要留幾條分支。",
+    uses: ["官方發布了 Qwen3.8-27B 等對應草稿器。"],
+  },
+  "p-eagle": {
+    plain: "EAGLE 逐步猜測會等待上一步算完。P-EAGLE 為未知的位置提供可學習的起點，讓草稿器同時預測多個位置。",
+    uses: ["GPT-OSS 與 Qwen3-Coder 等模型的平行草稿。"],
+  },
   mtp: {
-    plain: "語言模型逐字生成，每一步只產出一個字，所以寫長文章很慢。MTP 額外加幾個小模組，讓模型同時猜後面第 2、第 3 個字。推論時可以先用它一次猜好幾個字，再讓主模型一次檢查，猜對就省下好幾步；訓練時也多了學習訊號。",
-    uses: ["DeepSeek-V3、Qwen3-Next、Qwen3.8 / Qwen4", "speculative decoding（推測解碼）加速生成"],
+    plain: "主模型猜完下一個 token 後，MTP 會接著提案更遠的候選。小模組可以連續猜幾步，再由主模型一次驗證這串草稿。訓練也可以加入預測更遠 token 的目標。",
+    uses: ["Gemma 4 assistant、Qwen3-Next、DeepSeek-V3 等採用不同的 MTP 模組。"],
   },
   quant: {
     plain: "大模型的權重非常大：70B 參數的模型用 16 位元存需要約 140 GB，一般顯示卡放不下，讀取權重也拖慢生成速度。量化改用比較少的位元（例如 8 或 4 位元）存，就像把照片壓成檔案比較小的格式：檔案小很多、跑得更快，但會損失一點精度。好的方法會讓損失小到幾乎感覺不出來。",

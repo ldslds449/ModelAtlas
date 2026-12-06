@@ -1,0 +1,12 @@
+{
+  "id": "ModelAtlas/EAGLE-4",
+  "family": "draft",
+  "order": 10,
+  "sources": [
+    "https://blog.eagle.ai/blog/introducing-eagle-4"
+  ],
+  "config": {
+    "model_type": "draft_reference",
+    "draft_method": "eagle4"
+  }
+}

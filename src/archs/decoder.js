@@ -15,7 +15,7 @@ import { makeKv, kvAt } from "../lib/kvcache.js";
  *   fused      qkv_proj、gate_up_proj 合併（Phi-3）      norm       "layer" = LayerNorm
  *   moeNames   "mixtral"：expert 權重叫 w1/w2/w3，放在 block_sparse_moe 下
  *   sharedGate shared expert 有 sigmoid gate（Qwen2-MoE）
- *   slidingPattern  每 N 層有 1 層全域 attention（Gemma 3），其他層 sliding window
+ *   slidingPattern  每 N 層有 1 層Global Attention（Gemma 3），其他層 sliding window
  */
 export const VARIANTS = {
   llama: {}, mllama_text_model: {}, mistral: {}, ministral: {}, yi: {}, deepseek: {}, granite: {}, internlm2: {}, cohere: {}, exaone: {}, smollm3: {}, olmo: {}, olmo2: { qkNorm: true },
@@ -55,7 +55,11 @@ export default {
       eps: c.rms_norm_eps ?? c.layer_norm_eps ?? c.norm_eps ?? c.norm_epsilon ?? 1e-6,
       ropeTheta: c.rope_theta ?? c.rope_parameters?.rope_theta ?? 10000, ropeType: rp.rope_type || rp.type || null,
       qkvBias: c.attention_bias ?? c.use_bias ?? !!v.qkvBias, oBias: c.attention_bias ?? c.use_bias ?? false, mlpBias: c.mlp_bias ?? c.use_bias ?? false,
-      qkNorm: !llama4 && (c.use_qk_norm ?? !!v.qkNorm), tie: c.tie_word_embeddings ?? cfg.tie_word_embeddings ?? true,
+      qkNorm: !llama4 && (c.use_qk_norm ?? !!v.qkNorm),
+      // Qwen3-VL 的 LM head 在外層，FP8 checkpoint 由外層設定決定是否共用權重。
+      tie: cfg.model_type === "qwen3_vl" || cfg.model_type === "qwen3_vl_moe"
+        ? (cfg.tie_word_embeddings ?? c.tie_word_embeddings ?? true)
+        : (c.tie_word_embeddings ?? cfg.tie_word_embeddings ?? true),
       qkNormBeforeSplit: mt === "olmo3" || (mt === "minimax_m2" && c.qk_norm_type !== "per_head"),
       rotaryDim: c.rotary_dim,
       sliding: (c.sliding_window && c.use_sliding_window !== false) ? c.sliding_window : null,

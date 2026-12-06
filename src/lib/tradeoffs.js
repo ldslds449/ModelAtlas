@@ -4,6 +4,11 @@
  * key 是 glossary.js 裡 TERMS 的 id。vs：拿來比較的對象（顯示在標題旁）。
  */
 export const TRADEOFFS = {
+  "global-attention": {
+    vs: "Sliding window attention",
+    pros: ["單層就能使用遠距離的資訊。"],
+    cons: ["長序列的 prefill 計算量較大，生成時要保留可見前文的 KV cache。"],
+  },
   lightning: {
     vs: "對所有歷史 token 做 softmax 注意力",
     pros: ["每層的歷史矩陣大小固定，處理長序列時減少讀取歷史資料的成本。"],
@@ -114,9 +119,9 @@ export const TRADEOFFS = {
     cons: ["記憶體隨序列長度和 batch 線性成長，長 context 時常常比權重還大", "decode 變成記憶體頻寬瓶頸，需要 paged attention 等技巧管理碎片"],
   },
   sliding: {
-    vs: "全域 attention",
+    vs: "Global Attention",
     pros: ["KV cache 有上限（只留 window 個 token），長 context 記憶體固定", "計算量和長度成線性"],
-    cons: ["單層看不到 window 以外的 token，遠距離資訊要靠多層傳遞，容易遺失", "通常要搭配幾層全域 attention，否則長距離檢索能力明顯變差"],
+    cons: ["單層看不到 window 以外的 token，遠距離資訊要靠多層傳遞，容易遺失", "通常要搭配幾層Global Attention，否則長距離檢索能力明顯變差"],
   },
   softcap: {
     pros: ["避免 logit 爆大，訓練比較穩定", "實作簡單，幾乎沒有額外計算"],
@@ -203,7 +208,7 @@ export const TRADEOFFS = {
   },
   vit: {
     vs: "CNN",
-    pros: ["和語言模型用同樣的 transformer，容易接在一起、一起擴大", "全域 attention 一開始就能看整張圖"],
+    pros: ["和語言模型用同樣的 transformer，容易接在一起、一起擴大", "Global Attention 一開始就能看整張圖"],
     cons: ["patch 數隨解析度平方成長，高解析度很貴", "需要大量資料預訓練才贏過 CNN（歸納偏置少）"],
   },
   merger: {
@@ -216,7 +221,7 @@ export const TRADEOFFS = {
     cons: ["不壓縮時每個 patch 都是一個 token，影像 token 很多", "固定 pool 成少量 token（例如 Gemma 3 的 256 個）會丟掉細節"],
   },
   "window-attn": {
-    vs: "每層都全域 attention",
+    vs: "每層都Global Attention",
     pros: ["高解析度圖片的成本從平方降到接近線性", "少數全域層仍然保留整張圖的資訊交換"],
     cons: ["大部分層只看視窗內，跨視窗的關係要等到全域層", "視窗切法和 patch 排列要特別處理，實作比較複雜"],
   },
@@ -224,6 +229,56 @@ export const TRADEOFFS = {
     vs: "只用 ViT 最後一層",
     pros: ["語言模型拿到不同深度（細節 → 語意）的視覺特徵", "不增加影像 token 數，只是加到既有 token 上"],
     cons: ["多了幾個 merger 的參數", "語言模型前幾層要接收額外的輸入，結構比較不通用"],
+  },
+  "speculative": {
+    vs: "逐 token 解碼",
+    pros: ["一次目標模型前向可確認多個 token。"],
+    cons: ["草稿與驗證都要花算力，收益取決於接受率、批次大小和硬體。"],
+  },
+  "dflash": {
+    vs: "自回歸草稿",
+    pros: ["一趟草稿前向即可產生整段候選。"],
+    cons: ["區塊內的 token 選擇缺少逐步條件化，尾端候選可能較早被拒絕。"],
+  },
+  "dflash2": {
+    vs: "DFlash",
+    pros: ["保留一次平行骨幹前向，並補上相鄰候選間的相依性。"],
+    cons: ["多了卷積與路徑選擇成本，路徑也受限於每個位置保留的候選。"],
+  },
+  "dspark": {
+    vs: "固定驗證長度的平行草稿",
+    pros: ["逐步修正補回候選相依性，信心排程可減少無效驗證。"],
+    cons: ["修正頭有序列延遲，排程效果也取決於信心估計。"],
+  },
+  "eagle1": {
+    vs: "獨立小語言模型",
+    pros: ["直接利用目標模型的特徵。"],
+    cons: ["特徵預測誤差會沿草稿步驟累積。"],
+  },
+  "eagle2": {
+    vs: "EAGLE-1 的固定草稿樹",
+    pros: ["集中驗證額度在更可能被接受的分支。"],
+    cons: ["草稿機率偏差會影響分支排序。"],
+  },
+  "eagle3": {
+    vs: "EAGLE-2",
+    pros: ["直接最佳化 token 預測，並在訓練時模擬多步草稿。"],
+    cons: ["須擷取目標模型的多層特徵並搭配相容的草稿權重。"],
+  },
+  "eagle31": {
+    vs: "EAGLE-3",
+    pros: ["著重長上下文下的多步草稿接受率。"],
+    cons: ["需要對應訓練的草稿權重。"],
+  },
+  "eagle4": {
+    vs: "固定樹預算的自回歸草稿",
+    pros: ["可按硬體和負載調整草稿額度，縮小詞表精算範圍。"],
+    cons: ["需要校準執行成本，收益會隨推論引擎與負載改變。"],
+  },
+  "p-eagle": {
+    vs: "自回歸 EAGLE-3",
+    pros: ["減少產生多個草稿位置所需的前向次數。"],
+    cons: ["平行位置無法依照上一位置實際選中的 token 逐步調整。"],
   },
   mtp: {
     vs: "只預測下一個 token",

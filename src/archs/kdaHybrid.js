@@ -119,6 +119,6 @@ export default {
       { name: "MLA", layers: s.L - linear, elems: s.mla.kvRank + s.mla.rotary, what: "壓縮 KV" },
       { name: "DSA indexer", layers: index, elems: s.dsa.width / (s.dsa.pool ?? 1), what: "索引 key" },
     ], [{ name: "KDA", layers: linear, bytes: 4 * heads * dim ** 2 + 6 * heads * dim * (kernel - 1),
-      what: "FP32 delta state + BF16 短卷積" }]);
+      what: "FP32 delta state + BF16 Short Convolution" }]);
   },
 };

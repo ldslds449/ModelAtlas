@@ -31,10 +31,11 @@ import mimo from "./mimo.js";
 import kdaHybrid from "./kdaHybrid.js";
 import minimax from "./minimax.js";
 import inkling from "./inkling.js";
+import draftReference from "./draftReference.js";
 import { mistralWeights } from "./mistralWeights.js";
 import { renamePaths } from "../lib/graph/ir.js";
 
-export const ARCHS = [qwen4, qwenHybrid, gpt2, bert, lfm, nemotron, deepseek4, gemma4, t5, classicDecoder, step, mimo, kdaHybrid, minimax, inkling, decoder];
+export const ARCHS = [qwen4, qwenHybrid, gpt2, bert, lfm, nemotron, deepseek4, gemma4, t5, classicDecoder, step, mimo, kdaHybrid, minimax, inkling, draftReference, decoder];
 export const archOf = s => ARCHS.find(a => a.id === s.family) || decoder;
 
 export function toSpec(cfg) {

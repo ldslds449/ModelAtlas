@@ -1,0 +1,12 @@
+{
+  "id": "ModelAtlas/EAGLE-3.1",
+  "family": "draft",
+  "order": 9,
+  "sources": [
+    "https://vllm-project.github.io/2026/05/26/eagle-3-1.html"
+  ],
+  "config": {
+    "model_type": "draft_reference",
+    "draft_method": "eagle31"
+  }
+}

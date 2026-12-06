@@ -27,7 +27,7 @@
   });
   // 示意：E 格裡亮 k 格；expert 太多時縮成一條比例
   const cells = $derived(m && m.E <= 256
-    ? Array.from({ length: m.E }, (_, i) => i < m.k ? { color: "mlp", solid: true } : { color: "line", solid: true }) : null);
+    ? Array.from({ length: m.E }, (_, i) => i < m.k ? { color: "mlp", solid: true } : { color: "moe-inactive", solid: true }) : null);
   const shared = $derived(m?.sharedI ? Array.from({ length: m.sharedN || 1 }, () => ({ color: "mlp", ring: true })) : []);
   // 一排放幾格：用實體像素算，和 Cells 的取整方式一樣
   let vw = $state(0);
@@ -73,6 +73,7 @@
   .left{display:flex;flex-direction:column;gap:8px;min-width:0}
   @media (min-width:1000px){ .moe{grid-template-columns:minmax(0,1fr) minmax(0,1fr)} }
   .hd{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+  .moe{--moe-inactive:color-mix(in srgb,var(--line) 82%,var(--edge))}
   .t{font-size:var(--fs-label);color:var(--muted);font-weight:500}
   .big{font-family:var(--font-mono);font-weight:500}
   .muted{font-size:var(--fs-label);color:var(--muted)}
@@ -81,7 +82,7 @@
   .viz{display:flex;align-items:flex-start;gap:8px;max-width:720px}
   .main{flex:0 1 auto;min-width:0;max-width:100%}
   .viz:has(.bar) .main{flex:1}
-  .lgd i{width:8px;height:8px;border-radius:var(--r-xs);background:var(--line);display:inline-block}
+  .lgd i{width:8px;height:8px;border-radius:var(--r-xs);background:var(--moe-inactive);display:inline-block}
   .lgd i.on{background:var(--mlp)}
   .lgd i.sh{background:var(--mlp-bg);box-shadow:inset 0 0 0 1.5px var(--mlp)}
   .plus{font-size:var(--fs-label);line-height:8px;color:var(--muted)}

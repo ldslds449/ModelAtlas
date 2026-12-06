@@ -1,0 +1,138 @@
+export const speculativeGraphs = {
+  "speculative": {
+    title: "一輪推測解碼",
+    caption: "驗證結果決定保留多少草稿 token，輸出再接回下一輪的前綴。",
+    rows: [
+      ["已確認的 token 前綴"],
+      ["草稿器產生候選 token"],
+      ["目標模型平行計算條件 logits"],
+      ["比對候選／接受與拒絕取樣"],
+      ["接受的前綴與目標模型產生的新 token"],
+    ],
+  },
+  "mtp-gemma4": {
+    title: "Gemma 4 MTP",
+    caption: "Assistant 的 query 讀取主模型的局部或全域 KV。草稿步驟依序執行，目標模型在一輪結束時批次驗證。",
+    rows: [
+      ["上一步 token、hidden","目標模型 KV cache"],
+      ["輸入投影 → Q","讀取同類層的 K、V"],
+      ["Assistant × 4 層：跨注意力與 FFN"],
+      ["post_projection → 下步 hidden","LM head → 下一個候選"],
+      ["重複草稿步驟 → 目標模型批次驗證"],
+    ],
+  },
+  "mtp-qwen3-next": {
+    title: "Qwen3-Next MTP",
+    caption: "兩路輸入先分別正規化。MTP decoder block 計算自己的 K、V，並重用主模型的 LM head。",
+    rows: [
+      ["已知 token 的 embedding","上一個 hidden"],
+      ["RMSNorm","RMSNorm"],
+      ["串接 → FC 投影"],
+      ["MTP decoder block：Q、K、V → Attention → MoE"],
+      ["輸出 Norm → 共用 LM head → 候選 token"],
+      ["重複草稿步驟 → 目標模型批次驗證"],
+    ],
+  },
+  "dflash": {
+    title: "DFlash",
+    caption: "區塊內各個草稿位置一起計算。草稿器根據目標模型特徵預測整塊，再交由目標模型驗證。",
+    rows: [
+      ["目標模型多層 hidden","已知 token ＋遮罩位置"],
+      ["串接與投影 → 上下文 KV","Token embedding → 草稿區塊"],
+      ["區塊 Transformer：Attention → FFN"],
+      ["LM head 平行產生各位置 logits"],
+      ["區塊候選 → 目標模型平行驗證"],
+    ],
+  },
+  "dflash2": {
+    title: "DFlash 2",
+    caption: "兩抽頭因果卷積在骨幹內混合相鄰位置。低秩選擇器依上一步已選 token 從候選中接出一條路徑。",
+    rows: [
+      ["目標模型多層 hidden","已知 token ＋遮罩位置"],
+      ["DFlash 骨幹：Attention／FFN 前後加動態卷積"],
+      ["LM head → 各位置 top-k 候選"],
+      ["低秩路徑選擇器逐位置選 token"],
+      ["候選路徑 → 目標模型平行驗證"],
+    ],
+  },
+  "dspark": {
+    title: "DSpark",
+    caption: "修正頭依前一個候選調整下一個 token。信心頭估計前綴能通過的程度，排程器據此決定驗證長度。",
+    rows: [
+      ["目標模型多層 hidden","已知 token ＋遮罩位置"],
+      ["平行骨幹 → 區塊特徵"],
+      ["自回歸修正頭 → 候選"],
+      ["候選 token 前綴","信心頭 → 通過機率"],
+      ["依信心及執行成本選擇驗證長度"],
+      ["目標模型驗證所選前綴"],
+    ],
+    links: [[[0,0],[1,0]],[[0,0]],[[0,0],[0,1]],[[0,0],[1,0]],[[0,0]]],
+  },
+  "eagle1": {
+    title: "EAGLE-1",
+    caption: "草稿器預測下一個特徵。每個分支都將已選 token 的 embedding 和對應特徵送進後續草稿步驟。",
+    rows: [
+      ["目標模型靠近輸出層的 hidden","已選 token 的 embedding"],
+      ["特徵草稿器 → 下一個 hidden"],
+      ["共用 LM head → token 候選"],
+      ["依固定分支配置擴展候選樹"],
+      ["目標模型用樹狀 mask 驗證"],
+    ],
+  },
+  "eagle2": {
+    title: "EAGLE-2",
+    caption: "草稿器沿用特徵預測。分支分數由路徑上的條件機率相乘，用來決定擴展及保留哪些節點。",
+    rows: [
+      ["目標模型靠近輸出層的 hidden","已選 token 的 embedding"],
+      ["特徵草稿器 → 共用 LM head"],
+      ["各分支條件機率 → 累積路徑分數"],
+      ["依分數擴展、裁剪候選樹"],
+      ["目標模型用樹狀 mask 驗證"],
+    ],
+  },
+  "eagle3": {
+    title: "EAGLE-3",
+    caption: "草稿器融合目標模型不同深度的特徵，直接學習預測 token。訓練時展開多步，讓草稿器練習使用自己的輸出。",
+    rows: [
+      ["目標模型低、中、高層 hidden"],
+      ["串接 → FC 融合 → 拼接 token embedding"],
+      ["草稿 decoder → LM head"],
+      ["自回歸擴展動態候選樹"],
+      ["目標模型用樹狀 mask 驗證"],
+    ],
+  },
+  "eagle31": {
+    title: "EAGLE-3.1",
+    caption: "融合前先個別正規化目標 hidden，草稿器把輸出 Norm 後的 hidden 回送到下一步，以穩定多步草稿。",
+    rows: [
+      ["目標模型低、中、高層 hidden"],
+      ["各層特徵分別 Norm → FC 融合"],
+      ["拼接 token embedding → 草稿 decoder"],
+      ["輸出 Norm → 回送 hidden 與 LM head 打分"],
+      ["擴展候選樹 → 目標模型驗證"],
+    ],
+  },
+  "eagle4": {
+    title: "EAGLE-4",
+    caption: "低秩 head 先縮小候選範圍，再用完整權重精算。接受機率和實測成本一起決定是否擴展草稿樹。",
+    rows: [
+      ["目標模型多層 hidden 與 token embedding"],
+      ["自回歸草稿 decoder"],
+      ["低秩 LM head 擷取詞表候選"],
+      ["完整 LM head 精算入選 logits"],
+      ["依分支分數及實測成本調整樹"],
+      ["目標模型驗證候選樹"],
+    ],
+  },
+  "p-eagle": {
+    title: "P-EAGLE",
+    caption: "未知位置共用可學習的 hidden state。一次草稿前向產出多個位置的候選，再由目標模型驗證。",
+    rows: [
+      ["目標模型特徵與已知 token","未來位置共享可學習 hidden"],
+      ["組成草稿輸入區塊"],
+      ["草稿 decoder 一次前向"],
+      ["LM head 平行產生多位置候選"],
+      ["目標模型平行驗證"],
+    ],
+  },
+};

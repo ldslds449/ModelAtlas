@@ -8,7 +8,7 @@
 import { archOf } from "./model.js";
 
 const ATTN = s => ({
-  full_attention: { name: s.sliding || s.slidingPattern ? "全域 attention" : "Attention", color: "attn", find: /^Decoder Layer（global）|^Decoder Layer$|^Attention Layer$/ },
+  full_attention: { name: "Global Attention", color: "attn", find: /^Decoder Layer（global）|^Decoder Layer$|^Attention Layer$/ },
   sliding_attention: { name: `Sliding window${s.sliding ? ` ${s.sliding}` : ""}`, color: "attn-2", find: /^Decoder Layer（local）|^Local Attention Layer$|^Hybrid Sparse Attention$/ },
   compressed_4: { name: "4:1 壓縮 + top-k 索引", color: "attn-2", find: /^Hybrid Sparse Attention$/ },
   compressed_2: { name: "2:1 壓縮 + 共用稀疏索引", color: "attn-2", find: /^Hybrid Sparse Attention$/ },
@@ -21,12 +21,12 @@ const ATTN = s => ({
   lightning_attention: { name: "Lightning Attention", color: "attn-3", find: /^Lightning Decoder Layer$/ },
   minimax_sparse_attention: { name: "區塊稀疏注意力", color: "attn-3", find: /^Sparse Decoder Layer$/ },
   indexed_attention: { name: s.qsa ? "Qwen Sparse Attention" : "Gated Attention", color: "attn", find: /^QSA Layer$|^Attention Layer$/ },
-  conv: { name: "短卷積", color: "attn-3", find: /^Convolution Layer$/ },
+  conv: { name: "Short Convolution", color: "attn-3", find: /^Convolution Layer$/ },
   chunked_attention: { name: `Chunked attention ${s.chunk}`, color: "attn-2", find: /^Decoder Layer（local）/ },
-  no_rope: { name: "全域 attention（NoPE）", color: "attn", find: /^Decoder Layer（global）/ },
+  no_rope: { name: "Global Attention（NoPE）", color: "attn", find: /^Decoder Layer（global）/ },
   M: { name: "Mamba-2", color: "attn-3", find: /^Mamba-2$/ },
   E: { name: "MoE", color: "mlp", find: /^MoE$/ },
-  "*": { name: "全域 attention", color: "attn", find: /^Self-Attention$/ },
+  "*": { name: "Global Attention", color: "attn", find: /^Self-Attention$/ },
   "-": { name: "Dense FFN", color: "mlp-2", find: /^MLP$/ },
 });
 const UNIFORM = {
@@ -74,7 +74,7 @@ export function layerRows(s) {
     const cells = Array.from({ length: v.depth }, (_, i) => v.window && !full.has(i) ? "window" : "full");
     rows.push({ label: "視覺編碼器", vision: true, cells, legend: Object.fromEntries(Object.entries({
       window: { name: `Window attention（${v.window}${v.kind === "custom" ? "" : "px"}）`, color: "attn-2", find: /^Vision Block$|^Vision Layer$/ },
-      full: { name: v.window ? "全域 attention" : "雙向 attention", color: "attn", find: /^Vision Block$|^Encoder Layer$|^(?:Pixtral Encoder|Vision) Layer$/ },
+      full: { name: v.window ? "Global Attention" : "雙向 attention", color: "attn", find: /^Vision Block$|^Encoder Layer$|^(?:Pixtral Encoder|Vision) Layer$/ },
     }).filter(([k]) => cells.includes(k))) });
   }
   return rows;

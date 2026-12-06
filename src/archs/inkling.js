@@ -140,14 +140,14 @@ export default {
     return makeKv([
       { name: "局部注意力", layers: counts[0], elems: 2 * s.local.nkv * s.local.hd, what: "K + V", window: s.sliding },
       { name: "全域注意力", layers: counts[1], elems: 2 * s.nkv * s.hd, what: "K + V" },
-    ], counts.map((layers, i) => ({ name: i ? "全域短卷積" : "局部短卷積", layers,
-      bytes: 4 * (s.H + (i ? s.nkv * s.hd : s.local.nkv * s.local.hd)) * (s.kernel - 1), what: "BF16 短卷積狀態" })));
+    ], counts.map((layers, i) => ({ name: i ? "全域Short Convolution" : "局部Short Convolution", layers,
+      bytes: 4 * (s.H + (i ? s.nkv * s.hd : s.local.nkv * s.local.hd)) * (s.kernel - 1), what: "BF16 Short Convolution狀態" })));
   },
   sections: s => [
     ["架構", [["層數", s.L], ["hidden", s.H], ["詞表", s.V],
       s.loop && ["循環核心", `第 ${s.loop.core_start + 1} 至 ${s.loop.core_end} 層，共 ${s.loop.num_passes} 輪`]]],
     ["Attention", [["位置資訊", `學習式相對位置分數（每個 head 的查詢維度 ${s.rel}）`],
-      ["局部視窗", s.sliding], ["短卷積寬度", s.kernel], s.v2 && ["Attention Residual 區塊", `${s.blockSize} 層`]]],
+      ["局部視窗", s.sliding], ["Short Convolution寬度", s.kernel], s.v2 && ["Attention Residual 區塊", `${s.blockSize} 層`]]],
     ["FFN", [["MoE 路由", `${s.moe.E} 選 ${s.moe.k}`], ["Expert 寬度", s.moe.I]]],
   ],
 };

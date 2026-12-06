@@ -1,0 +1,12 @@
+{
+  "id": "ModelAtlas/Qwen3-Next-MTP",
+  "family": "draft",
+  "order": 2,
+  "sources": [
+    "https://docs.vllm.ai/en/latest/api/vllm/model_executor/models/qwen3_next_mtp/"
+  ],
+  "config": {
+    "model_type": "draft_reference",
+    "draft_method": "mtp-qwen3-next"
+  }
+}

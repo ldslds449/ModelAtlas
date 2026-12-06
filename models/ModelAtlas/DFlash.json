@@ -1,0 +1,12 @@
+{
+  "id": "ModelAtlas/DFlash",
+  "family": "draft",
+  "order": 3,
+  "sources": [
+    "https://arxiv.org/abs/2602.06036"
+  ],
+  "config": {
+    "model_type": "draft_reference",
+    "draft_method": "dflash"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "id": "ModelAtlas/EAGLE-1",
+  "family": "draft",
+  "order": 6,
+  "sources": [
+    "https://proceedings.mlr.press/v235/li24bt.html"
+  ],
+  "config": {
+    "model_type": "draft_reference",
+    "draft_method": "eagle1"
+  }
+}
