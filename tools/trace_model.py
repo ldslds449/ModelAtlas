@@ -4,8 +4,11 @@
 No weights are downloaded. Text-only models are built on the meta device (tensors with a shape but no
 data), so a 70B model traces in seconds on a CPU runner. Multimodal models need real token values to
 place the image features, so they run on the CPU with "hollow" weights: every parameter is a single zero
-broadcast to its full shape, which costs no memory. Every torch-level operation during one forward pass
-is recorded together with the module it ran in, its output shape and the tensors it consumed.
+broadcast to its full shape, which costs no memory. To keep that fast, only a few layers are run (one of
+each layer type) and their ops are then copied out to the full layer count; parameter counts and shapes
+come from the full model built on the meta device. If the copy step does not line up, the full model is
+run instead. Every torch-level operation during one forward pass is recorded together with the module
+it ran in, its output shape and the tensors it consumed.
 
 Usage:
     python tools/trace_model.py Qwen/Qwen2.5-0.5B meta-llama/Llama-3.1-8B
@@ -22,11 +25,13 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import copy
 import datetime as dt
 import inspect
 import json
 import os
 import sys
+import time
 import traceback
 from pathlib import Path
 
@@ -401,13 +406,234 @@ def make_exit(stack, name):
     return exit_
 
 
+# ---------------------------------------------------------------------------------------------
+# 多模態模型「少算一點」：多模態要在 CPU 上真的跑（見 multimodal_inputs），層數一多就很慢。
+# 每一層的運算都一樣，所以只跑幾層（保留每種層型各一個），再把那一層的運算複製成完整層數。
+# 參數量和權重 shape 仍然用完整 config 在 meta device 上建的模型。任何一步對不上就退回完整的 trace。
+# ---------------------------------------------------------------------------------------------
+LAYER_ATTRS = ("num_hidden_layers", "depth", "num_layers")
+LAYER_LIST_NAMES = {"layers", "layer", "blocks", "h"}
+
+
+class ExpandError(Exception):
+    pass
+
+
+def log(msg: str, t0: float | None = None):
+    print(f"     {msg}" + (f"（{time.time() - t0:.1f} 秒）" if t0 is not None else ""), flush=True)
+
+
+def layer_attr(c):
+    for a in LAYER_ATTRS:
+        if isinstance(getattr(c, a, None), int):
+            return a
+    return None
+
+
+def period_of(types) -> int | None:
+    """layer_types 的週期（例如 Gemma 3 的 5 層 sliding + 1 層 full → 6）；不是週期性的回傳 None"""
+    n = len(types)
+    for p in range(1, n + 1):
+        if all(types[i] == types[i % p] for i in range(n)):
+            return p
+    return None
+
+
+def shrink_plan(cfg) -> list[dict]:
+    """決定要縮哪些 config、縮成幾層。每一項：{cfg, attr, L（原本層數）, n（實際跑幾層）, base, p, a}
+    base：從第幾層開始當樣板（前幾層有特殊結構，例如 DeepStack 只加在前 k 層）
+    p：層型的週期；a：最後幾層沒有用到（LLaVA 取倒數第 2 層的輸出，最後一層不在圖上）"""
+    plans = []
+    tc = cfg.get_text_config() if hasattr(cfg, "get_text_config") else None
+    vc = getattr(cfg, "vision_config", None)
+    if tc is not None and tc is not cfg and not (getattr(tc, "mlp_only_layers", None) or getattr(tc, "first_k_dense_replace", None)):
+        attr = layer_attr(tc)
+        if attr:
+            L = getattr(tc, attr)
+            types = getattr(tc, "layer_types", None)
+            p = period_of(types) if types else 1
+            k = len(getattr(vc, "deepstack_visual_indexes", None) or []) if vc is not None else 0
+            base = k + 1 if k else 1
+            if p and base + p < L:
+                plans.append({"cfg": tc, "attr": attr, "L": L, "n": base + p, "base": base, "p": p, "a": 0, "types": types})
+    if vc is not None and not (getattr(vc, "fullatt_block_indexes", None) or getattr(vc, "deepstack_visual_indexes", None)):
+        attr = layer_attr(vc)
+        vfl = getattr(cfg, "vision_feature_layer", -1)
+        if attr and isinstance(vfl, int) and vfl < 0 and not getattr(vc, "layer_types", None):
+            L, a = getattr(vc, attr), -vfl - 1
+            n = 2 + a
+            if any(pl["n"] == n for pl in plans):
+                n += 1  # 兩個層容器的層數要不同，才分得出哪個是哪個
+            if n < L:
+                plans.append({"cfg": vc, "attr": attr, "L": L, "n": n, "base": 1, "p": 1, "a": a, "types": None})
+    return plans
+
+
+def apply_shrink(plans):
+    for pl in plans:
+        setattr(pl["cfg"], pl["attr"], pl["n"])
+        if pl["types"]:
+            pl["cfg"].layer_types = list(pl["types"][:pl["n"]])
+
+
+def blocks_of(nodes, container) -> dict[int, tuple[int, int]]:
+    """每一層的運算在 nodes 裡的範圍 [start, end)；必須是連續的"""
+    pre, idx = container + ".", {}
+    for i, nd in enumerate(nodes):
+        m = nd.get("module") or ""
+        if m.startswith(pre):
+            idx.setdefault(int(m[len(pre):].split(".")[0]), []).append(i)
+    out = {}
+    for j, ii in idx.items():
+        if ii != list(range(ii[0], ii[-1] + 1)):
+            raise ExpandError(f"{container}.{j} 的運算不連續")
+        out[j] = (ii[0], ii[-1] + 1)
+    return out
+
+
+def sig(nodes, b) -> list[str]:
+    return [f"{nd['op']}|{'x'.join(map(str, nd['shape']))}" for nd in nodes[b[0]:b[1]]]
+
+
+def expand_layers(g: dict, container: str, pl: dict) -> dict:
+    """把只跑了 n 層的 trace 複製成完整的 L 層（見上面的說明）。對不上時丟出 ExpandError。"""
+    N = g["nodes"]
+    B = blocks_of(N, container)
+    if not B:
+        raise ExpandError(f"{container} 沒有運算")
+    J = max(B)                         # 實際出現在圖上的最後一層（LLaVA 最後一層沒用到）
+    if sorted(B) != list(range(J + 1)) or J != pl["n"] - 1 - pl["a"]:
+        raise ExpandError(f"{container} 出現的層 {sorted(B)} 和預期不同")
+    base, p, shift = pl["base"], pl["p"], pl["L"] - pl["n"]
+    last = J + shift                   # 完整模型裡最後一個出現在圖上的層
+    if B[J][1] != max(e for _, e in B.values()):
+        raise ExpandError("層的順序不對")
+    lo = B[0][0]
+
+    def template(i):
+        t = J
+        while t >= base and (t - i) % p:
+            t -= 1
+        if t < base:
+            raise ExpandError(f"第 {i} 層找不到樣板")
+        return t
+
+    # 新的 nodes：[第 J 層結束前的全部] + 複製的層 + [之後的部分]
+    cut = B[J][1]
+    new = [dict(nd) for nd in N[:cut]]
+    start = {j: B[j][0] for j in B}   # 每一層在新 nodes 裡的起點（原本的層位置不變）
+    rename = lambda s, t, i: s.replace(f"{container}.{t}.", f"{container}.{i}.", 1) if s.startswith(f"{container}.{t}.") else (f"{container}.{i}" if s == f"{container}.{t}" else s)
+    for i in range(J + 1, last + 1):
+        t = template(i)
+        prev_t = t - 1
+        bt, bp = B[t], B[prev_t]
+        if sig(N, bp) != sig(N, B[template(i - 1)] if i - 1 > J else B[i - 1]):
+            raise ExpandError(f"第 {i - 1} 層和樣板 {prev_t} 的結構不同")
+        st = len(new)
+        for k in range(bt[0], bt[1]):
+            nd = dict(N[k])
+            ins = []
+            for q in nd["in"]:
+                if bt[0] <= q < bt[1]:
+                    ins.append(st + (q - bt[0]))
+                elif bp[0] <= q < bp[1]:
+                    ins.append(start[i - 1] + (q - bp[0]))
+                elif q < lo:
+                    ins.append(q)
+                else:
+                    raise ExpandError(f"第 {t} 層用到第 {prev_t} 層以外的層（node {q}）")
+            nd["in"] = ins
+            nd["module"] = rename(nd["module"], t, i)
+            nd["w"] = [rename(w, t, i) for w in nd.get("w", [])]
+            new.append(nd)
+        start[i] = st
+        for m in [m for m in g["modules"] if m == f"{container}.{t}" or m.startswith(f"{container}.{t}.")]:
+            g["modules"][rename(m, t, i)] = g["modules"][m]
+    # 之後的部分：用到第 j 層的，改接到完整模型裡對應的層（從最後往回數）
+    off = len(new) - cut
+    for k in range(cut, len(N)):
+        nd = dict(N[k])
+        ins = []
+        for q in nd["in"]:
+            if q < lo:
+                ins.append(q)
+            elif q >= cut:
+                ins.append(q + off)
+            else:
+                j = next((j for j, (a, b) in B.items() if a <= q < b), None)
+                if j is None:          # 兩層之間的外層運算（例如 DeepStack 的加法）
+                    ins.append(q)
+                    continue
+                f = j + shift
+                if j < base:
+                    raise ExpandError("後面的運算用到前面特殊的層")
+                ref = B[f] if f in B else B[template(f)]
+                if sig(N, B[j]) != sig(N, ref):
+                    raise ExpandError(f"第 {f} 層和第 {j} 層的結構不同")
+                ins.append(start[f] + (q - B[j][0]))
+        nd["in"] = ins
+        new.append(nd)
+    g["nodes"] = new
+    g["output"] = g["output"] + off if g["output"] >= cut else g["output"]
+    return g
+
+
+def trace_multimodal_shrunk(cfg) -> dict:
+    """只跑幾層的多模態 trace，再展開成完整層數。參數量和權重 shape 用完整 config 建的 meta 模型。"""
+    from transformers import AutoModelForImageTextToText
+
+    plans = shrink_plan(cfg)
+    if not plans:
+        raise ExpandError("沒有可以縮的層")
+    full_cfg = copy.deepcopy(cfg)
+    prepare_config(full_cfg)
+    t0 = time.time()
+    with torch.device("meta"):
+        full = AutoModelForImageTextToText.from_config(full_cfg)
+    params = {n: list(p.shape) for n, p in full.named_parameters()}
+    num_params = sum(p.numel() for p in full.parameters())
+    del full
+    log(f"完整模型（meta）：{num_params / 1e9:.2f}B 參數", t0)
+
+    small = copy.deepcopy(cfg)
+    small_plans = shrink_plan(small)
+    apply_shrink(small_plans)
+    log("只跑 " + "、".join(f"{pl['n']} / {pl['L']} 層" for pl in small_plans))
+    t0 = time.time()
+    model = build_multimodal(small)
+    log("建立縮小的模型", t0)
+    t0 = time.time()
+    kwargs, info = multimodal_inputs(model, small)
+    g = record(model, small, kwargs, info)
+    log(f"forward：{len(g['nodes'])} 個運算", t0)
+    # 找出每個 plan 對應的層容器（ModuleList，層數 = n）
+    for pl in small_plans:
+        names = [name for name, mod in model.named_modules()
+                 if isinstance(mod, nn.ModuleList) and len(mod) == pl["n"] and name.split(".")[-1] in LAYER_LIST_NAMES]
+        if len(names) != 1:
+            raise ExpandError(f"找不到唯一的 {pl['n']} 層容器：{names}")
+        g = expand_layers(g, names[0], pl)
+        log(f"{names[0]}：展開成 {pl['L']} 層")
+    g["params"], g["num_params"] = params, num_params
+    g["model_class"] = type(model).__name__
+    g["layers_traced"] = {pl["attr"] + ("" if pl["cfg"] is small.get_text_config() else "@vision"): [pl["n"], pl["L"]] for pl in small_plans}
+    return g
+
+
 def trace(cfg, text_only: bool = False) -> dict:
     patch_data_dependent_checks()
     if is_multimodal(cfg) and not text_only:
         try:
+            return trace_multimodal_shrunk(cfg)
+        except Exception as e:  # noqa: BLE001
+            log(f"縮小層數的 trace 不行（{type(e).__name__}: {str(e)[:200]}），改跑完整模型")
+        try:
+            t0 = time.time()
             model = build_multimodal(cfg)
             kwargs, info = multimodal_inputs(model, cfg)
-            return record(model, cfg, kwargs, info)
+            g = record(model, cfg, kwargs, info)
+            log("完整模型的 forward", t0)
+            return g
         except Exception as e:  # noqa: BLE001
             print(f"     multimodal trace not possible ({e}); tracing the language model only", file=sys.stderr)
             traceback.print_exc()

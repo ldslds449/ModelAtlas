@@ -22,7 +22,6 @@
   <aside class="notes" aria-label="重點整理">
     <div class="hd">
       <h2>重點整理</h2>
-      <button class="btn sm" type="button" onclick={() => (app.overview = true)}>術語總覽</button>
     </div>
     {#each parts as t}
       <section class="topic">

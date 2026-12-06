@@ -11,6 +11,7 @@
 import { fmtP, fmtEps, fmtBytes } from "./format.js";
 import { actName, ngramVocab, paramsOf } from "./model.js";
 import { kvInfo } from "./keypoints.js";
+import { kvAt } from "./kvcache.js";
 import { TRADEOFFS } from "./tradeoffs.js";
 import { INTRO } from "./glossaryIntro.js";
 
@@ -44,7 +45,7 @@ export const TERMS = [
     applies: s => s.family !== "qwen4" || attnLayers(s) > 0,
     find: /^Self-Attention$|^Gated Attention$|^Qwen Sparse Attention$/,
     params: s => { const kv = kvInfo(s); return [["類型", s.nkv === s.nh ? "MHA" : s.nkv === 1 ? "MQA" : "GQA"], ["Q heads", s.nh], ["KV heads", s.nkv],
-      ["每組", `${s.nh / s.nkv} 個 Q 共用 1 組 KV`], ["head_dim", s.hd], kv && ["KV cache / token", kb(kv.perTok)], kv && ["32K context", kb(kv.perTok * 32768)]]; },
+      ["每組", `${s.nh / s.nkv} 個 Q 共用 1 組 KV`], ["head_dim", s.hd], kv && ["KV cache / token", kb(kv.perTok)], kv && ["32K context", kb(kvAt(kv, 32768))]]; },
     notes: [],
     related: ["kvcache", "attention", "mla"],
   },
@@ -70,8 +71,9 @@ export const TERMS = [
     what: "自回歸生成時，前面 token 的 key 和 value 不會再變，所以存起來重複使用，每一步只要算新 token。代價是記憶體隨序列長度線性成長，長 context 時常常比權重還大，也是 decode 速度的瓶頸（每一步都要讀完整個 cache）。GQA、sliding window、linear attention、稀疏 attention 都是在減少這塊。",
     formula: [String.raw`$\text{每 token}=2\times L_{attn}\times n_{kv}\times d_{head}\times\text{bytes}$    2 是 K 和 V`],
     applies: s => s.family === "decoder" || s.family === "qwen4" || s.family === "gpt2",
-    params: s => { const kv = kvInfo(s); if (!kv) return []; return [["每 token（bf16）", kb(kv.perTok)], ["32K context", kb(kv.perTok * 32768)], ["128K context", kb(kv.perTok * 131072)],
-      kv.state != null && ["GDN 固定狀態", kb(kv.state)]]; },
+    params: s => { const kv = kvInfo(s); if (!kv) return []; const sw = kv.cache.some(g => g.window); return [["每 token（bf16）", kb(kv.perTok) + (sw ? "（sliding window 層存滿之前）" : "")],
+      ["32K context", kb(kvAt(kv, 32768))], ["128K context", kb(kvAt(kv, 131072))],
+      kv.stateTotal > 0 && ["GDN 固定狀態", kb(kv.stateTotal)]]; },
     notes: [],
     related: ["gqa", "gdn", "sliding"],
   },
@@ -156,7 +158,7 @@ export const TERMS = [
 
   /* ---------- 位置編碼 ---------- */
   {
-    id: "rope", name: "RoPE", abbr: "旋轉位置編碼", cat: "位置編碼", diagram: "rope",
+    id: "rope", name: "RoPE", abbr: "", cat: "位置編碼", diagram: "rope",
     aliases: ["RoPE", "旋轉位置編碼"],
     summary: "把 Q、K 每兩維當成平面，依 token 位置旋轉一個角度；內積只和相對距離有關。",
     what: "第 i 組維度的旋轉頻率是 θᵢ = base^(−2i/d)：前面的維度轉得快（看近距離），後面的轉得慢（看遠距離）。兩個 token 的 q·k 只取決於位置差。延長 context 的方法（linear、NTK、YaRN、llama3）多半是在調整這些頻率。",
@@ -178,8 +180,8 @@ export const TERMS = [
     related: ["rope"],
   },
   {
-    id: "mrope", name: "M-RoPE", abbr: "多模態 RoPE", cat: "位置編碼", diagram: "mrope",
-    aliases: ["M-RoPE"],
+    id: "mrope", name: "M-RoPE", abbr: "", cat: "位置編碼", diagram: "mrope",
+    aliases: ["多模態 RoPE", "M-RoPE"],
     summary: "把 head 維度分成時間、高、寬三段，各自用對應的位置旋轉。",
     what: "文字 token 三個位置相同，退化成一般 RoPE；影像 token 用它在圖上的 (t, h, w) 座標，所以模型知道兩個 patch 在圖上的相對位置，而不只是在序列裡的距離。",
     formula: ["維度分配（每段是頻率數）：時間 / 高 / 寬", "Qwen2.5-VL 三段依序排列；Qwen3-VL 三段交錯排列"],
@@ -189,8 +191,8 @@ export const TERMS = [
     related: ["rope", "vit"],
   },
   {
-    id: "abspos", name: "Learned position embedding", abbr: "絕對位置", cat: "位置編碼", diagram: "abspos",
-    aliases: ["學習式絕對位置", "Learned position embedding", "learned absolute"],
+    id: "abspos", name: "Learned position embedding", abbr: "", cat: "位置編碼", diagram: "abspos",
+    aliases: ["絕對位置", "學習式絕對位置", "Learned position embedding", "learned absolute"],
     summary: "每個位置有一個可學習的向量，直接加到 token embedding 上。",
     what: "GPT-2、BERT 的作法。簡單，但超過訓練時的最長位置就沒有對應的向量，不能延長 context。",
     formula: [String.raw`$h_0=\mathrm{TokEmb}(x)+\mathrm{PosEmb}(\text{位置})$    BERT 再加 TypeEmb`],
@@ -239,8 +241,8 @@ export const TERMS = [
     related: ["prepost", "gr"],
   },
   {
-    id: "prepost", name: "Pre-LN / Post-LN", abbr: "Norm 位置", cat: "Residual 與 Norm", diagram: "prepost",
-    aliases: ["Pre-LN", "Post-LN", "pre-norm", "post-LN", "Sandwich norm", "sandwich norm", "sandwich"],
+    id: "prepost", name: "Pre-LN / Post-LN", abbr: "", cat: "Residual 與 Norm", diagram: "prepost",
+    aliases: ["Norm 位置", "Pre-LN", "Post-LN", "pre-norm", "post-LN", "Sandwich norm", "sandwich norm", "sandwich"],
     summary: "Norm 放在 sub-block 前面（Pre-LN）還是加完 residual 之後（Post-LN）。",
     what: "Post-LN（原始 Transformer、BERT）：h = Norm(h + Block(h))，residual 路徑上有 norm，深層時比較難訓練、需要 warmup。Pre-LN（GPT-2 之後的大多數模型）：h = h + Block(Norm(h))，residual 路徑乾淨，最後再補一個 final norm。Sandwich norm（Gemma 2/3）在 Block 輸出加回去之前再做一次 norm。",
     formula: [String.raw`$\text{Post-LN: }h=\mathrm{Norm}\big(h+\mathrm{Block}(h)\big)$`, String.raw`$\text{Pre-LN: }h=h+\mathrm{Block}(\mathrm{Norm}(h))$`, String.raw`$\text{Sandwich: }h=h+\mathrm{Norm}_{post}\big(\mathrm{Block}(\mathrm{Norm}_{pre}(h))\big)$`],
@@ -279,8 +281,8 @@ export const TERMS = [
 
   /* ---------- Embedding 與輸出 ---------- */
   {
-    id: "embedding", name: "Token Embedding", abbr: "詞嵌入", cat: "Embedding 與輸出", diagram: "embedding",
-    aliases: ["Token Embedding", "token embedding", "embed_tokens"],
+    id: "embedding", name: "Token Embedding", abbr: "", cat: "Embedding 與輸出", diagram: "embedding",
+    aliases: ["詞嵌入", "Token Embedding", "token embedding", "embed_tokens"],
     summary: "用 token id 到一張 vocab × hidden 的表裡查出向量，是模型的第一步。",
     what: "Tokenizer 把文字切成 token id（整數），embedding 表的第 id 列就是那個 token 的向量。查表不做乘法，所以計算量幾乎是零，但參數量是 vocab × hidden，小模型裡常常佔很大比例。Gemma 會再乘上 √hidden，讓 embedding 的大小和後面的 hidden state 相近。",
     formula: [String.raw`$h_0=W_{emb}[\text{input\_ids}]$    $W_{emb}$：vocab × hidden`],
@@ -290,8 +292,8 @@ export const TERMS = [
     related: ["lmhead", "tied"],
   },
   {
-    id: "lmhead", name: "LM Head", abbr: "輸出層", cat: "Embedding 與輸出", diagram: "lmhead",
-    aliases: ["LM Head", "LM head", "lm_head"],
+    id: "lmhead", name: "LM Head", abbr: "", cat: "Embedding 與輸出", diagram: "lmhead",
+    aliases: ["輸出層", "LM Head", "LM head", "lm_head"],
     summary: "最後一個 Linear：把 hidden state 投影成整個詞表的分數（logits），softmax 後就是下一個 token 的機率。",
     what: "Decoder 最後一層的輸出先經過 final norm，再乘上 hidden × vocab 的矩陣，得到每個 token 在詞表上的 logits。訓練時每個位置都算 cross-entropy；推論時通常只需要最後一個位置。vocab 很大（Qwen 約 15 萬）時，這一步的輸出張量 B × T × V 很佔記憶體，所以訓練框架常把它切塊計算。",
     formula: [String.raw`$\text{logits}=\mathrm{Norm}(h_L)\,W_{head}^\top$    $W_{head}$：vocab × hidden`, String.raw`$p(\text{next token})=\mathrm{softmax}(\text{logits})$`],
@@ -301,7 +303,7 @@ export const TERMS = [
     related: ["tied", "embedding", "softcap"],
   },
   {
-    id: "tied", name: "Tied embedding", abbr: "共用 embedding", cat: "Embedding 與輸出", diagram: "tied",
+    id: "tied", name: "Tied embedding", abbr: "", cat: "Embedding 與輸出", diagram: "tied",
     aliases: ["共用同一個矩陣", "Tied embedding", "共用 embedding"],
     summary: "輸入的 token embedding 和輸出的 LM head 用同一個矩陣。",
     what: "LM head 把最後的 hidden 投影成 vocab 大小的 logits。小模型的詞表矩陣佔參數比例很大（Qwen2.5-0.5B 約 27%），共用可以省下一份；大模型通常分開，讓輸入和輸出各自學。",
@@ -410,8 +412,8 @@ export const TERMS = [
     notes: ["Qwen4 的 MTP 裡 attention 也換成 QSA，多步預測重用 top-k 索引，降低草稿成本。"],
   },
   {
-    id: "quant", name: "權重量化", abbr: "Quantization", cat: "訓練與推論", diagram: "quant",
-    aliases: ["量化", "GPTQ", "AWQ", "FP8", "NF4", "bitsandbytes", "MXFP4"],
+    id: "quant", name: "Quantization", abbr: "", cat: "訓練與推論", diagram: "quant",
+    aliases: ["權重量化", "量化", "GPTQ", "AWQ", "FP8", "NF4", "bitsandbytes", "MXFP4"],
     summary: "把 Linear 權重從 16-bit 壓成 8 / 4 bit 存放，用一組 scale（和 zero point）還原，記憶體和頻寬大約省一半到四分之三。",
     what: "權重每 g 個（group，常見 128）共用一個 scale：w ≈ scale · (q − zero)。GPTQ / AWQ 把 8 個 4-bit 數字打包成一個 int32，所以檔案裡的 qweight shape 是原本的 1/8，旁邊再存 scales、qzeros；FP8 直接用 8-bit 浮點數，每個 128×128 區塊一個 scale；bitsandbytes NF4 把權重攤平成 uint8，每 64 個一個 absmax。計算時多半先還原成 16-bit 再乘（weight-only），或直接用 FP8 / INT8 的矩陣乘法。embedding、norm、router、LM head 通常不量化。這個網站在「權重 Tensors」會把 qweight / scales 合併回原本的權重、還原 shape。",
     formula: [String.raw`$w\approx s_g\,(q-z_g)$    q：4-bit 整數，s / z：每個 group 一組`, String.raw`$\bar b\approx b+\frac{16+b}{g}$    例：4-bit、g = 128 → 約 4.16 bits`,

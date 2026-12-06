@@ -6,6 +6,7 @@ import { root, res, op, grp } from "../lib/graph/ir.js";
 import { k } from "../lib/keypointTopics.js";
 import { attnGrp, gatedMlp, moeGrp, normGrp, embedding, lmHead, layerStack } from "../lib/graph/blocks.js";
 import { fmtBytes, fmtP } from "../lib/format.js";
+import { makeKv, kvAt } from "../lib/kvcache.js";
 
 /*
  * model_type → 和 Llama 不同的地方（都可以被 config 裡的欄位覆蓋）
@@ -21,7 +22,7 @@ export const VARIANTS = {
   mixtral: { moeNames: "mixtral" },
   qwen2: { qkvBias: true }, qwen2_moe: { qkvBias: true, sharedGate: true },
   qwen3: { qkNorm: true }, qwen3_moe: { qkNorm: true },
-  gemma: { gemma: true }, gemma2: { gemma: true, sandwich: true }, gemma3: { gemma: true, sandwich: true, qkNorm: true, slidingPattern: 6 },
+  gemma: { gemma: true }, gemma2: { gemma: true, sandwich: true, slidingPattern: 2 }, gemma3: { gemma: true, sandwich: true, qkNorm: true, slidingPattern: 6 },
   phi3: { fused: true }, starcoder2: { norm: "layer" }, stablelm: { norm: "layer" },
 };
 
@@ -105,15 +106,27 @@ export default {
       s.finalSoftcap && op("logit soft-cap", { kind: "ew", shape: [B, T, s.V], sub: `${s.finalSoftcap} · tanh(x / ${s.finalSoftcap})` }),
       op("logits", { kind: "io", shape: [B, T, s.V] }));
   },
-  /** KV cache（bf16，每 token） */
-  kv: s => ({ perTok: 2 * s.L * s.nkv * s.hd * 2, full: 2 * s.L * s.nh * s.hd * 2 }),
+  /** KV cache 明細（見 lib/kvcache.js）：full attention 層存完整 context，sliding window 層最多存 window 個 token */
+  kv(s) {
+    const types = s.layerTypes || Array(s.L).fill(s.sliding ? "sliding_attention" : "full_attention");
+    const nS = s.sliding ? types.filter(t => t === "sliding_attention").length : 0;
+    const nLin = types.filter(t => t === "linear_attention").length;
+    const e = 2 * s.nkv * s.hd, what = `2（K 和 V）× ${s.nkv} 個 KV head × head_dim ${s.hd}`;
+    return makeKv([
+      { name: nS ? "Full attention 層" : "Attention 層", layers: s.L - nS - nLin, elems: e, what },
+      { name: "Sliding window 層", layers: nS, elems: e, what, window: s.sliding },
+    ], [], {
+      mha: 2 * s.L * s.nh * s.hd * 2,
+      notes: nLin ? [`有 ${nLin} 層 linear attention，通用模板不知道它們的狀態大小，沒有算進去。`] : [],
+    });
+  },
   keyPoints(s, { kv, moe }) {
     const I = [], T = [], kb = fmtBytes;
     const kind = s.nkv === s.nh ? "MHA" : s.nkv === 1 ? "MQA" : `GQA（${s.nh / s.nkv} 個 Q head 共用 1 組 KV）`;
     // 推論
-    I.push(k("mem", `${kind}：KV cache 每 token ${kb(kv.perTok)}，32K context ≈ ${kb(kv.perTok * 32768)}${s.nkv < s.nh ? `，是 MHA 的 ${s.nkv}/${s.nh}` : ""}。`
-      + (s.layerTypes && s.sliding ? ` ${s.layerTypes.filter(t => t === "sliding_attention").length} 層是 sliding window ${s.sliding}，這些層的 KV cache 最多只存 ${s.sliding} 個 token。`
-        : s.sliding ? ` sliding window ${s.sliding}：KV cache 最多只存 ${s.sliding} 個 token。` : "")));
+    const sw = kv.cache.find(g => g.window);
+    I.push(k("mem", `${kind}：KV cache 32K context ≈ ${kb(kvAt(kv, 32768))}${s.nkv < s.nh ? `，是 MHA 的 ${s.nkv}/${s.nh}` : ""}。`
+      + (sw ? ` ${sw.layers === s.L ? "每一層都" : `${s.L} 層裡有 ${sw.layers} 層`}是 sliding window ${s.sliding}，這些層的 KV cache 最多只存 ${s.sliding} 個 token${kvAt(kv, 32768) < kv.perTok * 32768 ? `（不然會是 ${kb(kv.perTok * 32768)}）` : ""}。` : "")));
     if (s.moe) I.push(k("cost", `MoE：每個 token 只算 ${s.moe.k} / ${s.moe.E} 個 expert${s.moe.sharedI ? " + shared expert" : ""}，啟用 ${fmtP(moe.active)}（總參數的 ${(moe.active / moe.total * 100).toFixed(0)}%）；batch 大時不同 token 會用到不同 expert，頻寬需求接近 dense。`));
     I.push(k("ctx", s.mrope ? `位置編碼是 M-RoPE：head 維度分給時間 / 高 / 寬 ${s.mrope.section.join("/")}，θ = ${s.ropeTheta}，最長 ${s.maxPos}。`
       : `RoPE θ = ${s.ropeTheta}${s.ropeType ? `，用 ${s.ropeType} 延長 context` : ""}，最長 ${s.maxPos}。`));

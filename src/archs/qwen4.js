@@ -6,6 +6,7 @@
    - 最後用不寫回的 GR 合併所有 stream，沒有 final norm
    - 所有 RMSNorm 都是 zero-centered：x̂ · (1 + w) */
 import { op, grp, res, par, root } from "../lib/graph/ir.js";
+import { makeKv, kvAt } from "../lib/kvcache.js";
 import { k } from "../lib/keypointTopics.js";
 import { lin, gatedMlp, actName, layerStack } from "../lib/graph/blocks.js";
 import { fmtP, fmtEps, fmtBytes } from "../lib/format.js";
@@ -188,16 +189,24 @@ export default {
   match: mt => /^qwen4/.test(mt),
   spec: (c, cfg, { mt }) => qwen4Spec(c, cfg, mt),
   build: buildQwen4,
+  /** KV cache 明細（見 lib/kvcache.js）。Gated DeltaNet 層沒有 KV cache，只有固定大小的狀態：
+   *  遞迴狀態每個 V head 一個 dk × dv 矩陣（Transformers 的實作以 FP32 存），卷積狀態存最近 kernel 長度的輸入 */
   kv(s) {
-    const La = s.layerTypes.filter(t => t !== "linear_attention").length, Lg = s.L - La;
-    const kv = 2 * La * s.nkv * s.hd * 2, idx = s.qsa ? La * s.qsa.kvh * s.qsa.hd * 2 / s.qsa.ratio : 0;
-    return { La, Lg, perTok: kv + idx, kv, idx, state: Lg * s.lin.nv * s.lin.dk * s.lin.dv * 2, full: 2 * s.L * s.nkv * s.hd * 2 };
+    const La = s.layerTypes.filter(t => t !== "linear_attention").length, Lg = s.L - La, l = s.lin, q = s.qsa;
+    const convCh = 2 * l.nk * l.dk + l.nv * l.dv;
+    return makeKv([
+      { name: `${q ? "Qwen Sparse" : "Gated"} Attention 層`, layers: La, elems: 2 * s.nkv * s.hd, what: `2（K 和 V）× ${s.nkv} 個 KV head × head_dim ${s.hd}` },
+      q && { name: "QSA indexer 的壓縮 key", layers: La, elems: q.kvh * q.hd / q.ratio, what: `${q.kvh} 個 head × ${q.hd} 維 ÷ 每 ${q.ratio} 個 token 壓成 1 個` },
+    ], [
+      { name: "Gated DeltaNet 遞迴狀態", layers: Lg, bytes: l.nv * l.dk * l.dv * 4, what: `${l.nv} 個 V head × ${l.dk} × ${l.dv} 的矩陣 × 4 bytes（FP32）` },
+      { name: "Gated DeltaNet 卷積狀態", layers: Lg, bytes: convCh * l.conv * 2, what: `${convCh.toLocaleString("en-US")} 個 channel（Q、K 各 ${l.nk}×${l.dk}，V ${l.nv}×${l.dv}）× kernel ${l.conv} × 2 bytes` },
+    ], { La, Lg, full: 2 * s.L * s.nkv * s.hd * 2 });
   },
   keyPoints(s, { kv }) {
     const I = [], T = [], C = 131072, { La, Lg } = kv;
     // 推論
     I.push(k("arch", `${s.L} 層裡 ${Lg} 層是 Gated DeltaNet（線性，固定大小的狀態），只有 ${La} 層 ${s.qsa ? "Qwen Sparse Attention" : "Gated Attention"} 需要 KV cache。`));
-    I.push(k("mem", `128K context 時 KV cache ≈ ${kb(kv.perTok * C)}（每 token ${kb(kv.perTok)}）；如果 ${s.L} 層都是 full attention 會是 ${kb(kv.full * C)}。GDN 另有固定的狀態 ${kb(kv.state)}，不隨長度增加。`));
+    I.push(k("mem", `128K context 時 KV cache ≈ ${kb(kvAt(kv, C))}（每 token ${kb(kv.perTok)}）；如果 ${s.L} 層都是 full attention 會是 ${kb(kv.full * C)}。GDN 另有固定的狀態 ${kb(kv.stateTotal)}（每個序列），不隨長度增加。`));
     if (s.qsa) I.push(k("ctx", `QSA 讓每個 query 最多看 ${s.qsa.budget} 個 token；技術報告在 1M context 測到 attention prefill 快 7.6×、decode 快 4.9×。`));
     if (s.moe) I.push(k("cost", `MoE：${s.moe.E} 個 expert，每個 token 用 ${s.moe.k} 個 + 1 個 shared expert。`));
     if (s.ple.length) { const t = s.ple.reduce((a, _, i) => a + ngramVocab(s, i) * s.pleDim / ((s.ngram - 1) * s.headsPerNgram), 0);

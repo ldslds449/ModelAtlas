@@ -15,10 +15,15 @@
   import TermDrawer from "./components/TermDrawer.svelte";
   import GlossaryOverview from "./components/GlossaryOverview.svelte";
 
+  const noTrace = $derived(app.trace.status === "notlisted" || app.trace.status === "nofetch");
   const tabs = $derived([
-    { key: "graph", label: "計算圖" },
-    { key: "tensors", label: "權重 Tensors" },
-    { key: "trace", label: app.trace.status === "ok" || app.trace.status === "loading" ? "實際計算圖 (Trace)" : "實際計算圖 (Trace) · 無資料" }]);
+    { key: "graph", label: "計算圖", sub: "由 config 推算", title: "依 config.json 和架構模板畫出的結構，每種模型都有" },
+    { key: "tensors", label: "權重 Tensors", sub: app.header ? "讀自實際權重檔" : "由 config 推算", title: "每個權重矩陣的名稱、形狀、精度和大小" },
+    { key: "trace", label: "實際 Trace", sub: noTrace ? "這個模型還沒有" : "真的跑一次記錄下來",
+      title: noTrace ? "這個模型還沒有預先跑好的 trace（只有部分內建模型有）" : "用 Transformers 真的跑一次 forward，記錄每一步運算",
+      disabled: noTrace }]);
+  // 換到沒有 trace 的模型時，從 Trace 分頁切回計算圖
+  $effect(() => { if (noTrace && app.tab === "trace") app.tab = "graph"; });
   const MODES = [["overview", "高層"], ["default", "預設"], ["all", "全部展開"]];
 
   loadTraceIndex();
@@ -33,6 +38,7 @@
       <h1>模型計算圖檢視器</h1>
       <button class="btn sm" type="button" onclick={() => (app.overview = true)}>術語總覽</button>
     </div>
+    <p class="lead">Transformer 模型的架構百科：從選單挑一個模型，或輸入任何 Hugging Face 模型名稱（例如 <code>meta-llama/Llama-3.1-8B</code>），查它的結構、每個權重的大小，和每個設計的白話說明。</p>
     <ModelPicker />
     <SourceBar />
     <AuthPanel />
@@ -74,6 +80,8 @@
 <style>
   header{display:flex;flex-direction:column;gap:10px}
   .title{display:flex;align-items:center;gap:12px;justify-content:space-between}
+  .lead{margin:-4px 0 0;color:var(--muted);font-size:.88rem}
+  .lead code{font-size:.82rem}
   .work{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
   .main{display:flex;flex-direction:column;gap:10px;min-width:0}
   .pane{display:flex;flex-direction:column;gap:10px}

@@ -9,12 +9,15 @@
   import { prod, fmtP, fmtBytes } from "../lib/format.js";
   import { paramBreakdown, detailSections, dimsOf } from "../lib/summary.js";
   import { kvInfo } from "../lib/keypoints.js";
-  import { SCHEMES, splitQuantizable } from "../lib/quant.js";
+  import { splitQuantizable, SCHEMES } from "../lib/quant.js";
   import ParamBar from "./ParamBar.svelte";
+  import MemCalc from "./MemCalc.svelte";
   import SpecSections from "./SpecSections.svelte";
   import LayerStrip from "./LayerStrip.svelte";
   import MoePanel from "./MoePanel.svelte";
   import { moeStats } from "../lib/summary.js";
+  import { expectedTensors } from "../lib/graph/ir.js";
+  import { compareTensors, namePatterns, badPatterns } from "../lib/verify.js";
 
   const s = $derived(app.spec);
   const q = $derived(app.quant);
@@ -31,25 +34,43 @@
     const ms = s.moe ? moeStats(s, list) : null, active = ms ? ms.active : null;
     const size = app.header ? app.header.bytes : list.reduce((a, t) => a + (t.bytes || 0), 0);
     const dt = q ? q.short : app.inferredDtype;
+    // 精度：原本的精度 + 其他格式（和原本一樣的格式不重複列）；選了其他格式時權重大小用估算的
+    const sp = splitQuantizable(list.filter(t => !isExtra(t)), q);
+    const nativeDt = dt || "BF16";
+    // 和原本精度一樣的那一個選項（最接近的格式）不重複列
+    const nearest = q ? SCHEMES.reduce((a, m) => Math.abs(m.bpw - q.bpw) < Math.abs(a.bpw - q.bpw) ? m : a) : null;
+    const same = m => q ? m === nearest && Math.abs(m.bpw - q.bpw) < 0.3 : m.id === "bf16" && /^(BF16|F16)$/.test(nativeDt);
+    const precOpts = [{ id: null, l: nativeDt, title: `模型原本的精度（${q ? q.label : nativeDt}）` },
+      ...SCHEMES.filter(m => !same(m)).map(m => ({ id: m.id, l: m.id.toUpperCase(), title: m.label }))];
+    const pc = SCHEMES.find(m => m.id === app.precision && !same(m)) || null;
+    const wBytes = pc ? sp.q * pc.bpw / 8 + sp.rest * 2 : size;
+    const wLabel = pc ? `${pc.id.toUpperCase()}，估算` : app.header ? `${nativeDt}，實際檔案` : `${nativeDt}，推定`;
+    // 記憶體計算機「怎麼算的」裡的權重算式
+    const wHow = pc ? `可量化的 Linear 權重 ${fmtP(sp.q)} 個 × ${pc.bpw} bits ÷ 8 ＋ 其他（embedding、norm…）${fmtP(sp.rest)} 個 × 2 bytes`
+      : app.header ? `Hugging Face 上 safetensors 檔案裡所有 tensor 的實際大小加總${app.header.shards > 1 ? `（${app.header.shards} 個檔案）` : ""}`
+      : `每個 tensor 的元素數 × 每個數的 bytes（${nativeDt}）加總，由 config 推算`;
     const scale = [
       ["參數", `${realP != null ? "" : "約 "}${fmtP(realP ?? exp)}`, realP != null ? "實際權重檔的參數量" : "由 config 和架構模板推算"],
       active != null && ["每 token 啟用", fmtP(active), "MoE 每個 token 實際用到的參數"],
-      ["權重大小", fmtBytes(size), app.header ? "實際檔案大小" : dt ? `以 ${dt} 推定` : "以 BF16 估算", app.header ? "" : dt ? `${dt}，推定` : "BF16 估算"]].filter(Boolean);
+      pc ? ["權重大小", fmtBytes(wBytes), `換成 ${pc.label} 的估算（只量化 Linear 權重）`, `${pc.id.toUpperCase()}，估算`]
+        : ["權重大小", fmtBytes(size), app.header ? "實際檔案大小" : dt ? `以 ${dt} 推定` : "以 BF16 估算", app.header ? "" : dt ? `${dt}，推定` : "BF16 估算"]].filter(Boolean);
     // 核對：這張圖是用 config + 架構模板「推算」的，拿實際權重檔 / 實際 trace 的參數量來確認沒畫錯
     const checks = [];
     if (realP != null) checks.push({ src: "Hugging Face 上的實際權重檔", n: realP, extra: realAll - realP });
     if (app.trace.g) checks.push({ src: "用 PyTorch 實際建立的模型（Trace 分頁）", n: app.trace.g.num_params });
     for (const c of checks) c.diff = Math.abs(c.n - exp) / c.n;
-    const verify = { exp, checks, ok: checks.length > 0 && checks.every(c => c.diff < 0.005) };
-    // 記憶體估算：不同量化方式的權重大小 + KV cache
-    const sp = splitQuantizable(list, q);
-    const near = q ? SCHEMES.reduce((a, m) => Math.abs(m.bpw - q.bpw) < Math.abs(a.bpw - q.bpw) ? m : a) : null;
-    const mem = SCHEMES.map(m => ({ label: m.label, bytes: sp.q * m.bpw / 8 + sp.rest * 2, cur: near === m && Math.abs(q.bpw - m.bpw) < 0.3 }));
+    // 有實際權重檔時，再逐一比對每個權重的名稱和 shape（參數量一樣，結構也可能不同，例如 q/k/v 合併成一個 qkv_proj）
+    let names = null;
+    if (real) {
+      const r = compareTensors(expectedTensors(app.graph), real, n => isExtra({ name: n }));
+      names = { ...r, missP: namePatterns(r.miss), extraP: namePatterns(r.extra), badP: badPatterns(r.bad) };
+    }
+    const pOk = checks.length > 0 && checks.every(c => c.diff < 0.005);
+    const state = !checks.length ? "none" : !pOk || names?.bad.length ? "bad" : names && (names.miss.length || names.extra.length) ? "part" : "ok";
+    const verify = { exp, checks, names, state, ok: state === "ok" };
+    // 記憶體估算
     const kv = kvInfo(s);
-    const ctx = [4096, 32768, 131072].filter(n => !s.maxPos || n <= s.maxPos * 1.01);
-    if (s.maxPos && !ctx.includes(s.maxPos) && s.maxPos > 4096) ctx.push(s.maxPos);
-    const kvRows = kv?.perTok ? ctx.map(n => [n, kv.perTok * n, kv.perTok * n / 2]) : [];
-    return { dims: dimsOf(s), scale, bd, total, verify, sections: detailSections(s), mem, kvRows, kv };
+    return { dims: dimsOf(s), scale, bd, total, verify, sections: detailSections(s), sp, kv, precOpts, pc, wBytes, wLabel, wHow };
   });
   let vOpen = $state(false);
   // 細節分頁：沒有 MoE / 量化的模型不顯示那一頁；選過的分頁記在 localStorage
@@ -63,19 +84,18 @@
     const n = panes[(i + dd + panes.length) % panes.length][0]; choose(n);
     e.currentTarget.parentElement.querySelector(`[data-k="${n}"]`)?.focus();
   }
-  const kfmt = n => n >= 1024 ? `${Math.round(n / 1024)}K` : n;
 </script>
 
 <section class="summary" aria-label="模型摘要">
   <div class="top"><span class="name">{app.id}</span>{#if s}<span class="arch">{s.arch}</span>{/if}{#if q}<span class="qtag" title={q.label}>{q.short}</span>{/if}
     {#if d}
       {@const v = d.verify}
-      <button type="button" class="vb {v.ok ? 'ok' : v.checks.length ? 'bad' : 'none'}" aria-expanded={vOpen || (v.checks.length > 0 && !v.ok)} onclick={() => (vOpen = !vOpen)}>
-        {v.ok ? "✓ 已和實際模型核對" : v.checks.length ? "⚠ 和實際模型不一致" : "未核對"}
+      <button type="button" class="vb {v.state}" aria-expanded={vOpen || v.state === "bad"} onclick={() => (vOpen = !vOpen)}>
+        {v.state === "ok" ? "✓ 已和實際模型核對" : v.state === "part" ? "✓ 參數量一致 · 部分權重名稱不同" : v.state === "bad" ? "⚠ 和實際模型不一致" : "未核對"}
       </button>
     {/if}
   </div>
-  {#if d && (vOpen || (d.verify.checks.length && !d.verify.ok))}
+  {#if d && (vOpen || d.verify.state === "bad")}
     {@const v = d.verify}
     <div class="vexp">
       <p>這頁的計算圖和數字是用 <code>config.json</code> 加上架構模板<b>推算</b>出來的。為了確定沒畫錯，會拿實際模型的參數量來比對：</p>
@@ -84,14 +104,32 @@
           {#each v.checks as c}
             <li class:bad={c.diff >= 0.005}>{c.src}：{fmtP(c.n)}{c.diff < 0.005 ? "，一致" : `，推算是 ${fmtP(v.exp)}，相差 ${(c.diff * 100).toFixed(1)}%`}{c.extra ? `（另有 ${fmtP(c.extra)} ${s.vis ? "MTP" : "視覺編碼器 / MTP"} 權重沒列入比對）` : ""}</li>
           {/each}
+          {#if v.names}
+            {@const nm = v.names}
+            <li class:bad={nm.bad.length} class:part={!nm.bad.length && (nm.miss.length || nm.extra.length)}>權重名稱和 shape：模板的 {nm.n} 個權重中 {nm.match} 個和實際檔案完全一致。
+              {#if nm.bad.length}<div class="nl">shape 不同 {nm.bad.length} 個：{#each nm.badP.shown as b, i}{i ? "、" : ""}<code>{b.name}</code>（{b.n > 1 ? `× ${b.n}，` : ""}推算 {b.exp}，實際 {b.real}）{/each}{nm.badP.more ? ` 等 ${nm.badP.more + nm.badP.shown.length} 種` : ""}</div>{/if}
+              {#if nm.miss.length}<div class="nl">圖上有、檔案沒有 {nm.miss.length} 個：{#each nm.missP.shown as x, i}{i ? "、" : ""}<code>{x}</code>{/each}{nm.missP.more ? ` 等 ${nm.missP.more + nm.missP.shown.length} 種` : ""}</div>{/if}
+              {#if nm.extra.length}<div class="nl">檔案有、圖上沒有 {nm.extra.length} 個：{#each nm.extraP.shown as x, i}{i ? "、" : ""}<code>{x}</code>{/each}{nm.extraP.more ? ` 等 ${nm.extraP.more + nm.extraP.shown.length} 種` : ""}</div>{/if}
+            </li>
+          {/if}
         </ul>
-        <p class="m">{v.ok ? "一致代表層數、維度、每個權重的大小都對得上，可以放心看圖。" : "不一致代表模板可能漏掉或多算了某些結構，請以「權重 Tensors」或「實際計算圖 (Trace)」分頁為準。"}</p>
+        {#if v.state === "part"}<p class="m">參數量對得上，但有些權重的名稱不同：可能只是命名習慣不同，也可能是實際的結構和圖上畫的不一樣（例如 q、k、v 三個 Linear 合併成一個 <code>qkv_proj</code>）。以「權重 Tensors」分頁的實際權重為準。</p>{/if}
+        <p class="m">{v.state === "part" ? "" : v.ok ? "一致代表層數、維度、每個權重的大小都對得上，可以放心看圖。" : "不一致代表模板可能漏掉或多算了某些結構，請以「權重 Tensors」或「實際 Trace」分頁為準。"}</p>
       {:else}
         <p class="m">這個模型沒有實際權重檔或 trace 可以比對，所以數字都是推算的，可能有誤差。</p>
       {/if}
     </div>
   {/if}
   {#if d}
+    <div class="prec">
+      <span class="gl">精度</span>
+      <div class="pseg" role="radiogroup" aria-label="精度">
+        {#each d.precOpts as o}
+          <button type="button" role="radio" aria-checked={(d.pc?.id ?? null) === o.id} title={o.title} onclick={() => (app.precision = o.id)}>{o.l}{#if o.id === null}<span class="orig">原始</span>{/if}</button>
+        {/each}
+      </div>
+      <span class="ph">{d.pc ? `換成 ${d.pc.label} 時的估算：權重大小和記憶體跟著改` : "選別的精度，看權重大小和記憶體會變多少"}</span>
+    </div>
     <div class="stats">
       <div class="grp">
         <span class="gl">規模</span>
@@ -126,19 +164,8 @@
           <div class="inner">
             <h4>參數分布</h4>
             <ParamBar by={d.bd.by} total={d.total} />
-            <div class="tables">
-              <table class="mem">
-                <thead><tr><th>權重格式</th><th>權重大小（估）</th></tr></thead>
-                <tbody>{#each d.mem as m}<tr class:cur={m.cur}><td>{m.label}{m.cur ? "（目前）" : ""}</td><td>{fmtBytes(m.bytes)}</td></tr>{/each}</tbody>
-              </table>
-              {#if d.kvRows.length}
-                <table class="mem">
-                  <thead><tr><th>KV cache（batch 1）</th><th>BF16</th><th>FP8</th></tr></thead>
-                  <tbody>{#each d.kvRows as [n, a, b]}<tr><td>{kfmt(n)} tokens</td><td>{fmtBytes(a)}</td><td>{fmtBytes(b)}</td></tr>{/each}</tbody>
-                </table>
-              {/if}
-            </div>
-            <p class="note">只量化 Linear 權重，其他維持 16-bit；不含 activation 和框架額外開銷。{d.kv?.state ? `另有固定的線性 attention 狀態 ${fmtBytes(d.kv.state)}。` : ""}</p>
+            <h4>需要多少記憶體</h4>
+            <MemCalc w={d.wBytes} wLabel={d.wLabel} wHow={d.wHow} kv={d.kv} maxPos={s.maxPos} moe={!!s.moe} />
           </div>
         {:else}
           <SpecSections sections={d.sections} />
@@ -156,6 +183,15 @@
   .name{font-family:var(--font-mono);font-size:1rem;font-weight:500;overflow-wrap:anywhere}
   .arch{color:var(--muted);font-size:.85rem}
   .qtag{font-size:.72rem;font-weight:700;color:var(--accent);border:1px solid var(--accent);border-radius:4px;padding:0 5px}
+  .prec{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+  .pseg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--bg);max-width:100%;overflow-x:auto}
+  .pseg button{all:unset;cursor:pointer;padding:3px clamp(7px,2vw,12px);font-size:.8rem;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .pseg button + button{border-left:1px solid var(--line)}
+  .pseg button:hover{color:var(--fg)}
+  .pseg button[aria-checked=true]{background:var(--accent);color:var(--accent-fg);font-weight:600}
+  .pseg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+  .orig{font-size:.66rem;margin-left:4px;opacity:.8}
+  .ph{font-size:.72rem;color:var(--muted)}
   .stats{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:flex-start}
   .grp{display:flex;flex-direction:column;gap:4px;min-width:0}
   .grp+.grp{padding-left:28px;border-left:1px solid var(--line)}
@@ -187,7 +223,9 @@
   .mem tr.cur td{color:var(--accent);font-weight:600}
   .vb{all:unset;cursor:pointer;font-size:.74rem;border:1px solid currentColor;border-radius:10px;padding:0 8px;line-height:1.6}
   .vb:focus-visible{outline:2px solid var(--accent)}
-  .vb.ok{color:var(--ok)} .vb.bad{color:var(--warn)} .vb.none{color:var(--muted)}
+  .vb.ok{color:var(--ok)} .vb.bad{color:var(--warn)} .vb.none{color:var(--muted)} .vb.part{color:var(--accent)}
+  .nl{margin-top:2px;overflow-wrap:anywhere}
+  .vexp li.part{color:var(--fg)}
   .vexp{font-size:.8rem;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;display:flex;flex-direction:column;gap:4px}
   .vexp p{margin:0;line-height:1.55}
   .vexp ul{margin:0;padding-left:18px}

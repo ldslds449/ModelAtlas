@@ -42,6 +42,10 @@ class App {
   traceIds = $state.raw([]);
   /** 權重分頁：合併結構相同的層（預設全部列出） */
   tensorFold = $state(read("tensor_fold") === "1");
+  /** 選好模型之後選的精度（quant.js SCHEMES 的 id）；null = 模型原本的精度。影響權重大小和記憶體估算 */
+  precision = $state(null);
+  /** 內建模型切到「即時讀取 Hugging Face」前先試連線：null | "checking" | "fail" */
+  hfCheck = $state(null);
   /** 術語：hover 的 popover、drawer、總覽 */
   hover = $state.raw(null);
   drawer = $state(null);
@@ -99,8 +103,8 @@ function applyConfig(cfg) {
   return msgs;
 }
 function reset(id) {
-  app.id = id; app.open.clear(); app.mode = "default";
-  app.header = null; app.needAuth = null; app.repo = null; app.weightSets = null; app.weightDir = "";
+  app.id = id; app.open.clear(); app.mode = "default"; app.precision = null;
+  app.header = null; app.needAuth = null; app.repo = null; app.weightSets = null; app.weightDir = ""; app.hfCheck = null;
 }
 const normId = id => id.trim().replace(/^https?:\/\/huggingface\.co\//, "").replace(/\/(tree|blob)\/.*$/, "").replace(/\/+$/, "");
 
@@ -126,6 +130,12 @@ export async function loadModel(raw, dir = null) {
   catch (e) {
     const auth = e.status === 401 || e.status === 403;
     if (auth) app.needAuth = { what: "config", status: e.status };
+    // 內建模型連不到 HF：直接當成內建模型顯示（資料本來就準備好了），只留一行提示
+    if (e.network && PRESETS[id]) {
+      loadPreset(id);
+      app.msgs = [{ kind: "info", text: "連不到 Hugging Face，改用內建資料。網路恢復後，可以在「資料來源」切換到「即時讀取 Hugging Face」。" }, ...app.msgs];
+      return;
+    }
     if (PRESETS[id]) { cfg = PRESETS[id]; app.configSrc = "fallback"; if (!e.network && !auth) msgs.push({ kind: "warn", text: explain(e, "config.json") + " 改用內建的 config。" }); }
     else { if (!auth) msgs.push({ kind: "err", text: explain(e, "config.json") }); app.configSrc = null; }
   }
@@ -149,6 +159,16 @@ export async function loadModel(raw, dir = null) {
   }
   app.msgs = msgs;
   app.loading = false;
+}
+
+/** 內建模型切到 Hugging Face：先試連線，連不到就留在內建資料並說明原因（不清掉畫面再跳回來） */
+export async function switchToHf(id) {
+  app.hfCheck = "checking";
+  try { await repoInfo(id); }
+  catch (e) { if (e.network) { if (app.id === id) app.hfCheck = "fail"; return; } }
+  if (app.id !== id) return;
+  app.hfCheck = null;
+  loadModel(id);
 }
 
 /** 內建範例：只有 config.json 的快照，不連 Hugging Face */

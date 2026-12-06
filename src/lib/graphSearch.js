@@ -25,3 +25,24 @@ export function findNode(graph, re, vision=false){
 }
 /** 找到的節點本身一份（不乘 repeat）的參數量 */
 export const pOf = (graph, re, vision=false) => { const n=findNode(graph,re,vision); return n ? paramsOf({...n,repeat:1}) : 0; };
+
+/**
+ * 圖內搜尋：找出 label、說明文字或權重名稱含有關鍵字（不分大小寫）的所有方塊，照圖上由上到下的順序。
+ * 回傳 [{id, anc, label}]；anc 是要展開的上層群組。圖片分支也一起找。
+ */
+export function searchGraph(graph, q){
+  const k = (q || "").trim().toLowerCase();
+  if (!graph || !k) return [];
+  const out = [];
+  const walk = (n, id, anc) => {
+    if ((n.t === "op" || n.t === "grp") && !n.root){
+      const hay = [n.label, n.sub, ...(n.w || []).map(w => w[0])].filter(x => typeof x === "string").join(" ").toLowerCase();
+      if (hay.includes(k)) out.push({ id, anc, label: n.label });
+    }
+    if (n.t === "grp") n.c.forEach((c, i) => walk(c, id + "." + i, n.root ? anc : [...anc, id]));
+    else if (n.t === "res") n.c.forEach((c, i) => walk(c, id + "." + i, anc));
+    else if (n.t === "par") n.b.forEach((b, bi) => b.c.forEach((c, i) => walk(c, id + ".b" + bi + "." + i, anc)));
+  };
+  walk(graph, "r", []);
+  return out;
+}

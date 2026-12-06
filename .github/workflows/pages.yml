@@ -31,6 +31,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # 架構驗證 + 術語檢查（缺欄位、用詞、圖沒註冊）；沒通過就不部署
+      - run: npm run check
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:

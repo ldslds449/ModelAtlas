@@ -23,6 +23,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadModels } from "./models.mjs";
 import { toSpec, buildGraph, paramsOf, expectedTensors } from "../src/lib/model.js";
+import { compareTensors, isMtp } from "../src/lib/verify.js";
 import { validateGraph } from "../src/lib/graph/ir.js";
 import { quantInfo, logicalize } from "../src/lib/quant.js";
 import { TERMS } from "../src/lib/glossary.js";
@@ -98,14 +99,11 @@ function check(id, cfg, header, expect = null) {
   if (header) {
     const q = quantInfo(cfg);
     const L = logicalize(header, q, new Map(exp.map(t => [t.name, t.shape])));
-    const hm = new Map(L.map(t => [t.name, t.shape.join("x")]));
-    const isExtra = n => /^mtp\.|(^|\.)mtp\./.test(n);
-    const miss = exp.filter(t => !hm.has(t.name)), extra = L.filter(t => !exp.some(e => e.name === t.name) && !isExtra(t.name));
-    const bad = exp.filter(t => hm.has(t.name) && hm.get(t.name) !== t.shape.join("x"));
-    const hp = L.filter(t => !isExtra(t.name)).reduce((a, t) => a + prod(t.shape), 0), d = Math.abs(hp - total) / hp;
+    const { miss, extra, bad } = compareTensors(exp, L);
+    const hp = L.filter(t => !isMtp(t.name)).reduce((a, t) => a + prod(t.shape), 0), d = Math.abs(hp - total) / hp;
     info.push(`header：${header.length} 個 tensor → ${L.length} 個邏輯權重${q ? `（${q.label}）` : ""}，${fmt(hp)} 參數`);
     (d < 0.005 ? info : errs).push(`header 參數和模板差 ${(d * 100).toFixed(2)}%`);
-    if (bad.length) errs.push(`${bad.length} 個權重 shape 不同，例如 ${bad.slice(0, 3).map(t => `${t.name} 模板 ${t.shape.join("x")} / 實際 ${hm.get(t.name)}`).join("；")}`);
+    if (bad.length) errs.push(`${bad.length} 個權重 shape 不同，例如 ${bad.slice(0, 3).map(t => `${t.name} 模板 ${t.exp} / 實際 ${t.real}`).join("；")}`);
     const nm = [miss.length && `模板有、header 沒有 ${miss.length} 個（例如 ${miss.slice(0, 2).map(t => t.name).join("、")}）`,
       extra.length && `header 有、模板沒有 ${extra.length} 個（例如 ${extra.slice(0, 2).map(t => t.name).join("、")}）`].filter(Boolean);
     if (nm.length) (opt.strict ? errs : warns).push("名稱：" + nm.join("；"));

@@ -8,7 +8,8 @@ on:
         required: false
   push:
     branches: [main]
-    paths: [models/**, tools/**, .github/workflows/trace.yml]
+    # 只有會影響 trace 結果的檔案：模型資料、trace 程式、這個 workflow（改術語或檢查工具不用重跑）
+    paths: [models/**, tools/trace_model.py, tools/models.mjs, .github/workflows/trace.yml]
 
 permissions:
   contents: write
@@ -42,11 +43,12 @@ jobs:
           MODELS: ${{ inputs.models }}
           BEFORE: ${{ github.event.before }}
         run: |
-          # 手動執行：用輸入的名稱。push 只改到 models/：只 trace 改到的模型。其他情況（改了 tools/、workflow）：全部重跑
+          # 手動執行：用輸入的名稱。push 沒改到 trace 程式或 workflow：只 trace 改到的模型。其他情況：全部重跑
           if [ -n "$MODELS" ]; then
             ids="$MODELS"
           elif [ "${{ github.event_name }}" = push ] && [ -n "$BEFORE" ] && ! echo "$BEFORE" | grep -q '^0*$' \
-               && git cat-file -e "$BEFORE" 2>/dev/null && ! git diff --name-only "$BEFORE" HEAD | grep -qv '^models/'; then
+               && git cat-file -e "$BEFORE" 2>/dev/null \
+               && ! git diff --name-only "$BEFORE" HEAD | grep -qE '^(tools/trace_model\.py|tools/models\.mjs|\.github/workflows/trace\.yml)$'; then
             ids=$(node tools/models.mjs --trace --changed-since "$BEFORE")
           else
             ids=$(node tools/models.mjs --trace)

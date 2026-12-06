@@ -9,7 +9,7 @@
   import MathText from "./MathText.svelte";
   import Diagram from "./diagrams/Diagram.svelte";
 
-  let { term, variant = "full", headingLevel = 3 } = $props();
+  let { term, variant = "full", headingLevel = 3, showCat = true } = $props();
   const params = $derived(termParams(term, app.spec, app.graph, app.pOf));
   const findable = $derived(params && canFind(term.find, !!term.vision));
   const related = $derived((term.related || []).map(id => TERM_BY_ID.get(id)).filter(Boolean));
@@ -19,7 +19,7 @@
   <header>
     <svelte:element this={"h" + headingLevel} class="name">{term.name}</svelte:element>
     {#if term.abbr}<span class="abbr">{term.abbr}</span>{/if}
-    {#if variant === "full"}<span class="cat">{term.cat}</span>{/if}
+    {#if variant === "full" && showCat}<span class="cat">{term.cat}</span>{/if}
   </header>
   <p class="summary"><MathText text={term.summary} /></p>
 

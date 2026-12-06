@@ -2,11 +2,12 @@
 <script>
   import { app } from "../lib/app.svelte.js";
   import { pan } from "../lib/pan.js";
+  import ZoomCtl from "./ZoomCtl.svelte";
   import { commitUrl } from "../lib/hf.js";
   import { TR, layoutTrace, resetTrace, collapseModule } from "../lib/trace.js";
 
   let redraw = $state(0), result = $state.raw(null), busy = $state(false);
-  let hideShape = $state(true), hideAux = $state(true), zoom = $state(1);
+  let hideShape = $state(true), hideAux = $state(true), zoom = $state(1), canvasEl = $state();
   let seq = 0;
   const bump = () => redraw++;
 
@@ -33,9 +34,8 @@
     <label><input type="checkbox" bind:checked={hideShape} /> 隱藏形狀運算（view、transpose、cat…）</label>
     <label><input type="checkbox" bind:checked={hideAux} /> 隱藏位置編碼與 mask 的計算</label>
     <span class="spacer"></span>
-    <button class="btn" type="button" onclick={() => { if (TR.p){ resetTrace(); zoom = 1; bump(); } }}>預設</button>
-    <button class="btn" type="button" aria-label="縮小" onclick={() => (zoom = Math.max(0.3, zoom / 1.25))}>−</button>
-    <button class="btn" type="button" aria-label="放大" onclick={() => (zoom = Math.min(2, zoom * 1.25))}>+</button>
+    <button class="btn" type="button" title="把展開、收合的模組還原成一開始的樣子" onclick={() => { if (TR.p){ resetTrace(); zoom = 1; bump(); } }}>還原展開狀態</button>
+    {#if g && result && !result.error}<ZoomCtl bind:zoom fit={() => (canvasEl.clientWidth - 32) / result.W} />{/if}
   </div>
 
   <p class="note">
@@ -51,11 +51,13 @@
 
   {#if g}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="canvas" class:busy onclick={click} onkeydown={keydown} use:pan>
+    <div class="cw">
+    <div class="canvas" class:busy bind:this={canvasEl} onclick={click} onkeydown={keydown} use:pan>
       {#if result?.error}<p class="note">{result.error}</p>
       {:else if result}
         <svg class="trace-svg" viewBox="0 0 {result.W} {result.H}" width={result.W * zoom} height={result.H * zoom}>{@html result.svg}</svg>
       {:else}<p class="note">排版中…</p>{/if}
+    </div>
     </div>
   {/if}
 </div>
@@ -66,6 +68,7 @@
   .tools label{display:flex;gap:6px;align-items:center}
   .spacer{flex:1}
   .tools .btn{padding:4px 10px;font-size:.82rem}
+  .cw{position:relative;min-width:0}
   .canvas{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:auto;overscroll-behavior:contain;padding:12px;max-height:80vh;min-width:0}
   .canvas.busy{opacity:.7}
   .trace-svg{display:block;margin:0 auto}

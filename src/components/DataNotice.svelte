@@ -16,7 +16,7 @@
 {#if show}
   <Callout kind="warn" {title}>
     {#snippet children()}
-      {err.text}。{#if app.configSrc === "fallback"}config 改用內建快照。{/if} 參數量、dtype 和 tensor 名稱是推算的。
+      {err.text}。{#if app.configSrc === "fallback"}config 改用內建資料。{/if} 參數量、dtype 和 tensor 名稱是推算的。
     {/snippet}
     {#snippet actions()}
       {#if err.kind === "network"}<button class="btn sm" type="button" onclick={() => loadModel(app.id)}>重試</button>{/if}

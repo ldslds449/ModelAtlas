@@ -3,6 +3,7 @@ import { root, res, op, par, grp } from "../lib/graph/ir.js";
 import { k } from "../lib/keypointTopics.js";
 import { attnGrp, mlp2, normGrp, embedding } from "../lib/graph/blocks.js";
 import { fmtBytes } from "../lib/format.js";
+import { makeKv } from "../lib/kvcache.js";
 
 export default {
   id: "gpt2",
@@ -28,7 +29,7 @@ export default {
       op("LM Head", { kind: "emb", shape: [B, T, s.V], sub: `${s.H} → ${s.V} · 與 wte 共用權重` }),
       op("logits", { kind: "io", shape: [B, T, s.V] }));
   },
-  kv: s => ({ perTok: 2 * s.L * s.nkv * s.hd * 2, full: 2 * s.L * s.nh * s.hd * 2 }),
+  kv: s => makeKv([{ name: "Attention 層", layers: s.L, elems: 2 * s.nkv * s.hd, what: `2（K 和 V）× ${s.nkv} 個 head × head_dim ${s.hd}` }]),
   keyPoints: (s, { kv }) => ({
     infer: [k("mem", `MHA：KV cache 每 token ${fmtBytes(kv.perTok)}。`), k("ctx", `學習式絕對位置，只有 ${s.maxPos} 個位置，不能超過這個長度。`)],
     train: [k("stable", "Pre-LN：LayerNorm 在 attention / MLP 前面，最後再一個 ln_f，比原始 Transformer 的 Post-LN 好訓練。"),
