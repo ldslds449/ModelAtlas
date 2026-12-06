@@ -28,7 +28,7 @@
       "num_attention_heads": 32,
       "num_hidden_layers": 36,
       "num_key_value_heads": 8,
-      "rms_norm_eps": 0.000001,
+      "rms_norm_eps": 1e-06,
       "rope_scaling": {
         "mrope_interleaved": true,
         "mrope_section": [
@@ -328,5 +328,9 @@
         128
       ]
     }
+  },
+  "expect": {
+    "params": 4437815808,
+    "from": "header"
   }
 }

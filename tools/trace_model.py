@@ -206,6 +206,13 @@ def prepare_config(cfg):
                 delattr(c, "quantization_config")
             except AttributeError:
                 c.quantization_config = None
+    # 頂層和 text_config 的 tie_word_embeddings 不一致時（例如 Qwen3-VL-4B-FP8：頂層 false、text_config true，
+    # checkpoint 沒有 lm_head.weight），以 text_config 為準，和模板（src/archs/decoder.js）的規則相同
+    text_cfg = cfg.get_text_config() if hasattr(cfg, "get_text_config") else cfg
+    text_tie = getattr(text_cfg, "tie_word_embeddings", None)
+    if text_cfg is not cfg and text_tie is not None and getattr(cfg, "tie_word_embeddings", None) != text_tie:
+        log(f"tie_word_embeddings：頂層 {getattr(cfg, 'tie_word_embeddings', None)}，text_config {text_tie}，改用 text_config")
+        cfg.tie_word_embeddings = text_tie
     for c in all_configs(cfg):
         c._attn_implementation = "eager"  # explicit matmul / softmax instead of a fused kernel
         if hasattr(c, "_experts_implementation") or getattr(c, "num_experts", None) or getattr(c, "num_local_experts", None):
