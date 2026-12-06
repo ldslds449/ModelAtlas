@@ -1,0 +1,35 @@
+{
+  "id": "google-t5/t5-base",
+  "family": "t5",
+  "trace": false,
+  "revision": "a9723ea7f1b39c1eae772870f3b547bf6ef7e6c1",
+  "sources": [
+    "https://huggingface.co/google-t5/t5-base/blob/a9723ea7f1b39c1eae772870f3b547bf6ef7e6c1/config.json"
+  ],
+  "config": {
+    "architectures": [
+      "T5ForConditionalGeneration"
+    ],
+    "d_ff": 3072,
+    "d_kv": 64,
+    "d_model": 768,
+    "decoder_start_token_id": 0,
+    "dropout_rate": 0.1,
+    "eos_token_id": 1,
+    "initializer_factor": 1,
+    "is_encoder_decoder": true,
+    "layer_norm_epsilon": 0.000001,
+    "model_type": "t5",
+    "n_positions": 512,
+    "num_heads": 12,
+    "num_layers": 12,
+    "output_past": true,
+    "pad_token_id": 0,
+    "relative_attention_num_buckets": 32,
+    "vocab_size": 32128
+  },
+  "expect": {
+    "params": 222903552,
+    "from": "header"
+  }
+}

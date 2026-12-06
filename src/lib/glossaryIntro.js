@@ -6,6 +6,30 @@
  * key 是 glossary.js 裡 TERMS 的 id；新增術語時這裡也要補一筆（npm run check 會檢查）。
  */
 export const INTRO = {
+  lightning: {
+    plain: "每讀一段文字就更新一份摘要，可以省下反覆讀全文的時間。Lightning Attention 把歷史記在固定大小的矩陣，讓近期讀到的資料有較大的影響。",
+    uses: ["MiniMax M1 在多數層使用 Lightning Attention，間隔插入一般的 softmax 注意力。"],
+  },
+  "cross-attention": {
+    plain: "翻譯時，模型一邊寫下一個字，一邊對照原句。交叉注意力讓正在生成的文字讀取已準備好的原文或影像特徵。",
+    uses: ["T5 的 decoder 讀取原文，Llama Vision 的文字層讀取圖片。"],
+  },
+  "alibi": {
+    plain: "看到一句話中的代名詞時，通常會先找附近的名詞。ALiBi 在模型比較詞語關聯時，把距離加進分數。",
+    uses: ["BLOOM 用它表示 token 的相對距離。"],
+  },
+  "dsa": {
+    plain: "讀過長文件之後，回答問題時可以先翻索引找相關頁面，再看內文。模型用索引器先縮小要閱讀的位置範圍。",
+    uses: ["GLM-5.3 的稀疏注意力會先用索引器挑選歷史 token。"],
+  },
+  "kda": {
+    plain: "模型每讀到一個新 token，就修正手邊的記錄。不同通道可以保留不同長度的歷史，讓部分訊號延續更久。",
+    uses: ["Kimi K3.1 Pro 與 GLM-5.3-Flash 都使用 KDA 層。"],
+  },
+  "engram": {
+    plain: "遇到熟悉的短語時，模型可以先查表拿到相關線索，再判斷這個線索對眼前句子有多重要。",
+    uses: ["DeepSeek V4.1 在指定層使用 Engram。"],
+  },
   "compressed-attn": {
     plain: "文章越長，模型要翻的筆記就越多。像讀完一本書後把舊章節寫成摘要，眼前幾頁仍保留原文。查一個細節時，可以先挑幾段相關的短摘要，也可以讀完數量更少的長摘要。這兩種做法讓模型在有限的記憶體裡處理更長的文章。",
     uses: ["DeepSeek V4 Flash／Pro 交替使用近期視窗、CSA 與 HCA。"],

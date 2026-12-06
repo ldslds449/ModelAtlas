@@ -6,7 +6,7 @@
     "https://huggingface.co/unsloth/Llama-4-Scout-17B-16E-Instruct/blob/afd8e498c87bda51c7ea8ec68ea2f7c066e6340b/config.json"
   ],
   "order": 60,
-  "note": "主圖涵蓋語言模型的分塊注意力、NoPE 與 MoE。視覺編碼器和 projector 仍待完整支援。 設定取自公開鏡像。",
+  "note": "?????????",
   "config": {
     "architectures": [
       "Llama4ForConditionalGeneration"

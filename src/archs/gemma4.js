@@ -20,7 +20,7 @@ function expertBlock(s, x, path) {
 export default {
   id: "gemma4",
   name: "Gemma 4",
-  modelTypes: ["gemma4_text"],
+  modelTypes: ["gemma4_text", "gemma4_unified_text"],
   spec(c) {
     return {
       H: c.hidden_size, L: c.num_hidden_layers, V: c.vocab_size, I: c.intermediate_size,
@@ -31,6 +31,7 @@ export default {
       rope: c.rope_parameters, ropeTheta: c.rope_parameters?.full_attention?.rope_theta,
       layerTypes: c.layer_types, shared: c.num_kv_shared_layers ?? 0, doubleWide: c.use_double_wide_mlp,
       tiedKv: c.attention_k_eq_v, bias: c.attention_bias, perLayer: c.hidden_size_per_layer_input,
+      visionBidirectional: c.use_bidirectional_attention === "vision",
       perLayerVocab: c.vocab_size_per_layer_input, softcap: c.final_logit_softcapping,
       moe: c.enable_moe_block ? { E: c.num_experts, I: c.moe_intermediate_size ?? c.expert_intermediate_size,
         k: c.top_k_experts, sharedI: c.intermediate_size } : null,
@@ -55,7 +56,8 @@ export default {
           res(normGrp(s, "Input RMSNorm", path + ".input_layernorm", x),
             attnGrp(spec, x, { P: path + ".self_attn", names: { q:"q_proj", k:"k_proj", v:"v_proj", o:"o_proj" },
               rope: true, causal: true, bias: { qkv:s.bias, o:s.bias }, unscaled: true,
-              tiedKv: !local && s.tiedKv, sharedKv: shared, vNorm: true }),
+              tiedKv: !local && s.tiedKv, sharedKv: shared, vNorm: true,
+              mask: local && s.visionBidirectional ? ["+ attention mask", `文字採 causal window ${s.sliding}，同一圖片內可雙向注意`] : null }),
             normGrp(s, "Post-attention RMSNorm", path + ".post_attention_layernorm", x)),
           res(s.moe ? par([{ label:"Dense", c:dense }, { label:"Routed", c:[expertBlock(s, x, path)] }]) : dense,
             s.moe && op("合併 dense 與 MoE", { kind: "ew", shape: x }),

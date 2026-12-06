@@ -1,0 +1,47 @@
+{
+  "id": "meta-llama/Llama-3.1-405B-Instruct",
+  "family": "llama",
+  "trace": false,
+  "note": "官方倉庫需要授權。架構設定取自 Red Hat 公開的 FP8 版本，移除量化欄位以顯示原始架構。",
+  "sources": [
+    "https://huggingface.co/RedHatAI/Meta-Llama-3.1-405B-Instruct-FP8/blob/a2e6d8b80dfce6ffac0099cf1d73a03c5854b714/config.json"
+  ],
+  "config": {
+    "architectures": [
+      "LlamaForCausalLM"
+    ],
+    "attention_bias": false,
+    "attention_dropout": 0,
+    "bos_token_id": 128000,
+    "eos_token_id": [
+      128001,
+      128008,
+      128009
+    ],
+    "hidden_act": "silu",
+    "hidden_size": 16384,
+    "initializer_range": 0.02,
+    "intermediate_size": 53248,
+    "max_position_embeddings": 131072,
+    "mlp_bias": false,
+    "model_type": "llama",
+    "num_attention_heads": 128,
+    "num_hidden_layers": 126,
+    "num_key_value_heads": 8,
+    "pretraining_tp": 1,
+    "rms_norm_eps": 0.00001,
+    "rope_scaling": {
+      "factor": 8,
+      "high_freq_factor": 4,
+      "low_freq_factor": 1,
+      "original_max_position_embeddings": 8192,
+      "rope_type": "llama3"
+    },
+    "rope_theta": 500000,
+    "tie_word_embeddings": false,
+    "torch_dtype": "bfloat16",
+    "transformers_version": "4.44.0",
+    "use_cache": true,
+    "vocab_size": 128256
+  }
+}

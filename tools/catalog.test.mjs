@@ -2,10 +2,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { archOf, buildGraph, expectedTensors, toSpec } from "../src/lib/model.js";
+import { VARIANTS } from "../src/archs/decoder.js";
+import { ENCODERS } from "../src/archs/vision/index.js";
 import { logicalize, quantInfo, quantizable } from "../src/lib/quant.js";
 import { modalities, pickerFamily, pickerGroup } from "../src/lib/modelData.js";
 import { splitTerms, termForLabel } from "../src/lib/glossary.js";
 import { walk } from "../src/lib/graph/ir.js";
+import { pickWeights, weightSets } from "../src/lib/hf.js";
 
 const preset = id => JSON.parse(fs.readFileSync(new URL(`../models/${id}.json`, import.meta.url)));
 
@@ -26,6 +29,69 @@ function graphFor(id) {
   const tensors = new Map(expectedTensors(buildGraph(spec)).map(({ name, shape }) => [name, shape]));
   return { spec, tensors };
 }
+
+test("Previously incomplete presets match their text, vision, audio and projector templates", () => {
+  const ids = [
+    "deepseek-ai/DeepSeek-V3.2", "tencent/Hunyuan-7B-Instruct", "tencent/Hunyuan-A13B-Instruct",
+    "allenai/Olmo-3-7B-Instruct", "MiniMaxAI/MiniMax-M1-80k", "MiniMaxAI/MiniMax-M3",
+    "thinkingmachines/Inkling", "thinkingmachines/Inkling-2-Small", "thinkingmachines/Inkling-2-Mini",
+    "meta-llama/Llama-4-Scout-17B-16E-Instruct", "meta-llama/Llama-4-Maverick-17B-128E-Instruct",
+    "google/gemma-4-E2B-it", "google/gemma-4-E4B-it", "google/gemma-4-31B-it", "google/gemma-4-26B-A4B-it",
+    "mistralai/Ministral-3-3B-Instruct-2512", "mistralai/Mistral-Small-3.1-24B-Instruct-2503",
+    "mistralai/Mistral-Small-3.2-24B-Instruct-2506", "moonshotai/Kimi-K2.5", "moonshotai/Kimi-K2.6",
+    "meta-models/Muse-Glimmer-30B",
+  ];
+  for (const id of ids) {
+    const { config } = preset(id);
+    const s = toSpec(config);
+    assert(s.family !== "decoder" || Object.hasOwn(VARIANTS, s.mt), id);
+    assert.deepEqual(s.warnings, [], id);
+    if (config.vision_config) assert(s.vis, id);
+    if (config.audio_config) assert(s.vis?.audio && ENCODERS.some(e => e.id === s.vis.encoder && e.audio), id);
+  }
+  const { tensors } = graphFor("thinkingmachines/Inkling-2-Mini");
+  assert.deepEqual(tensors.get("model.llm.attn_res.attn_queries.4"), [3, 2304]);
+  assert.deepEqual(tensors.get("model.llm.layers.6.controllers.attn.down_weight"), [64, 4608]);
+  assert(!tensors.has("model.llm.attn_res.attn_queries.23"));
+  assert.deepEqual(graphFor("MiniMaxAI/MiniMax-M3").tensors.get("patch_merge_mlp.linear_1.weight"), [6144, 24576]);
+  assert.deepEqual(graphFor("google/gemma-4-E4B-it").tensors.get("model.embed_audio.embedding_projection.weight"), [2560, 1536]);
+});
+
+test("T5 uses separate encoder and decoder positions and shares the relative bias across layers", () => {
+  const { spec, tensors } = graphFor("google/flan-t5-xl");
+  assert.deepEqual(tensors.get("decoder.block.0.layer.0.SelfAttention.relative_attention_bias.weight"), [32, 32]);
+  assert(!tensors.has("decoder.block.1.layer.0.SelfAttention.relative_attention_bias.weight"));
+  assert.deepEqual(tensors.get("decoder.block.23.layer.1.EncDecAttention.k.weight"), [2048, 2048]);
+  assert.equal(archOf(spec).kv(spec).cache[0].layers, 24);
+});
+
+test("The current frontier presets keep their distinct attention and multimodal checkpoint paths", () => {
+  const deepseek = graphFor("deepseek-ai/DeepSeek-V4.1-Flash-1017");
+  assert.deepEqual(deepseek.tensors.get("layers.1.engram.embed.weight"), [384006168, 256]);
+  assert(deepseek.tensors.has("layers.2.attn.compressor.wkv.weight"));
+  assert(!deepseek.tensors.has("layers.3.attn.compressor.wkv.weight"));
+  const glm = graphFor("zai-org/GLM-5.3-Flash");
+  assert.deepEqual(glm.tensors.get("model.language_model.layers.0.self_attn.q_conv1d.weight"), [8192, 1, 4]);
+  assert.deepEqual(glm.tensors.get("model.language_model.layers.3.self_attn.indexer.index_kpool_compress_ape"), [4, 128]);
+  const mistral = graphFor("mistralai/Mistral-Large-4-1T-A52B");
+  assert.deepEqual(mistral.tensors.get("layers.1.experts.0.w1.weight"), [6144, 6144]);
+  assert.deepEqual(mistral.tensors.get("vision_encoder.patch_conv.weight"), [2048, 3, 14, 14]);
+  assert.deepEqual(weightSets(["consolidated.safetensors.index.json"]), [""]);
+  assert.equal(pickWeights(["consolidated.safetensors.index.json"]), "consolidated");
+  assert.equal(pickWeights(["consolidated.safetensors.index.json", "model.safetensors.index.json"]), "index");
+});
+
+test("Mixed DeepSeek checkpoint restores FP4 expert widths without counting scale values as weights", () => {
+  const q = quantInfo(preset("deepseek-ai/DeepSeek-V4.1-Flash-1017").config);
+  const weight = "layers.2.ffn.experts.0.w1.weight";
+  const [t] = logicalize([
+    { name: weight, shape: [2304, 2560], dtype: "I8" },
+    { name: weight.replace(/\.weight$/, ".scale"), shape: [2304, 160], dtype: "F8_E8M0" },
+  ], q);
+  assert.deepEqual(t.shape, [2304, 5120]);
+  assert.equal(t.dtype, "FP4");
+  assert.equal(t.bytes, 2304 * (2560 + 160));
+});
 
 test("LFM profiles distinguish convolution, attention and MoE layers", () => {
   const v2 = graphFor("LiquidAI/LFM2-8B-A1B");

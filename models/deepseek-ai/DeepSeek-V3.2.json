@@ -6,7 +6,6 @@
   "sources": [
     "https://huggingface.co/deepseek-ai/DeepSeek-V3.2/blob/a7e62ac04ecb2c0a54d736dc46601c5606cf10a6/config.json"
   ],
-  "note": "目前為概略圖。DeepSeek Sparse Attention 索引器仍待支援。",
   "config": {
     "architectures": [
       "DeepseekV32ForCausalLM"

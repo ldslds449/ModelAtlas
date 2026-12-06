@@ -6,7 +6,7 @@
   "sources": [
     "https://huggingface.co/thinkingmachines/Inkling-2-Small/blob/885d78bfca61a7e9a498e33cfa7ad35850533b8c/config.json"
   ],
-  "note": "目前為概略圖。專屬注意力、視覺與多 token 預測分支仍待支援。",
+  "note": "???? Attention Residual??????????????? token ????????",
   "config": {
     "architectures": [
       "Inkling2ForConditionalGeneration"

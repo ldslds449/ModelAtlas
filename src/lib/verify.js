@@ -4,7 +4,7 @@
  */
 
 /** 不列入比對的權重：MTP（多 token 預測）模組；ignore 可以再加條件（例如沒畫視覺部分時的 vision 權重） */
-export const isMtp = name => /^mtp\.|(^|\.)mtp\./.test(name);
+export const isMtp = name => /(^|\.)mtp(?:_dspark)?\./.test(name);
 
 /**
  * exp：模板的權重 [{name, shape}]；real：實際的邏輯權重 [{name, shape}]

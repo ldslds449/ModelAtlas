@@ -58,7 +58,9 @@ async function hf(id) {
   const get = async (f, extra = {}) => { const r = await fetch(url(f), { headers: { ...H, ...extra } }); if (!r.ok) throw new Error(`${f}: HTTP ${r.status}`); return r; };
   const cfg = await (await get("config.json")).json();
   let files = ["model.safetensors"];
-  try { files = [...new Set(Object.values((await (await get("model.safetensors.index.json")).json()).weight_map))]; } catch (_) {}
+  const index = cfg.transformers_weights === "consolidated.safetensors.index.json"
+    ? cfg.transformers_weights : "model.safetensors.index.json";
+  try { files = [...new Set(Object.values((await (await get(index)).json()).weight_map))]; } catch (_) {}
   const tensors = [];
   for (const f of files) {
     const n = Number(new DataView(await (await get(f, { Range: "bytes=0-7" })).arrayBuffer()).getBigUint64(0, true));

@@ -6,7 +6,6 @@
   "sources": [
     "https://huggingface.co/mistralai/Ministral-3-3B-Instruct-2512/blob/d07744a1b69c36ce86636d90ac03c7ca710d40d4/config.json"
   ],
-  "note": "圖目前涵蓋語言模型，Pixtral 視覺分支仍待支援。",
   "config": {
     "architectures": [
       "Mistral3ForConditionalGeneration"

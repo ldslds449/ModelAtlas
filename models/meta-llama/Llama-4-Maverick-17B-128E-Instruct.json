@@ -6,7 +6,7 @@
     "https://huggingface.co/unsloth/Llama-4-Maverick-17B-128E-Instruct/blob/86c5ecb6f2fbddf604c60120125fb202e09f2556/config.json"
   ],
   "order": 60,
-  "note": "主圖涵蓋語言模型的分塊注意力、NoPE 與 MoE。視覺編碼器和 projector 仍待完整支援。 設定取自公開鏡像。",
+  "note": "?????????",
   "config": {
     "architectures": [
       "Llama4ForConditionalGeneration"

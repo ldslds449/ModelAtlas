@@ -7,9 +7,19 @@ import { op, par } from "../../lib/graph/ir.js";
 import { withDefaults } from "../common.js";
 import qwenVl from "./qwenvl.js";
 import vit from "./vit.js";
+import gemmaUnified from "./gemmaUnified.js";
+import gemma4 from "./gemma4.js";
+import llama4 from "./llama4.js";
+import museMinimax from "./museMinimax.js";
+import inkling from "./inkling.js";
+import mllama from "./mllama.js";
+import pixtral from "./pixtral.js";
+import mimoVision from "./mimo.js";
+import hybridVision from "./hybridVision.js";
+import deepseek41Vision from "./deepseek41.js";
 import { LM_PREFIX } from "./shared.js";
 
-export const ENCODERS = [qwenVl, vit];
+export const ENCODERS = [mllama, llama4, gemmaUnified, gemma4, pixtral, mimoVision, hybridVision, deepseek41Vision, museMinimax, inkling, qwenVl, vit];
 
 export function withVision(s, cfg) {
   if (!cfg.vision_config) return s;
@@ -20,6 +30,7 @@ export function withVision(s, cfg) {
   if (!E) { s.warnings.push(`看不懂這個模型的 vision_config（${vc.model_type || "沒有 model_type"}），圖只畫語言模型。`); return s; }
   const v = E.spec(vc, cfg, s, mt);
   v.encoder = E.id;
+  v.kind ??= "custom";
   if (/^qwen4/.test(mt)) s.lmPrefix = "model.language_model.";
   s.vis = v;
   return s;
@@ -31,10 +42,16 @@ export function addVision(root,s){
   const i = root.c.findIndex(n=>n.label==="Token Embedding");
   if (i<0) return root;
   const emb = root.c[i], x = emb.shape;
+  if (s.vis.crossInput) {
+    root.c.splice(0, i+1, par([{ label: "文字", c: root.c.slice(0, i+1) }, { label: "圖片", c: visionBranch(s) }]),
+      op("視覺特徵送往交叉注意力層", { kind: "sh", shape: x }));
+    return root;
+  }
   root.c[0].sub = "文字裡有 <image> 佔位 token";
   const ds = s.vis.deepstack && s.vis.deepstack.length;
+  const audio = s.vis.audio && ENCODERS.find(e => e.id === s.vis.encoder).audio;
   root.c.splice(0, i+1,
-    par([{label:"文字",c:root.c.slice(0,i+1)}, {label:"圖片",c:visionBranch(s)}]),
-    op("合併",{kind:"ew",shape:x,sub:`<image> token 的位置換成影像 token（masked_scatter）${ds?`；DeepStack 特徵另外加到前 ${ds} 層`:""}`}));
+    par([{label:"文字",c:root.c.slice(0,i+1)}, {label:"圖片",c:visionBranch(s)}, audio && {label:"聲音",c:audio(s)}]),
+    op("合併",{kind:"ew",shape:x,sub:`用影像${audio ? "及音訊" : ""}特徵取代對應的佔位 token（masked_scatter）${ds?`；DeepStack 特徵另外加到前 ${ds} 層`:""}`}));
   return root;
 }

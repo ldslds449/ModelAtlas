@@ -6,7 +6,6 @@
   "sources": [
     "https://huggingface.co/tencent/Hunyuan-A13B-Instruct/blob/290ddb9a56ed23c2c83a1c8081533e58925df952/config.json"
   ],
-  "note": "目前為概略圖。混合 MLP / MoE 電路與部分權重名稱仍待核對。",
   "config": {
     "add_classification_head": false,
     "anyres_pooling_size": 2,

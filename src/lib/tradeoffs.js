@@ -4,6 +4,36 @@
  * key 是 glossary.js 裡 TERMS 的 id。vs：拿來比較的對象（顯示在標題旁）。
  */
 export const TRADEOFFS = {
+  lightning: {
+    vs: "對所有歷史 token 做 softmax 注意力",
+    pros: ["每層的歷史矩陣大小固定，處理長序列時減少讀取歷史資料的成本。"],
+    cons: ["較早的訊息會隨時間衰減，個別 token 的細節也可能在累加時流失。"],
+  },
+  "cross-attention": {
+    vs: "把兩種輸入合併成同一段序列",
+    pros: ["輸入特徵可先算好，讓生成過程重複使用。"],
+    cons: ["交叉注意力層需另外保存輸入的 K 和 V。"],
+  },
+  "alibi": {
+    vs: "學習式絕對位置嵌入",
+    pros: ["線性偏置可直接依距離算出，沒有固定長度的位置表。"],
+    cons: ["固定斜率會壓低遠處 token 的分數。"],
+  },
+  "dsa": {
+    vs: "對所有歷史 token 做完整注意力",
+    pros: ["主 attention 只讀取索引選出的位置。"],
+    cons: ["索引器有額外成本，選錯位置時可能略過關鍵訊息。"],
+  },
+  "kda": {
+    vs: "隨序列增長的 KV cache",
+    pros: ["每層的歷史狀態大小固定。"],
+    cons: ["歷史壓進固定大小的矩陣後，較難精確找回單一 token 的細節。"],
+  },
+  "engram": {
+    vs: "一律透過注意力和 FFN 重建短語特徵",
+    pros: ["只需讀取少數表格列就能取用短語特徵。"],
+    cons: ["大型查表矩陣仍要儲存，不同短語也可能落到同一個雜湊位置。"],
+  },
   "compressed-attn": {
     vs: "對所有較早的 token 做 attention",
     pros: ["較少的遠距 KV 項目，節省長 context 的記憶體與讀取量。"],

@@ -25,7 +25,8 @@ function experts(s, x, path) {
   const width = latent ?? H, routed = ["B", "T", width];
   return grp("MoE", { kind: "mlp", shape: x, sub: `${E} experts · top-${k}` }, [
     lin("router", path + ".gate", H, E, x, false),
-    op("sigmoid → top-k", { kind: "sm", shape: ["B", "T", k] }),
+    op("sigmoid → top-k", { kind: "sm", shape: ["B", "T", k],
+      w: latent ? [[path + ".gate.e_score_correction_bias", [E]]] : undefined }),
     latent && lin("fc1_latent_proj", path + ".fc1_latent_proj", H, latent, x, mlpBias),
     grp("Expert", { kind: "mlp", shape: routed, repeat: E, rvar: "e" }, [
       mlp2(s, routed, { P: path + ".experts.{e}", up: "up_proj", down: "down_proj", I, bias: false }),

@@ -32,7 +32,7 @@ export async function repoInfo(id){
 export function weightSets(files){
   if (!files) return null;
   const dirs = new Set();
-  for (const f of files){ const m = f.match(/^(?:(.*)\/)?model\.safetensors(?:\.index\.json)?$/); if (m) dirs.add(m[1] || ""); }
+  for (const f of files){ const m = f.match(/^(?:(.*)\/)?(?:model\.safetensors(?:\.index\.json)?|consolidated\.safetensors\.index\.json)$/); if (m) dirs.add(m[1] || ""); }
   return [...dirs].sort((a,b) => a === "" ? -1 : b === "" ? 1 : a.localeCompare(b));
 }
 
@@ -45,6 +45,7 @@ export function pickWeights(files, dir=""){
   const p = dir ? dir + "/" : "";
   if (files.includes(p + "model.safetensors.index.json")) return "index";
   if (files.includes(p + "model.safetensors")) return [p + "model.safetensors"];
+  if (files.includes(p + "consolidated.safetensors.index.json")) return "consolidated";
   const gguf = files.filter(f=>f.endsWith(".gguf"));
   const st = files.filter(f=>f.endsWith(".safetensors"));
   const err = new Error("format");
@@ -72,9 +73,10 @@ export async function loadHeader(id,rev="main",repoFiles=null,dir=""){
   const pick = pickWeights(repoFiles, dir);
   let files = Array.isArray(pick) ? pick : [p + "model.safetensors"];
   if (pick !== files) try {
-    const idx = await (await hfFetch(id,p + "model.safetensors.index.json",{},rev)).json();
+    const basename = pick === "consolidated" ? "consolidated" : "model";
+    const idx = await (await hfFetch(id,p + basename + ".safetensors.index.json",{},rev)).json();
     files = [...new Set(Object.values(idx.weight_map||{}))].map(f => p + f);   // index 裡的路徑相對於 index 所在的資料夾
-  } catch(e){ if (e.network || pick === "index") throw e; }
+  } catch(e){ if (e.network || pick) throw e; }
   const parts = await Promise.all(files.map(f=>readHeader(id,f,rev)));
   return {tensors:parts.flatMap(p=>p.tensors), bytes:parts.reduce((a,p)=>a+p.bytes,0), shards:files.length};
 }

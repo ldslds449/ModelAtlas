@@ -24,9 +24,17 @@ import lfm from "./lfm.js";
 import nemotron from "./nemotron.js";
 import deepseek4 from "./deepseek4.js";
 import gemma4 from "./gemma4.js";
+import t5 from "./t5.js";
+import classicDecoder from "./classicDecoder.js";
+import step from "./step.js";
+import mimo from "./mimo.js";
+import kdaHybrid from "./kdaHybrid.js";
+import minimax from "./minimax.js";
+import inkling from "./inkling.js";
+import { mistralWeights } from "./mistralWeights.js";
 import { renamePaths } from "../lib/graph/ir.js";
 
-export const ARCHS = [qwen4, qwenHybrid, gpt2, bert, lfm, nemotron, deepseek4, gemma4, decoder];
+export const ARCHS = [qwen4, qwenHybrid, gpt2, bert, lfm, nemotron, deepseek4, gemma4, t5, classicDecoder, step, mimo, kdaHybrid, minimax, inkling, decoder];
 export const archOf = s => ARCHS.find(a => a.id === s.family) || decoder;
 
 export function toSpec(cfg) {
@@ -44,5 +52,7 @@ export function buildGraph(s) {
     if (p.startsWith("model.")) return s.lmPrefix + p.slice(6);
     return p === "lm_head.weight" && s.lmPrefix.startsWith("language_model.") ? "language_model.lm_head.weight" : p;
   });
-  return s.vis ? addVision(g, s) : g;
+  if (s.vis) addVision(g, s);
+  if (s.mt === "mistral_large4_text") renamePaths(g, mistralWeights);
+  return g;
 }

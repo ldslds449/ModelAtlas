@@ -2,11 +2,14 @@
   "id": "meta-models/Muse-Glimmer-30B",
   "family": "muse",
   "trace": false,
+  "expect": {
+    "params": 29776626688,
+    "from": "header"
+  },
   "revision": "1297fd7dfeac4598948a5d15886968435c81c2b7",
   "sources": [
     "https://huggingface.co/meta-models/Muse-Glimmer-30B/blob/1297fd7dfeac4598948a5d15886968435c81c2b7/config.json"
   ],
-  "note": "主圖涵蓋語言模型的 NoPE 層與注意力閘門。視覺編碼器仍待支援。",
   "config": {
     "architectures": [
       "MuseGlimmerForConditionalGeneration"

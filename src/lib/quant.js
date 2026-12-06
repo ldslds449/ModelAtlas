@@ -41,12 +41,17 @@ export function quantInfo(cfg) {
     const b = qc.weight_block_size;
     q.bits = 8; q.short = "FP8";
     q.label = `FP8 ${String(qc.fmt || "e4m3").toUpperCase()}${b ? ` · block ${b.join("×")}` : " · per-tensor"}`;
-    q.bpw = 8 + (b ? 32 / (b[0] * b[1]) : 0);
-    q.rows.push(["方法", "FP8"], ["格式", String(qc.fmt || "e4m3").toUpperCase()], ["scale", b ? `每 ${b.join("×")} 一個（weight_scale_inv）` : "每個 tensor 一個"],
+    q.bpw = 8 + (b ? (qc.scale_fmt === "ue8m0" ? 8 : 32) / (b[0] * b[1]) : 0);
+    if (qc.expert_dtype === "fp4") q.expertBpw = 4 + 8 / 32;
+    q.rows.push(["方法", "FP8"], ["格式", String(qc.fmt || "e4m3").toUpperCase()], ["scale", b ? `每 ${b.join("×")} 一個` : "每個 tensor 一個"],
+      q.expertBpw && ["Routed experts", "FP4 E2M1 · block 32"],
       ["activation", qc.activation_scheme === "static" ? "static FP8" : "dynamic FP8"]);
   } else if (m === "mxfp4") {
     q.bits = 4; q.short = "MXFP4"; q.label = "MXFP4 · block 32"; q.bpw = 4 + 8 / 32;
     q.rows.push(["方法", "MXFP4（OCP microscaling）"], ["權重", "FP4 E2M1，每 32 個共用一個 E8M0 scale"]);
+  } else if (m === "modelopt" && qc.quant_algo === "NVFP4") {
+    q.bits = 4; q.short = "NVFP4"; q.label = "ModelOpt NVFP4 · block 16"; q.bpw = 4 + 8 / 16;
+    q.rows.push(["方法", "ModelOpt NVFP4"], ["權重", "FP4 E2M1，每 16 個共用一個 FP8 scale"]);
   } else if (m === "compressed-tensors" || qc.config_groups) {
     q.method = "compressed-tensors";
     const g = Object.values(qc.config_groups || {})[0] || {}, w = g.weights || {}, a = g.input_activations;
@@ -80,9 +85,12 @@ export function quantInfo(cfg) {
 
 /* 不會被量化的權重：embedding、LM head、norm、router、位置、視覺的 patch embedding… */
 const NEVER = /(embed|lm_head|wte\.|wpe\.|position|patch_embed|norm|ngram|\.gate\.weight$|router|\.bias$|class_embedding|A_log|dt_bias|conv1d)/i;
+const routedExpert = name => /\.experts\.\d+\./.test(name);
 export function quantizable(name, shape, q) {
   if (!q || !shape || shape.length < 2) return false;
   if (q.method === "mxfp4") return /\.experts\.(gate_up_proj|down_proj)$/.test(name);
+  if (q.method === "modelopt" && q.short === "NVFP4" && name.startsWith("model.llm."))
+    return /\.experts\.(w13|w2)_weight$/.test(name);
   if (NEVER.test(name)) return false;
   if (q.skip.some(s => name.includes(s.replace(/^re:/, "").replace(/\.\*$/, "")))) return false;
   return true;
@@ -92,7 +100,13 @@ export function quantizable(name, shape, q) {
 const AUX = [
   [/\.(qzeros|scales|g_idx)$/, n => n.replace(/\.(qzeros|scales|g_idx)$/, ".weight")],
   [/\.weight_(scale|scale_inv|zero_point|g_idx|shape|global_scale)$/, n => n.replace(/_(scale|scale_inv|zero_point|g_idx|shape|global_scale)$/, "")],
-  [/\.(input_scale|input_global_scale|output_scale|k_scale|v_scale|SCB|weight_format|input_zero_point)$/, n => n.replace(/\.[^.]+$/, ".weight")],
+  [/\.experts\.(w13|w2)_weight_(scale|amax|outer_scale_denominator)$/, n => n.replace(/_(scale|amax|outer_scale_denominator)$/, "")],
+  [/\.(scale|qscale_weight)$/, n => n.replace(/\.(scale|qscale_weight)$/, ".weight")],
+  [/\.(input_scale|input_global_scale|output_scale|activation_scale|k_scale|v_scale|SCB|weight_format|input_zero_point)$/, n => n.replace(/\.[^.]+$/, ".weight")],
+  [/^gpt_neox\.layers\.\d+\.attention\.(bias|masked_bias|rotary_emb\.inv_freq)$/, n => n.split(".").slice(0, 4).join(".") + ".query_key_value.weight"],
+  [/^roberta\.embeddings\.position_ids$/, () => "roberta.embeddings.position_embeddings.weight"],
+  [/^model\.language_model\.layers\.\d+\.layer_scalar$/, n => n.replace(/\.layer_scalar$/, ".post_feedforward_layernorm.weight")],
+  [/^decoder\.block\.0\.layer\.1\.EncDecAttention\.relative_attention_bias\.weight$/, n => n.replace(/\.relative_attention_bias\.weight$/, ".k.weight")],
   [/\.weight\.(absmax|quant_map|nested_absmax|nested_quant_map|quant_state\..*)$/, n => n.replace(/\.weight\..*$/, ".weight")],
   [/_scales$/, n => n.replace(/_scales$/, "")],
 ];
@@ -104,6 +118,8 @@ function unpack(t, q) {
     return { name, shape: q?.method === "awq" ? [sh[1] * per, sh[0]] : [sh[1], sh[0] * per] };   // GPTQ：[in/8, out]；AWQ：[in, out/8]
   }
   if (/\.weight_packed$/.test(n)) return { name: n.replace(/_packed$/, ""), shape: [sh[0], sh[1] * (t.dtype === "U8" ? 2 : 32 / b)] };
+  if (q?.short === "NVFP4" && t.dtype === "U8" && /\.experts\.(w13|w2)_weight$/.test(n))
+    return { name: n, shape: [...sh.slice(0, -1), 2 * sh.at(-1)] };
   if (/_blocks$/.test(n)) return { name: n.replace(/_blocks$/, ""), shape: [...sh.slice(0, -2), sh[sh.length - 2] * sh[sh.length - 1] * 2] };
   if (q?.method === "bitsandbytes" && /\.weight$/.test(n) && t.dtype === "U8" && sh.length === 2 && sh[1] === 1) return { name: n, shape: [sh[0] * 2] };
   return null;
@@ -116,15 +132,22 @@ function unpack(t, q) {
  */
 export function logicalize(tensors, q, expected = new Map(), tied = false) {
   const out = new Map(), aux = [];
-  for (const t of tensors) {
-    const a = AUX.find(([re]) => re.test(t.name));
+  const storedNames = new Set(tensors.map(t => t.name));
+  const draftLayers = new Set(tensors.map(t => /^(model\.layers\.\d+)\.eh_proj\.weight$/.exec(t.name)?.[1]).filter(Boolean));
+  for (const tensor of tensors) {
+    const layer = /^(model\.layers\.\d+)\./.exec(tensor.name)?.[1];
+    const t = draftLayers.has(layer) ? { ...tensor, name: "mtp." + tensor.name } : tensor;
+    const a = !expected.has(t.name) && AUX.find(([re, owner]) => re.test(t.name)
+      && (!/\.(scale|qscale_weight)$/.test(t.name) || storedNames.has(owner(t.name))));
     if (a) { aux.push([a[1](t.name), t]); continue; }
-    const u = unpack(t, q);
+    const fp4 = q?.expertBpw && t.dtype === "I8" && routedExpert(t.name) && t.shape.length === 2;
+    const u = fp4 ? { name: t.name, shape: [t.shape[0], 2 * t.shape[1]] } : unpack(t, q);
     const low = /^(F8_|I8$|U8$|F4)/.test(t.dtype) && t.shape.length >= 2;
     if (u || (q && low)) {
       const name = u ? u.name : t.name;
-      const shape = q?.method === "mxfp4" && u ? u.shape : expected.get(name) || (u ? u.shape : t.shape);
-      out.set(name, { name, shape, dtype: q?.short || t.dtype, stored: [t], bytes: bytesOfTensor(t), quant: true });
+      const shape = fp4 || ((q?.method === "mxfp4" || q?.short === "NVFP4") && u)
+        ? u.shape : expected.get(name) || (u ? u.shape : t.shape);
+      out.set(name, { name, shape, dtype: fp4 ? "FP4" : q?.short || t.dtype, stored: [tensor], bytes: bytesOfTensor(t), quant: true });
     } else out.set(t.name, { ...t, bytes: bytesOfTensor(t), stored: [t] });
   }
   for (const [owner, t] of aux) {
@@ -135,7 +158,7 @@ export function logicalize(tensors, q, expected = new Map(), tied = false) {
   // tied checkpoint 可能仍存兩份相同權重；參數只算一次，實際儲存空間保留兩份。
   if (tied && !expected.has("lm_head.weight")) {
     const head = out.get("lm_head.weight");
-    const embedding = [...out.values()].find(t => /\.embed_tokens\.weight$/.test(t.name) && expected.has(t.name));
+    const embedding = [...out.values()].find(t => /\.(embed_tokens|word_embeddings)\.weight$/.test(t.name) && expected.has(t.name));
     if (head && embedding && String(head.shape) === String(embedding.shape)) {
       embedding.stored.push(...head.stored);
       embedding.bytes += head.bytes;

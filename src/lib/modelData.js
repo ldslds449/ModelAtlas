@@ -42,6 +42,15 @@ export const FAMILIES = [
   { id: "llava", title: "LLaVA" },
   { id: "gpt2", title: "GPT-2" },
   { id: "bert", title: "BERT" },
+  { id: "t5", title: "T5 / FLAN-T5" },
+  { id: "bloom", title: "BLOOM" },
+  { id: "falcon", title: "Falcon" },
+  { id: "gpt-neox", title: "GPT-NeoX" },
+  { id: "opt", title: "OPT" },
+  { id: "roberta", title: "RoBERTa" },
+  { id: "starcoder", title: "StarCoder" },
+  { id: "step", title: "StepFun" },
+  { id: "mimo", title: "MiMo" },
 ];
 const FAMILY_IDS = new Set(FAMILIES.map(g => g.id));
 const FAMILY_TITLES = Object.fromEntries(FAMILIES.map(g => [g.id, g.title]));

@@ -350,9 +350,12 @@ export const TERMS = [
     summary: "把圖片切成小方塊（patch），每個 patch 當成一個 token 送進 transformer。",
     what: "每個 patch 用一個卷積（stride = patch 大小）投影成向量，加上位置資訊後過多層雙向 attention。CLIP、SigLIP 固定輸入解析度；Qwen-VL 系列支援任意解析度，patch 數隨圖片大小變，位置用 2D RoPE。",
     formula: [String.raw`$N=\frac{H}{p}\times\frac{W}{p}$    patch 數`, "x = Conv(p×p, stride p)(image) → [N, D]"],
-    applies: s => !!s.vis, vision: true, find: /^Patch Embed/,
-    params: (s, c) => [["編碼器", s.vis.name], ["層數", s.vis.depth], ["hidden", s.vis.D], ["heads", s.vis.nh], ["patch", `${s.vis.p}×${s.vis.p}`],
-      ["參數", fmtP(c.pOf(/^Vision Block$|^Encoder Layer$/, true) * s.vis.depth)]],
+    applies: s => !!s.vis?.depth, vision: true, find: /^Patch Embed/,
+    params: (s, c) => {
+      const v = s.vis, patch = v.p ?? v.patch;
+      return [["編碼器", v.name], ["層數", v.depth], ["hidden", v.D ?? v.H], ["heads", v.nh], ["patch", `${patch}×${patch}`],
+        v.kind !== "custom" && ["參數", fmtP(c.pOf(/^Vision Block$|^Encoder Layer$/, true) * v.depth)]].filter(Boolean);
+    },
     notes: [],
     related: ["merger", "projector"],
   },
@@ -523,6 +526,58 @@ export const TERMS = [
     params: s => [["每區塊權重", 32], ["平均每權重", "4.25 bit"]],
     related: ["quant","moe"],
   },
+  {
+    id: "lightning", name: "Lightning Attention", abbr: "", cat: "Attention 與序列混合",
+    aliases: ["Lightning Attention"],
+    summary: "用逐 head 衰減的矩陣狀態保存歷史資訊。",
+    what: "每讀到一個 token，先衰減該 head 的舊矩陣，再加上 key 和 value 的外積。Query 讀取更新後的矩陣。MiniMax M1 還會正規化注意力輸出，並以 sigmoid 閘門控制輸出大小。",
+    applies: s => s.family === "minimax-hybrid" && s.m1, find: /^Lightning Attention$/,
+    related: ["attention", "kvcache"],
+  },
+  {
+    id: "cross-attention", name: "Cross-Attention", abbr: "", cat: "Attention 與序列混合",
+    aliases: ["Cross-Attention", "交叉注意力"],
+    summary: "從目前序列產生 Q，從另一個序列產生 K 和 V。",
+    what: "產生輸出時，decoder 用自己的 token 形成 query，並讀取編碼器產生的 key 和 value。輸入長度和輸出長度可以不同。每層可在生成前算好輸入的 K 和 V，後續每個輸出 token 共用這組快取。",
+    applies: s => s.family === "t5" || s.mt === "mllama_text_model", find: /^(?:Vision )?Cross-Attention$/,
+    related: ["attention", "kvcache"],
+  },
+  {
+    id: "alibi", name: "Attention with Linear Biases", abbr: "ALiBi", cat: "位置編碼",
+    aliases: ["ALiBi"],
+    summary: "依 token 距離在線性 attention 分數上扣分。",
+    what: "每個 head 使用固定的斜率。兩個 token 的距離越遠，attention 分數扣得越多。各 head 的斜率不同，有些偏重近處，有些能保留更遠的線索。",
+    formula: [String.raw`$z_{ij}=q_i^\top k_j/\sqrt d-m_h(i-j)$    在因果遮罩允許的範圍內，依距離扣分`],
+    applies: s => !!s.alibi, find: /ALiBi/,
+    related: ["attention", "rope"],
+  },
+  {
+    id: "dsa", name: "DeepSeek Sparse Attention", abbr: "DSA", cat: "Attention 與序列混合",
+    aliases: ["DeepSeek Sparse Attention", "Sparse Attention Indexer", "Sparse MLA"],
+    summary: "先為歷史 token 評分，再對選出的少數位置做完整注意力。",
+    what: "索引器用低維 key 和 query 評估相關性。各 head 的分數經過 ReLU 並加權合併，接著選出 top-k 位置，交給主 attention。共用索引的層可以沿用先前算好的位置。",
+    applies: s => !!s.dsa, find: /^Sparse Attention Indexer$/,
+    params: s => [["索引 heads", s.dsa.heads], ["索引維度", s.dsa.width], ["最多選擇位置", s.dsa.topk]],
+    related: ["attention", "mla"],
+  },
+  {
+    id: "kda", name: "Kimi Delta Attention", abbr: "KDA", cat: "Attention 與序列混合",
+    aliases: ["Kimi Delta Attention", "KDA"],
+    summary: "以固定大小的狀態保存歷史，並逐通道控制遺忘。",
+    what: "短卷積先混入近期訊號。每個 head 維護一個矩陣，使用 key 與新 value 修正狀態原本的預測，並用逐通道閘門調整保留的歷史。query 再從更新後的矩陣讀出結果。",
+    applies: s => !!s.delta, find: /^Kimi Delta Attention$/,
+    params: s => [["heads", s.delta.heads], ["head 維度", s.delta.dim], ["短卷積寬度", s.delta.kernel]],
+    related: ["gdn", "short-conv"],
+  },
+  {
+    id: "engram", name: "Engram", abbr: "", cat: "Embedding 與輸出",
+    aliases: ["Engram"],
+    summary: "用短 token 序列的雜湊值查表，把結果加回 residual streams。",
+    what: "模型把當前 token 和前面幾個 token 的組合轉成多個雜湊索引。查到的向量投影成 key 和共用 value，再依各 residual stream 與 key 的相似度調整寫入強度。",
+    applies: s => !!s.engramLayers?.length, find: /^Engram$/,
+    params: s => [["使用的層", s.engramLayers.map(i => i + 1).join("、")], ["每次查表的索引數", s.engramCols]],
+    related: ["ngram", "mhc"],
+  },
 ];
 
 // 優缺點放在 tradeoffs.js，這裡併進每個術語（term.tradeoff = {vs, pros, cons}）
@@ -569,6 +624,9 @@ export function applies(t, s) { if (!s) return false; try { return !!t.applies(s
 
 /* 計算圖方塊旁的「?」：label → 依序嘗試的術語（第一個適用的） */
 const NODE_TERMS = [
+  [/^Lightning Attention$/, ["lightning"]],
+  [/^(?:Vision )?Cross-Attention$/, ["cross-attention"]], [/ALiBi/, ["alibi"]],
+  [/^Sparse Attention Indexer$/, ["dsa"]], [/^Kimi Delta Attention$/, ["kda"]], [/^Engram$/, ["engram"]],
   [/^Multi-head Latent Attention$/, ["mla"]],
   [/^Hybrid Sparse Attention$|^KV Compressor$/, ["compressed-attn"]],
   [/^Reuse KV$/, ["shared-kv"]], [/^Per-layer Embedding$/, ["per-layer-embedding"]],

@@ -76,8 +76,9 @@ class App {
     const d = configDtype(this.cfg), q = this.quant;
     return exp.map(t => {
       const qq = quantizable(t.name, t.shape, q), n = prod(t.shape);
-      return { ...t, dtype: qq ? q.short : (d || ""), inferred: true, quant: qq,
-        bytes: n * (qq ? q.bpw : (DTYPE_BITS[d] ?? 16)) / 8 };
+      const expertBpw = qq && q.expertBpw && /\.experts\.\d+\./.test(t.name) ? q.expertBpw : null;
+      return { ...t, dtype: expertBpw ? "FP4" : qq ? q.short : (d || ""), inferred: true, quant: qq,
+        bytes: n * (qq ? expertBpw ?? q.bpw : (DTYPE_BITS[d] ?? 16)) / 8 };
     });
   });
   pOf = (re, vision = false) => pOf(this.graph, re, vision);

@@ -4,7 +4,7 @@
  */
 import { root, res, op, grp } from "../lib/graph/ir.js";
 import { k } from "../lib/keypointTopics.js";
-import { attnGrp, gatedMlp, gptOssMoe, mlaGrp, moeGrp, normGrp, embedding, lmHead, layerStack } from "../lib/graph/blocks.js";
+import { attnGrp, gatedMlp, gptOssMoe, mlaGrp, moeGrp, normGrp, embedding, lmHead, layerStack, mlp2 } from "../lib/graph/blocks.js";
 import { fmtBytes, fmtP } from "../lib/format.js";
 import { makeKv, kvAt } from "../lib/kvcache.js";
 
@@ -18,13 +18,16 @@ import { makeKv, kvAt } from "../lib/kvcache.js";
  *   slidingPattern  每 N 層有 1 層全域 attention（Gemma 3），其他層 sliding window
  */
 export const VARIANTS = {
-  llama: {}, mistral: {}, ministral: {}, yi: {}, deepseek: {}, granite: {}, internlm2: {}, cohere: {}, exaone: {}, smollm3: {}, olmo: {}, olmo2: { qkNorm: true },
+  llama: {}, mllama_text_model: {}, mistral: {}, ministral: {}, yi: {}, deepseek: {}, granite: {}, internlm2: {}, cohere: {}, exaone: {}, smollm3: {}, olmo: {}, olmo2: { qkNorm: true },
   mixtral: { moeNames: "mixtral" },
   qwen2: { qkvBias: true }, qwen2_moe: { qkvBias: true, sharedGate: true },
   qwen3: { qkNorm: true }, qwen3_moe: { qkNorm: true },
   gemma: { gemma: true }, gemma2: { gemma: true, sandwich: true, slidingPattern: 2 }, gemma3: { gemma: true, sandwich: true, qkNorm: true, slidingPattern: 6 },
-  phi3: { fused: true }, starcoder2: { norm: "layer" }, stablelm: { norm: "layer" },
+  phi3: { fused: true }, starcoder2: { norm: "layer" }, stablelm: { norm: "layer" }, ministral3: {},
   deepseek_v2: { mla: true }, deepseek_v3: { mla: true }, kimi_k2: { mla: true },
+  glm_moe_dsa: { mla: true, dsa: true }, mistral_large4_text: { mla: true, dsa: true },
+  deepseek_v32: { mla: true, dsa: true }, olmo3: { qkNorm: true },
+  hunyuan_v1_dense: { qkNorm: true }, hunyuan_v1_moe: { qkNorm: true },
   gpt_oss: {}, glm4_moe: {}, minimax_m2: { qkNorm: true, moeNames: "mixtral" }, llama4_text: {},
   muse_glimmer_text: { sandwich: true, centeredNorm: true },
 };
@@ -49,11 +52,11 @@ export default {
     const s = {
       H, L, nh, nkv: c.num_key_value_heads ?? nh, hd: c.head_dim ?? (H / nh), I: c.intermediate_size, V: c.vocab_size, maxPos: c.max_position_embeddings,
       act: c.hidden_act || c.hidden_activation || "silu", norm: v.norm || "rms",
-      eps: c.rms_norm_eps ?? c.layer_norm_eps ?? c.norm_eps ?? 1e-6,
-      ropeTheta: c.rope_theta ?? c.rope_parameters?.rope_theta ?? 10000, ropeType: c.rope_scaling?.rope_type || c.rope_scaling?.type || null,
-      qkvBias: c.attention_bias ?? !!v.qkvBias, oBias: c.attention_bias ?? false, mlpBias: c.mlp_bias ?? false,
+      eps: c.rms_norm_eps ?? c.layer_norm_eps ?? c.norm_eps ?? c.norm_epsilon ?? 1e-6,
+      ropeTheta: c.rope_theta ?? c.rope_parameters?.rope_theta ?? 10000, ropeType: rp.rope_type || rp.type || null,
+      qkvBias: c.attention_bias ?? c.use_bias ?? !!v.qkvBias, oBias: c.attention_bias ?? c.use_bias ?? false, mlpBias: c.mlp_bias ?? c.use_bias ?? false,
       qkNorm: !llama4 && (c.use_qk_norm ?? !!v.qkNorm), tie: c.tie_word_embeddings ?? cfg.tie_word_embeddings ?? true,
-      qkNormBeforeSplit: mt === "minimax_m2" && c.qk_norm_type !== "per_head",
+      qkNormBeforeSplit: mt === "olmo3" || (mt === "minimax_m2" && c.qk_norm_type !== "per_head"),
       rotaryDim: c.rotary_dim,
       sliding: (c.sliding_window && c.use_sliding_window !== false) ? c.sliding_window : null,
       gemma: !!v.gemma, centeredNorm: !!v.centeredNorm, sandwich: !!v.sandwich, postEps: c.post_norm_eps,
@@ -68,7 +71,8 @@ export default {
         sharedI: llama4 ? c.intermediate_size : c.shared_expert_intermediate_size ?? (c.num_shared_expert?.[0] ?? c.n_shared_experts ?? 0) * (c.moe_intermediate_size && !Array.isArray(c.moe_intermediate_size) ? c.moe_intermediate_size : c.intermediate_size),
         sharedN: llama4 ? 1 : c.n_shared_experts ?? c.num_shared_expert?.[0] ?? (c.shared_expert_intermediate_size ? 1 : 0),
         stacked: llama4, transposeExperts: llama4,
-        correctionBias: mt === "minimax_m2" && c.use_routing_bias !== false,
+        correctionBias: (mt === "minimax_m2" && c.use_routing_bias !== false) || cfg.model_type === "kimi_k25",
+        correctionPath: cfg.model_type === "kimi_k25" ? ".gate.e_score_correction_bias" : null,
         sharedName: v.mla || mt === "glm4_moe" ? ".shared_experts" : null,
         sharedGate: !!v.sharedGate, mixtral: v.moeNames === "mixtral",
         // router：softmax / sigmoid、選完 top-k 後要不要重新正規化、分組路由（DeepSeek-V3）、訓練時的負載平衡 loss
@@ -85,8 +89,40 @@ export default {
       if (f.includes("dense")) { s.ffnTypes = f; if (!s.I) throw new Error("有 dense FFN 層，但 config 沒有 intermediate_size。"); }
     }
     if (v.slidingPattern) s.slidingPattern = c.sliding_window_pattern ?? v.slidingPattern;
+    if (mt === "hunyuan_v1_moe") {
+      s.moe.I = c.intermediate_size;
+      s.moe.sharedN = 1;
+      s.moe.sharedI = c.intermediate_size;
+      s.moe.routerPath = ".gate.wg";
+      s.moe.sharedName = ".shared_mlp";
+      s.moeLayers = Array.from({ length: L }, (_, i) => {
+        const m = s.moe;
+        return { ...m, k: Array.isArray(c.moe_topk) ? c.moe_topk[i] : c.moe_topk };
+      });
+      s.moe = s.moeLayers.find(m => m.k !== s.moeLayers[0].k) ?? s.moeLayers[0];
+    }
     // 每一層的種類：有 layer_types 就用，否則依 sliding window 的規則產生
     s.layerTypes = c.layer_types || (s.slidingPattern ? Array.from({ length: L }, (_, i) => (i + 1) % s.slidingPattern ? "sliding_attention" : "full_attention") : null);
+    if (v.dsa) {
+      const mistral4 = mt === "mistral_large4_text";
+      s.dsa = { heads: c.index_n_heads, width: c.index_head_dim, topk: c.index_topk, inputNorm: mistral4 };
+      const indexerTypes = c.indexer_types ?? Array(L).fill("full");
+      s.layerTypes = indexerTypes.map((kind, i) => [
+        kind, c.no_rope_layers?.[i] === 0 ? "no-rope" : "rope",
+        c.kv_source_layers && c.kv_source_layers[i] !== i ? "shared-kv" : "own-kv",
+      ].join("/"));
+      s.moe.correctionBias = !mistral4;
+      s.moe.correctionPath = ".gate.e_score_correction_bias";
+      if (mistral4) {
+        s.moe.router = "sigmoid";
+        s.moe.expertNames = { gate: "w1", down: "w2", up: "w3" };
+      }
+      if (c.mlp_layer_types) s.ffnTypes = c.mlp_layer_types.map(type => type === "dense" ? "dense" : "moe");
+    }
+    if (c.cross_attention_layers) {
+      s.layerTypes = Array.from({ length: L }, (_, i) => c.cross_attention_layers.includes(i) ? "cross_attention" : "full_attention");
+      s.embeddingV = s.V + 8;
+    }
     if (llama4) {
       s.I = c.intermediate_size_mlp;
       s.ffnTypes = Array.from({ length: L }, (_, i) => c.moe_layers.includes(i) ? "moe" : "dense");
@@ -98,34 +134,65 @@ export default {
     const B = "B", T = "T", x = [B, T, s.H];
     const nn = s.norm === "rms" ? "RMSNorm" : "LayerNorm";
     const layer = (key, start, count, idx) => {
-      const [type, ffnType] = s.ffnTypes ? key.split("|") : [key, null];
+      const [type, ffnType] = s.moeLayers ? [null, null] : s.ffnTypes ? key.split("|") : [key, null];
       const dense = ffnType === "dense";
       const L = `model.layers.${idx}`;
       const local = type === "sliding_attention" || type === "chunked_attention";
       const ss = type && !local ? { ...s, sliding: null } : s;   // 全域層：不畫 sliding window
+      const noRope = s.dsa && type.includes("/no-rope/");
+      if (noRope) ss.mla = { ...s.mla, nope: s.mla.nope + s.mla.rotary, rotary: 0 };
       const ffnPath = L + (s.llama4 ? ".feed_forward" : ".mlp");
       const post = s.postEps == null ? s : { ...s, eps: s.postEps };
-      const attn = s.mla ? mlaGrp(ss, x, L + ".self_attn") :
+      if (type === "cross_attention") {
+        const gate = (name, sub) => op("× tanh(gate)", { kind: "ew", shape: x, sub,
+          w: [[L + ".cross_attn_" + name + "_gate", [1]]] });
+        return grp("Cross-Attention Decoder Layer", { kind: "layer", shape: x, repeat: count, rvar: "i" }, [
+          res(normGrp(s, nn, L + ".input_layernorm", x),
+            attnGrp({ ...s, qkNorm: true }, x, { P: L + ".cross_attn", title: "Vision Cross-Attention",
+              names: { q: "q_proj", k: "k_proj", v: "v_proj", o: "o_proj" }, bias: {}, memory: [B, "P", s.H],
+              mask: ["+ cross-attention mask", "依文字位置選擇可讀取的影像區塊"] }),
+            gate("attn", "K、V 來自視覺分支")),
+          res(normGrp(s, nn, L + ".post_attention_layernorm", x), gatedMlp(s, x, ffnPath, s.I),
+            gate("mlp", "遮掉缺少影像輸入的位置")),
+        ]);
+      }
+      const attn = s.mla ? mlaGrp(ss, x, L + ".self_attn", s.dsa ? {
+        dsa: { ...s.dsa, reuse: type.startsWith("shared/") },
+        rope: !noRope, sharedKv: type.endsWith("/shared-kv"), queryScale: s.dsa.inputNorm,
+      } : undefined) :
         attnGrp(ss, x, { P: L + ".self_attn", names: s.fused ? { q: "q", k: "k", v: "v", o: "o_proj" } : { q: "q_proj", k: "k_proj", v: "v_proj", o: "o_proj" },
           title: type === "no_rope" || (s.muse && type === "full_attention") ? "NoPE Self-Attention" : undefined,
           rope: type !== "no_rope" && !(s.muse && type === "full_attention"), causal: true,
           mask: type === "chunked_attention" ? ["+ chunked causal mask", `每區塊 ${s.chunk} tokens`] : null,
           weightlessQkNorm: s.weightlessQkNorm && type === "chunked_attention", attnGate: s.muse ? s.nh * s.hd : 0,
           qkNormBeforeSplit: s.qkNormBeforeSplit, rotaryDim: s.rotaryDim,
+          qNormName: s.mt.startsWith("hunyuan_v1_") ? "query_layernorm" : undefined,
+          kNormName: s.mt.startsWith("hunyuan_v1_") ? "key_layernorm" : undefined,
           bias: { qkv: s.qkvBias, o: s.oBias }, fused: s.fused ? "qkv_proj" : null, sinks: s.gptOss });
-      const ffn = s.moe && !dense ? (s.gptOss ? gptOssMoe : moeGrp)(s, x, ffnPath) : gatedMlp(s, x, ffnPath, s.I);
+      const ffn = s.moe && !dense ? (s.gptOss ? gptOssMoe : moeGrp)(
+        s.moeLayers ? { ...s, moe: s.moeLayers[start] } : s, x, ffnPath) : s.mt === "starcoder2"
+        ? mlp2(s, x, { P: ffnPath, up: "c_fc", down: "c_proj", I: s.I, bias: s.mlpBias })
+        : gatedMlp(s, x, ffnPath, s.I);
       const title = (type ? (local ? "Decoder Layer（local）" : "Decoder Layer（global）") : "Decoder Layer") + (dense ? "（dense FFN）" : "");
-      return grp(title, { kind: "layer", shape: x, repeat: count > 1 ? count : undefined, rvar: "i",
-        sub: [count === 1 ? `第 ${start + 1} 層` : "", type === "chunked_attention" ? `chunk ${s.chunk}` : local ? `sliding window ${s.sliding}` : type ? "看全部 token" : s.sliding ? `sliding window ${s.sliding}` : ""].filter(Boolean).join(" · ") }, [
+      const body = s.mt === "olmo3" ? [
+        res(attn, normGrp(s, nn, L + ".post_attention_layernorm", x)),
+        res(ffn, normGrp(s, nn, L + ".post_feedforward_layernorm", x)),
+      ] : [
         res(normGrp(s, nn, L + ".input_layernorm", x), attn, s.sandwich && normGrp(post, "RMSNorm (post-attn)", L + ".post_attention_layernorm", x)),
         res(normGrp(s, nn, L + (s.sandwich ? ".pre_feedforward_layernorm" : ".post_attention_layernorm"), x), ffn,
-          s.sandwich && normGrp(post, "RMSNorm (post-ffn)", L + ".post_feedforward_layernorm", x))]);
+          s.sandwich && normGrp(post, "RMSNorm (post-ffn)", L + ".post_feedforward_layernorm", x)),
+      ];
+      return grp(title, { kind: "layer", shape: x, repeat: count > 1 ? count : undefined, rvar: "i",
+        sub: [count === 1 ? `第 ${start + 1} 層` : "", type === "chunked_attention" ? `chunk ${s.chunk}` : local ? `sliding window ${s.sliding}` : type ? "看全部 token" : s.sliding ? `sliding window ${s.sliding}` : ""].filter(Boolean).join(" · ") }, body);
     };
     return root(
       op("input_ids", { kind: "io", shape: [B, T] }),
-      embedding(s, x, "model.embed_tokens.weight"),
+      embedding(s.embeddingV ? { ...s, V: s.embeddingV } : s, x, "model.embed_tokens.weight"),
+      s.dsa?.inputNorm && op("LeRoPE", { kind: "rope", shape: x,
+        sub: "用學得的係數調整各旋轉頻率", w: [["lerope.alpha", [s.mla.rotary / 2]]] }),
       s.gemma && op(`× √${s.H}`, { kind: "ew", shape: x, sub: "embedding 縮放" }),
-      stackTypes(s) ? layerStack(stackTypes(s), layer, { x }) : layer(null, 0, s.L, "{i}"),
+      s.moeLayers ? layerStack(s.moeLayers.map(m => m.k), layer, { x })
+        : stackTypes(s) ? layerStack(stackTypes(s), layer, { x }) : layer(null, 0, s.L, "{i}"),
       normGrp(s, "Final " + nn, "model.norm", x),
       lmHead(s, x),
       s.finalSoftcap && op("logit soft-cap", { kind: "ew", shape: [B, T, s.V], sub: `${s.finalSoftcap} · tanh(x / ${s.finalSoftcap})` }),
@@ -135,19 +202,26 @@ export default {
   kv(s) {
     if (s.mla) {
       const { kvRank, rotary, nope, value } = s.mla;
-      return makeKv([{ name: "MLA", layers: s.L, elems: kvRank + rotary, what: `${kvRank} + ${rotary}` }],
+      const mlaLayers = s.dsa ? s.layerTypes.filter(type => type.endsWith("/own-kv")).length : s.L;
+      const indexLayers = s.dsa ? s.layerTypes.filter(type => type.startsWith("full/")).length : 0;
+      return makeKv([{ name: "MLA", layers: mlaLayers, elems: kvRank + rotary, what: `${kvRank} + ${rotary}` },
+        { name: "DSA indexer", layers: indexLayers, elems: s.dsa?.width ?? 0, what: "每個 token 的索引 key" }],
         [], { full: 2 * s.L * s.nh * (nope + rotary + value) });
     }
     const types = s.layerTypes || Array(s.L).fill(s.sliding ? "sliding_attention" : "full_attention");
     const nS = s.sliding ? types.filter(t => t === "sliding_attention").length : 0;
     const nLin = types.filter(t => t === "linear_attention").length;
+    const nCross = types.filter(t => t === "cross_attention").length;
     const e = 2 * s.nkv * s.hd, what = `2（K 和 V）× ${s.nkv} 個 KV head × head_dim ${s.hd}`;
     return makeKv([
-      { name: nS ? "Full attention 層" : "Attention 層", layers: s.L - nS - nLin, elems: e, what },
+      { name: nS || nCross ? "Full attention 層" : "Attention 層", layers: s.L - nS - nLin - nCross, elems: e, what },
       { name: "Sliding window 層", layers: nS, elems: e, what, window: s.sliding },
     ], [], {
-      mha: 2 * s.L * s.nh * s.hd * 2,
-      notes: nLin ? [`有 ${nLin} 層 linear attention，通用模板不知道它們的狀態大小，沒有算進去。`] : [],
+      mha: 2 * (s.L - nCross) * s.nh * s.hd * 2,
+      notes: [
+        ...(nLin ? [`有 ${nLin} 層 linear attention，通用模板不知道它們的狀態大小，沒有算進去。`] : []),
+        ...(nCross ? [`${nCross} 層交叉注意力另外快取影像的 K、V，大小依影像 token 數而定。`] : []),
+      ],
     });
   },
   keyPoints(s, { kv, moe }) {

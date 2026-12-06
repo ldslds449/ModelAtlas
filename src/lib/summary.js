@@ -1,27 +1,31 @@
 import { prod, fmtEps } from "./format.js";
 import { actName, archOf } from "./model.js";
+import { isMtp } from "./verify.js";
 /* 參數分布：依 tensor 名稱分類 */
 export const PCATS = [
   ["vocab","Vocab（embedding + LM head）","emb"],
   ["attn","Attention / sequence mixing","attn"],
   ["ffn","FFN / MoE","mlp"],
-  ["vision","Vision encoder + projector","rope"],
-  ["other","Norm / other","norm"]];
+  ["vision","視覺編碼器 + projector","rope"],
+  ["other","Norm 與其他","norm"]];
+const isVision = name => /(^|\.)(visual|vision|vision_tower|vision_model|vision_encoder|vision_embedder|embed_vision|multi_modal_projector|mm_projector|patch_merger|patch_merge_mlp|vision_language_adapter|vision_adapter|vision_projection|aligner)\.|^pre_mm_projector_norm\.|^image_(start|end|newline)$/.test(name);
+const isExpert = name => /\.experts\.|^model\.layers\.\d+\.moe\.(gate_proj|up_proj|down_proj)\.weight$/.test(name) && !/shared/.test(name);
+const isLookup = name => /ngram_embedding|\.engram\.embed\.weight$/.test(name);
 export function pcat(name){
-  if (/(^|\.)(visual|vision_tower|vision_model)\.|multi_modal_projector/.test(name)) return "vision";
+  if (isVision(name)) return "vision";
   const parts = name.split("."), mod = parts.slice(0,-1).join(".");
   if (/(^|\.)[^.]*(norm|ln_\w*|layernorm)[^.]*$/i.test(mod)) return "other";
-  if (/embed|lm_head|wte|wpe|cls\.predictions|ngram|ple_/.test(name)) return "vocab";
-  if (/self_attn|\.attn\.|attention|linear_attn|indexer|deltanet/.test(name)) return "attn";
-  if (/mlp|expert|ffn|intermediate|\.output\.dense|moe|router|\.gate\./.test(name)) return "ffn";
+  if (/embed|lm_head|wte|wpe|cls\.predictions|ngram|ple_|^(shared|output|head)\.weight$/.test(name)) return "vocab";
+  if (/self_attn|\.attn\.|attention|Attention|linear_attn|indexer|deltanet/.test(name)) return "attn";
+  if (/mlp|expert|ffn|feed_forward|DenseReluDense|intermediate|\.output\.dense|moe|router|\.gate\./.test(name)) return "ffn";
   return "other";
 }
 export function paramBreakdown(list){
   const by = Object.fromEntries(PCATS.map(([k])=>[k,0])); let experts = 0, total = 0, lookup = 0;
   for (const t of list){
     const n = prod(t.shape); total += n; by[pcat(t.name)] += n;
-    if (/\.experts\./.test(t.name) && !/shared/.test(t.name)) experts += n;
-    if (/ngram_embedding/.test(t.name)) lookup += n;  // n-gram 表：每個 token 只查幾列
+    if (isExpert(t.name)) experts += n;
+    if (isLookup(t.name)) lookup += n;
   }
   return {by,total,experts,lookup};
 }
@@ -65,7 +69,10 @@ export function detailSections(s){
     if (v.kind==="qwen") rows.push(["輸入",`動態解析度 · ${v.p}×${v.p} patch · 每 ${v.tp} 幀一組`],
       ["輸出",`每 ${v.ms}×${v.ms} patch 合併成 1 個 token → ${v.out} 維`], v.window && ["Attention",`window ${v.window} px，第 ${v.fullatt.join("、")} 層全域`],
       v.deepstack.length && ["DeepStack",`第 ${v.deepstack.join("、")} 層的特徵加到語言模型前 ${v.deepstack.length} 層`]);
-    else rows.push(["輸入",`${v.S}×${v.S} · ${v.p}×${v.p} patch → ${v.N} 個 patch${v.clip?" + [CLS]":""}`],
+    else if (v.kind === "custom") {
+      rows.push(["hidden", v.H], v.patch && v.depth && ["Patch 邊長", v.patch],
+        v.globalDepth && ["全域視覺層", v.globalDepth]);
+    } else rows.push(["輸入",`${v.S}×${v.S} · ${v.p}×${v.p} patch → ${v.N} 個 patch${v.clip?" + [CLS]":""}`],
       v.proj==="llava" && ["Projector",`2 層 MLP（${actName(v.projAct)}）· 用第 ${v.featLayer.join("、")} 層的輸出`],
       v.proj==="gemma3" && ["Projector",`avg pool → RMSNorm → Linear`],
       ["每張圖",`${v.proj==="gemma3"?v.mmTokens:v.select==="full"?v.N+1:v.N} 個 token`]);
@@ -90,7 +97,7 @@ export function dimsOf(s){
       : ["FFN", `${s.H} → ${s.I}`, `hidden ${s.H} 放大到 intermediate ${s.I} 再投影回來`],
     ["vocab", s.V?.toLocaleString?.() ?? s.V], s.maxPos && ["context", k(s.maxPos)]];
   if (s.lin) d.splice(3, 0, ["DeltaNet", `${s.lin.nv} heads × ${s.lin.dv}`]);
-  if (s.vis) d.push(["Vision", `${s.vis.depth} 層 × ${s.vis.D}`, s.vis.name]);
+  if (s.vis) d.push(["視覺", s.vis.depth ? `${s.vis.depth} 層 × ${s.vis.D ?? s.vis.H}` : s.vis.name, s.vis.name]);
   return d.filter(r => r && r[1]!=null && !String(r[1]).includes("undefined"));
 }
 
@@ -103,8 +110,8 @@ export function dimsOf(s){
  * MTP 有兩種存法：mtp.*，或像 DeepSeek-V3 那樣接在語言模型最後一層後面（model.layers.{num_hidden_layers}.*）。
  */
 export function isExtraTensor(name, s, { vision = !s?.vis } = {}) {
-  if (/^mtp\.|(^|\.)mtp\./.test(name)) return true;
-  if (vision && /(^|\.)(visual|vision_tower|vision_model)\.|multi_modal_projector/.test(name)) return true;
+  if (isMtp(name)) return true;
+  if (isVision(name)) return vision;
   const m = !/visual|vision/.test(name) && /(?:^|\.)(?:model|language_model)\.layers\.(\d+)\./.exec(name);
   return !!(m && s?.L && +m[1] >= s.L);
 }
@@ -115,11 +122,11 @@ export function moeStats(s, list) {
   let experts = 0, shared = 0, router = 0, total = 0, lookup = 0;
   for (const t of list) {
     const n = prod(t.shape); total += n;
-    if (isExtraTensor(t.name, s, { vision: true })) { total -= n; continue; }
-    if (/\.experts\./.test(t.name) && !/shared/.test(t.name)) experts += n;
-    else if (/shared_expert/.test(t.name)) shared += n;
+    if (isExtraTensor(t.name, s, { vision: true }) || /^(audio_encoder|speech_embeddings)\./.test(t.name)) { total -= n; continue; }
+    if (isExpert(t.name)) experts += n;
+    else if (/share[d]?_expert/.test(t.name)) shared += n;
     else if (/\.(gate|router)\.weight$|block_sparse_moe\.gate/.test(t.name)) router += n;
-    if (/ngram_embedding/.test(t.name)) lookup += n;
+    if (isLookup(t.name)) lookup += n;
   }
   const perExpert = experts / (m.E * nMoe || 1);
   const activeExperts = perExpert * m.k * nMoe;

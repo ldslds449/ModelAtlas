@@ -6,7 +6,11 @@
   "sources": [
     "https://huggingface.co/thinkingmachines/Inkling-2-Mini/blob/fcd43a4241eb71e9f56f5f4d4bb125438cc613d9/config.json"
   ],
-  "note": "目前為概略圖。迴圈式 Transformer 層、Attention Residual 與視覺分支仍待支援。",
+  "note": "????????????KV cache ??????????? token ????????",
+  "expect": {
+    "params": 26388641280,
+    "from": "header"
+  },
   "config": {
     "dtype": "bfloat16",
     "architectures": [

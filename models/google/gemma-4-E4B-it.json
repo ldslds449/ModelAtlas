@@ -6,7 +6,6 @@
   "sources": [
     "https://huggingface.co/google/gemma-4-E4B-it/blob/4ecc2ba63bcac23ba4a767fc87025b1450f84c9c/config.json"
   ],
-  "note": "語言主圖涵蓋局部／全域注意力、跨層 KV 共用和逐層嵌入。視覺與音訊分支仍待支援。",
   "config": {
     "architectures": [
       "Gemma4ForConditionalGeneration"

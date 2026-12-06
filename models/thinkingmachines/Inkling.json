@@ -6,7 +6,7 @@
   "sources": [
     "https://huggingface.co/thinkingmachines/Inkling/blob/828496eeae4c243ff1a22f7f28ff83694f2f7bc9/config.json"
   ],
-  "note": "目前為概略圖。局部注意力、短卷積、視覺與音訊分支仍待完整支援。",
+  "note": "??????????????HMLP ? dMel ?????? token ????????",
   "config": {
     "architectures": [
       "InklingForConditionalGeneration"

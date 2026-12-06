@@ -6,7 +6,6 @@
   "sources": [
     "https://huggingface.co/zai-org/GLM-5.1/blob/26e1bd6e011feb778d25ae34b09b07074139d92d/config.json"
   ],
-  "note": "目前為概略圖。DeepSeek Sparse Attention 索引器仍待支援。",
   "config": {
     "architectures": [
       "GlmMoeDsaForCausalLM"

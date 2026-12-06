@@ -6,7 +6,6 @@
   "sources": [
     "https://huggingface.co/moonshotai/Kimi-K2.6/blob/7eb5002f6aadc958aed6a9177b7ed26bb94011bb/config.json"
   ],
-  "note": "主圖涵蓋語言模型的 MLA 和 MoE。多模態版本的視覺編碼器仍待支援。",
   "config": {
     "architectures": [
       "KimiK25ForConditionalGeneration"
