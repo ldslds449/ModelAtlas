@@ -1,5 +1,6 @@
 /* BERT / RoBERTa：encoder-only、雙向 attention、Post-LN、三種 embedding 相加 */
 import { root, res, op, par, grp } from "../lib/graph/ir.js";
+import { k } from "../lib/keypointTopics.js";
 import { attnGrp, lin, normGrp, embedding } from "../lib/graph/blocks.js";
 import { actName } from "../lib/graph/blocks.js";
 
@@ -38,9 +39,9 @@ export default {
         op("取第一個 token", { kind: "sh", shape: [B, s.H] }), lin("pooler.dense", "pooler.dense", s.H, s.H, [B, s.H], true), op("tanh", { kind: "ew", shape: [B, s.H] })]));
   },
   keyPoints: s => ({
-    infer: [`Encoder：雙向 attention，一次讀完整段文字（最長 ${s.maxPos} 個 token），沒有 KV cache，也不能逐字生成。`,
-      "常見用法是取 [CLS] 或平均的向量做分類、檢索，或接 MLM head 做填空。"],
-    train: ["預訓練是 Masked Language Model：遮住約 15% 的 token 讓模型猜。", "Post-LN：先加 residual 再 LayerNorm，深的時候需要 learning-rate warmup 才穩。",
-      "輸入是 word + position + token type 三個 embedding 相加。"],
+    infer: [k("arch", `Encoder：雙向 attention，一次讀完整段文字（最長 ${s.maxPos} 個 token），沒有 KV cache，也不能逐字生成。`),
+      k("use", "常見用法是取 [CLS] 或平均的向量做分類、檢索，或接 MLM head 做填空。")],
+    train: [k("obj", "預訓練是 Masked Language Model：遮住約 15% 的 token 讓模型猜。"), k("stable", "Post-LN：先加 residual 再 LayerNorm，深的時候需要 learning-rate warmup 才穩。"),
+      k("arch", "輸入是 word + position + token type 三個 embedding 相加。")],
   }),
 };

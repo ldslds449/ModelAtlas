@@ -1,6 +1,6 @@
 {
   "id": "Qwen/Qwen3-8B-FP8",
-  "group": "quantized",
+  "family": "qwen3",
   "order": 140,
   "trace": true,
   "sources": [

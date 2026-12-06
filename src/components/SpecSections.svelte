@@ -17,10 +17,10 @@
 </div>
 
 <style>
-  .specs{columns:270px;column-gap:10px;margin-top:8px}
-  section{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 12px;break-inside:avoid;margin-bottom:10px}
-  h3{margin:0 0 4px;font-size:.78rem;font-weight:600;color:var(--muted);letter-spacing:.02em}
-  dl{margin:0;display:grid;grid-template-columns:fit-content(42%) minmax(0,1fr);gap:2px 12px;font-size:.82rem}
+  .specs{columns:300px;column-gap:14px}
+  section{break-inside:avoid;margin-bottom:14px}
+  h3{margin:0 0 6px;font-size:.78rem;font-weight:700;color:var(--fg);padding-bottom:3px;border-bottom:1px solid var(--line)}
+  dl{margin:0;display:grid;grid-template-columns:fit-content(40%) minmax(0,1fr);gap:4px 12px;font-size:.82rem;line-height:1.5}
   dt{color:var(--muted)}
-  dd{margin:0;font-family:var(--font-mono);font-size:.78rem;overflow-wrap:anywhere}
+  dd{margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 </style>

@@ -1,6 +1,6 @@
 {
   "id": "google-bert/bert-base-uncased",
-  "group": "text",
+  "family": "bert",
   "order": 160,
   "trace": true,
   "sources": [

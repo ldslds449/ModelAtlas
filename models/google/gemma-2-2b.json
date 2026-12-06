@@ -1,6 +1,6 @@
 {
   "id": "google/gemma-2-2b",
-  "group": "text",
+  "family": "gemma",
   "order": 60,
   "trace": true,
   "sources": [

@@ -1,6 +1,6 @@
 {
   "id": "Qwen/Qwen2.5-0.5B",
-  "group": "text",
+  "family": "qwen2.5",
   "order": 10,
   "trace": true,
   "sources": [

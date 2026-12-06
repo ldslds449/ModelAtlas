@@ -33,7 +33,10 @@
   .id{font-family:var(--font-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
   .tags{display:flex;gap:4px;flex:none}
   .tag{font-size:.68rem;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--muted);white-space:nowrap}
-  .tag.mm{color:var(--rope);border-color:var(--rope)}
+  .tag.mod{border-style:dashed}
+  .tag.image,.tag.video{color:var(--rope);border-color:var(--rope)}
+  .tag.audio{color:var(--accent);border-color:var(--accent)}
+  .tag.q{color:var(--fg)}
   .tag.tr{color:var(--norm);border-color:var(--norm)}
   .tag.ex{color:var(--warn);border-color:var(--warn)}
   .empty,.status{font-size:.78rem;color:var(--muted);padding:8px 12px}

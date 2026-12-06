@@ -1,6 +1,6 @@
 {
   "id": "mistralai/Mistral-7B-v0.1",
-  "group": "text",
+  "family": "mistral",
   "order": 40,
   "trace": true,
   "sources": [

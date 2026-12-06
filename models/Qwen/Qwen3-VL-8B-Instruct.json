@@ -1,6 +1,6 @@
 {
   "id": "Qwen/Qwen3-VL-8B-Instruct",
-  "group": "multimodal",
+  "family": "qwen3",
   "order": 80,
   "trace": true,
   "sources": [

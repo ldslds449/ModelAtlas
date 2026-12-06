@@ -63,7 +63,7 @@ src/
   components/
     ModelPicker / ModelList  模型輸入與選單
     Callout / DataNotice     提示區塊、資料缺漏提示
-    SummaryCard / ParamBar / SpecSections
+    SummaryCard（規模 + 維度 + 細節分頁）/ ParamBar / SpecSections / MoePanel / LayerStrip
     Tabs / Toggle
     GraphView / GraphNode    計算圖（GraphNode 遞迴）
     TensorTable / TensorTree / TensorRow
@@ -162,7 +162,7 @@ npm run check -- --hf org/name                  # 直接讀 Hugging Face
 ```json
 {
   "id": "Qwen/Qwen3-0.6B",
-  "group": "text",
+  "family": "qwen3",
   "order": 20,
   "trace": true,
   "note": "（選填）config 裡哪些數值是推測的",
@@ -172,7 +172,7 @@ npm run check -- --hf org/name                  # 直接讀 Hugging Face
 }
 ```
 
-- `id` 必須和路徑一致；`group` 是 `text` / `multimodal` / `quantized` / `qwen4`，決定選單分組，`order` 決定組內順序。
+- `id` 必須和路徑一致；`family` 是模型系列（`src/lib/modelData.js` 的 `FAMILIES`，新系列先加進去），選單依系列分組，`order` 決定系列內順序；選單上的「文字 / 圖片 / 影片 / 聲音」從 config 判斷（`vision_config`、video / audio token、`audio_config`），判斷不對時可以用 `modalities` 覆寫。
 - `trace: true` 的模型會由 GitHub Actions 產生 trace；Hub 上沒有 config（還沒公開、gated）時，`trace_model.py` 會改用這個檔案的 `config`。
 - `expect.params` 是回歸檢查的基準：`npm run check` 會比對模板算出來的參數量。`from` 註明數字來源（`trace` / `header` / `official` / `template`）。
 - `note` 會在用內建 config 時顯示在頁面上；從 Hugging Face 讀到真正的 config 時不顯示。

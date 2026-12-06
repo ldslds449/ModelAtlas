@@ -41,6 +41,7 @@
 
 {#if m && st}
   <div class="moe">
+    <div class="left">
     <div class="hd">
       <span class="t">MoE</span>
       <span class="big">{m.E} 選 {m.k}{m.sharedI ? " + shared" : ""}</span>
@@ -62,12 +63,15 @@
       <span><i></i>沒選到的 {m.E - m.k} 個</span>
       {#if m.sharedI}<span><i class="sh"></i>shared expert（每個 token 都用）</span>{/if}
     </div>
+    </div>
     <dl>{#each rows as [k, v]}<dt>{k}</dt><dd>{v}</dd>{/each}</dl>
   </div>
 {/if}
 
 <style>
-  .moe{border:1px solid var(--line);border-left:3px solid var(--mlp);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+  .moe{display:grid;grid-template-columns:minmax(0,1fr);gap:12px 28px}
+  .left{display:flex;flex-direction:column;gap:8px;min-width:0}
+  @media (min-width:1000px){ .moe{grid-template-columns:minmax(0,1fr) minmax(0,1fr)} }
   .hd{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
   .t{font-size:.75rem;color:var(--muted);font-weight:600;letter-spacing:.05em}
   .big{font-family:var(--font-mono);font-weight:600}
@@ -85,7 +89,7 @@
   .lgd span{display:inline-flex;align-items:center;gap:5px}
   .bar{flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
   .bar span{display:block;height:100%;background:var(--mlp);min-width:3px}
-  dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 14px;margin:0;font-size:.82rem}
+  dl{display:grid;grid-template-columns:max-content 1fr;gap:5px 14px;margin:0;font-size:.82rem;line-height:1.5;align-content:start}
   dt{color:var(--muted)}
   dd{margin:0}
   @media (max-width:560px){ dl{grid-template-columns:1fr} dt{margin-top:4px} }

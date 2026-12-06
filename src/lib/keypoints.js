@@ -1,6 +1,6 @@
 /*
- * 重點整理，分成「推論」和「訓練」兩個主題。
- * 架構檔的 keyPoints(s, ctx) 回傳 {infer: [...], train: [...]}（只回傳陣列時當成推論）；
+ * 重點整理，分成「推論」和「訓練」兩個主題，每個主題再分子分類（見 keypointTopics.js）。
+ * 架構檔的 keyPoints(s, ctx) 回傳 {infer: [...], train: [...]}（只回傳陣列時當成推論），每一點用 k(子分類, 文字)；
  * 這裡再加上所有架構共用的幾點（計算量、權重 / 訓練記憶體、視覺 token 數）。
  */
 import { fmtP, fmtBytes } from "./format.js";
@@ -8,17 +8,14 @@ import { archOf, expectedTensors } from "./model.js";
 import { moeStats } from "./summary.js";
 import { quantInfo, splitQuantizable, SCHEMES } from "./quant.js";
 import { prod } from "./format.js";
+import { TOPICS, k } from "./keypointTopics.js";
+export { TOPICS };
 
 const kb = b => fmtBytes(b);
 /** KV cache（bf16、每 token 的 bytes），由架構檔的 kv() 提供；encoder（BERT）沒有 */
 export function kvInfo(s){ const A=archOf(s); return A.kv ? A.kv(s) : null; }
 
-export const TOPICS = [
-  { id: "infer", title: "推論" },
-  { id: "train", title: "訓練" },
-];
-
-/** 回傳 {infer: string[], train: string[]} */
+/** 回傳 {infer: {sub, text}[], train: {sub, text}[]} */
 export function keyPoints(s, graph, cfg = null){
   const A = archOf(s), kv = kvInfo(s);
   const list = expectedTensors(graph).filter(t => !/^mtp\./.test(t.name));
@@ -31,21 +28,22 @@ export function keyPoints(s, graph, cfg = null){
 
   // 推論：計算量、權重記憶體
   const gf = (2 * active / 1e9).toFixed(active > 5e9 ? 0 : active > 5e8 ? 1 : 2);
-  P.infer.unshift(s.family === "bert" ? `每個輸入 token 約 2 × ${fmtP(active)} ≈ ${gf} GFLOPs，另加 attention 兩兩比對的計算（和長度平方成正比）。`
-    : `每產生 1 個 token 約 2 × ${fmtP(active)} ≈ ${gf} GFLOPs${ms ? "（只算啟用的 expert）" : ""}，另加 attention 對前文的計算（隨 context 變長）。`);
+  P.infer.unshift(k("cost", s.family === "bert" ? `每個輸入 token 約 2 × ${fmtP(active)} ≈ ${gf} GFLOPs，另加 attention 兩兩比對的計算（和長度平方成正比）。`
+    : `每產生 1 個 token 約 2 × ${fmtP(active)} ≈ ${gf} GFLOPs${ms ? "（只算啟用的 expert）" : ""}，另加 attention 對前文的計算（隨 context 變長）。`));
   const q = quantInfo(cfg), sp = splitQuantizable(list, q);
   const int4 = SCHEMES.find(x => x.id === "int4");
-  P.infer.push(q ? `權重以 ${q.label} 存放約 ${kb(sp.q * q.bpw / 8 + sp.rest * 2)}（BF16 是 ${kb(total * 2)}）。`
-    : `權重 BF16 約 ${kb(total * 2)}；量化成 INT4 約 ${kb(sp.q * int4.bpw / 8 + sp.rest * 2)}。${ms ? "MoE 的所有 expert 都要放在記憶體（或 offload），即使每個 token 只用幾個。" : ""}`);
+  P.infer.push(k("mem", q ? `權重以 ${q.label} 存放約 ${kb(sp.q * q.bpw / 8 + sp.rest * 2)}（BF16 是 ${kb(total * 2)}）。`
+    : `權重 BF16 約 ${kb(total * 2)}；量化成 INT4 約 ${kb(sp.q * int4.bpw / 8 + sp.rest * 2)}。${ms ? "MoE 的所有 expert 都要放在記憶體（或 offload），即使每個 token 只用幾個。" : ""}`));
   const v = s.vis;
   if (v){
-    if (v.kind==="qwen") P.infer.push(`視覺：${v.name}，${v.depth} 層、hidden ${v.D}；動態解析度，每 ${v.ms}×${v.ms} 個 ${v.p}px patch 合併成 1 個 token（一張 448×448 的圖 ≈ ${Math.round((448/v.p)**2/(v.ms*v.ms))} 個 token）。`);
-    else P.infer.push(`視覺：${v.name}，${v.depth} 層、hidden ${v.D}；固定 ${v.S}×${v.S}，每張圖 ${v.proj==="gemma3"?v.mmTokens:v.N} 個 token。`);
+    if (v.kind==="qwen") P.infer.push(k("vis", `視覺：${v.name}，${v.depth} 層、hidden ${v.D}；動態解析度，每 ${v.ms}×${v.ms} 個 ${v.p}px patch 合併成 1 個 token（一張 448×448 的圖 ≈ ${Math.round((448/v.p)**2/(v.ms*v.ms))} 個 token）。`));
+    else P.infer.push(k("vis", `視覺：${v.name}，${v.depth} 層、hidden ${v.D}；固定 ${v.S}×${v.S}，每張圖 ${v.proj==="gemma3"?v.mmTokens:v.N} 個 token。`));
   }
 
   // 訓練：記憶體估算
-  P.train.push(`全參數訓練（AdamW + BF16 混合精度）每個參數約 16 bytes（權重 2 + 梯度 2 + FP32 master 4 + Adam 兩個狀態 8）≈ ${kb(total * 16)}，還不含 activation。`);
-  P.train.push(`LoRA 只訓練小 adapter，凍結的權重 BF16 ${kb(total * 2)}；QLoRA 把凍結權重壓成 4-bit 約 ${kb(sp.q * 4.13 / 8 + sp.rest * 2)}。`);
-  if (v) P.train.push("多模態微調常凍結視覺編碼器，只訓練 projector 和語言模型（或只訓練 projector 做對齊）。");
+  P.train.push(k("mem", `全參數訓練（AdamW + BF16 混合精度）每個參數約 16 bytes（權重 2 + 梯度 2 + FP32 master 4 + Adam 兩個狀態 8）≈ ${kb(total * 16)}，還不含 activation。`));
+  P.train.push(k("tune", `LoRA 只訓練小 adapter，凍結的權重 BF16 ${kb(total * 2)}；QLoRA 把凍結權重壓成 4-bit 約 ${kb(sp.q * 4.13 / 8 + sp.rest * 2)}。`));
+  if (v) P.train.push(k("tune", "多模態微調常凍結視覺編碼器，只訓練 projector 和語言模型（或只訓練 projector 做對齊）。"));
+  for (const t of TOPICS) P[t.id] = P[t.id].map(x => typeof x === "string" ? k("other", x) : x);
   return P;
 }

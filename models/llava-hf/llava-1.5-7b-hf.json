@@ -1,6 +1,6 @@
 {
   "id": "llava-hf/llava-1.5-7b-hf",
-  "group": "multimodal",
+  "family": "llava",
   "order": 90,
   "trace": true,
   "sources": [

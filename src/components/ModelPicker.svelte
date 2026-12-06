@@ -7,7 +7,7 @@
 <script>
   import { app, loadModel, loadPreset } from "../lib/app.svelte.js";
   import { MODELS, INFO } from "../lib/presets.js";
-  import { GROUPS } from "../lib/modelData.js";
+  import { FAMILIES, MODALITY, modalities } from "../lib/modelData.js";
   import { searchModels } from "../lib/hf.js";
   import ModelList from "./ModelList.svelte";
 
@@ -18,8 +18,8 @@
   const tagsFor = (id, extra = []) => {
     const m = INFO[id], c = m?.config;
     return [
-      ...(c?.vision_config ? [{ k: "mm", text: "多模態" }] : []),
-      ...(c?.quantization_config ? [{ k: "", text: String(c.quantization_config.quant_method).toUpperCase() }] : []),
+      ...(m ? modalities(m).map(x => ({ k: "mod " + x, text: MODALITY[x] })) : []),
+      ...(c?.quantization_config ? [{ k: "q", text: String(c.quantization_config.quant_method).toUpperCase() }] : []),
       ...(app.traceIds.includes(id) ? [{ k: "tr", text: "Trace" }] : []),
       ...(m?.note ? [{ k: "ex", text: "推測 config" }] : []),
       ...extra];
@@ -29,13 +29,13 @@
     const k = q.trim().toLowerCase();
     const showAll = !k || k === app.id.toLowerCase();
     const match = id => showAll || id.toLowerCase().includes(k);
-    const pi = MODELS.filter(m => match(m.id)).map(m => ({ id: m.id, preset: true, group: m.group, tags: tagsFor(m.id) }));
+    const pi = MODELS.filter(m => match(m.id)).map(m => ({ id: m.id, preset: true, family: m.family, tags: tagsFor(m.id) }));
     const traced = app.traceIds.filter(id => !INFO[id] && match(id)).map(id => ({ id, tags: tagsFor(id) }));
     const known = new Set([...MODELS.map(m => m.id), ...app.traceIds]);
     const fromHf = showAll ? [] : hf.filter(m => !known.has(m.id)).map(m => ({ id: m.id, tags: [
       ...(m.pipeline ? [{ k: "", text: m.pipeline }] : []), ...(m.downloads ? [{ k: "", text: "↓ " + fmtN(m.downloads) }] : [])] }));
     return [
-      ...GROUPS.map(g => ({ title: "內建範例 · " + g.title, items: pi.filter(i => i.group === g.id) })),
+      ...FAMILIES.map(g => ({ title: g.title, items: pi.filter(i => i.family === g.id) })),
       { title: "有 Trace 的模型", items: traced },
       { title: "Hugging Face 搜尋", items: fromHf }];
   });

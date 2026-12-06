@@ -11,7 +11,7 @@
  *   --strict                 名稱對不上也算失敗（預設只列出來）
  *
  * 每個模型檢查：
- *   0. 模型檔的格式（id 和路徑一致、group、config…）
+ *   0. 模型檔的格式（id 和路徑一致、family、config…）
  *   1. toSpec / buildGraph 不丟錯
  *   2. validateGraph：節點種類、kind、權重 shape、{i} 變數都有代入、tensor 名稱不重複
  *   2b. 模型檔有 expect.params 時：模板參數量和它相差 < 0.5%（from = template 時要完全相同）

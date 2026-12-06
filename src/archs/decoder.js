@@ -3,6 +3,7 @@
  * 大部分新的 decoder 模型只要在 VARIANTS 加一行就好；結構真的不同時才新增一個架構檔。
  */
 import { root, res, op, grp } from "../lib/graph/ir.js";
+import { k } from "../lib/keypointTopics.js";
 import { attnGrp, gatedMlp, moeGrp, normGrp, embedding, lmHead, layerStack } from "../lib/graph/blocks.js";
 import { fmtBytes, fmtP } from "../lib/format.js";
 
@@ -108,21 +109,21 @@ export default {
     const I = [], T = [], kb = fmtBytes;
     const kind = s.nkv === s.nh ? "MHA" : s.nkv === 1 ? "MQA" : `GQA（${s.nh / s.nkv} 個 Q head 共用 1 組 KV）`;
     // 推論
-    I.push(`${kind}：KV cache 每 token ${kb(kv.perTok)}，32K context ≈ ${kb(kv.perTok * 32768)}${s.nkv < s.nh ? `，是 MHA 的 ${s.nkv}/${s.nh}` : ""}。`
+    I.push(k("mem", `${kind}：KV cache 每 token ${kb(kv.perTok)}，32K context ≈ ${kb(kv.perTok * 32768)}${s.nkv < s.nh ? `，是 MHA 的 ${s.nkv}/${s.nh}` : ""}。`
       + (s.layerTypes && s.sliding ? ` ${s.layerTypes.filter(t => t === "sliding_attention").length} 層是 sliding window ${s.sliding}，這些層的 KV cache 最多只存 ${s.sliding} 個 token。`
-        : s.sliding ? ` sliding window ${s.sliding}：KV cache 最多只存 ${s.sliding} 個 token。` : ""));
-    if (s.moe) I.push(`MoE：每個 token 只算 ${s.moe.k} / ${s.moe.E} 個 expert${s.moe.sharedI ? " + shared expert" : ""}，啟用 ${fmtP(moe.active)}（總參數的 ${(moe.active / moe.total * 100).toFixed(0)}%）；batch 大時不同 token 會用到不同 expert，頻寬需求接近 dense。`);
-    I.push(s.mrope ? `位置編碼是 M-RoPE：head 維度分給時間 / 高 / 寬 ${s.mrope.section.join("/")}，θ = ${s.ropeTheta}，最長 ${s.maxPos}。`
-      : `RoPE θ = ${s.ropeTheta}${s.ropeType ? `，用 ${s.ropeType} 延長 context` : ""}，最長 ${s.maxPos}。`);
-    if (s.finalSoftcap) I.push(`輸出 logit 經過 tanh soft-cap（${s.finalSoftcap}），取樣前的分數不會超過 ±${s.finalSoftcap}。`);
+        : s.sliding ? ` sliding window ${s.sliding}：KV cache 最多只存 ${s.sliding} 個 token。` : "")));
+    if (s.moe) I.push(k("cost", `MoE：每個 token 只算 ${s.moe.k} / ${s.moe.E} 個 expert${s.moe.sharedI ? " + shared expert" : ""}，啟用 ${fmtP(moe.active)}（總參數的 ${(moe.active / moe.total * 100).toFixed(0)}%）；batch 大時不同 token 會用到不同 expert，頻寬需求接近 dense。`));
+    I.push(k("ctx", s.mrope ? `位置編碼是 M-RoPE：head 維度分給時間 / 高 / 寬 ${s.mrope.section.join("/")}，θ = ${s.ropeTheta}，最長 ${s.maxPos}。`
+      : `RoPE θ = ${s.ropeTheta}${s.ropeType ? `，用 ${s.ropeType} 延長 context` : ""}，最長 ${s.maxPos}。`));
+    if (s.finalSoftcap) I.push(k("arch", `輸出 logit 經過 tanh soft-cap（${s.finalSoftcap}），取樣前的分數不會超過 ±${s.finalSoftcap}。`));
     // 訓練
-    if (s.qkNorm) T.push("Q、K 在 RoPE 前各做一次 RMSNorm（QK-Norm），避免 attention logit 變得太大，訓練比較穩定。");
-    if (s.sandwich) T.push("每個 sub-block 前後都有 RMSNorm（sandwich norm），控制 residual 的數值大小。");
-    if (s.attnSoftcap) T.push(`attention logit 用 tanh soft-cap（${s.attnSoftcap}）限制，防止訓練時 logit 爆大。`);
-    if (s.gemma) T.push(`RMSNorm 寫成 × (1 + w)，w 從 0 開始；embedding 乘上 √${s.H}，讓輸入和 hidden state 的大小相近。`);
-    if (s.moe) T.push(`MoE 的 router 要學會分配 token：${s.moe.auxCoef != null ? `負載平衡 loss 係數 ${s.moe.auxCoef}，` : "通常加負載平衡 loss，"}避免少數 expert 被用爆、其他 expert 學不到東西。${s.ffnTypes ? ` 其中 ${s.ffnTypes.filter(f => f === "dense").length} 層是 dense FFN。` : ""}`);
-    T.push(s.tie ? "LM head 和 token embedding 共用同一個矩陣：省參數，輸入和輸出共用同一組梯度。"
-      : `LM head 和 embedding 分開（各 ${fmtP(s.V * s.H)} 參數）。`);
+    if (s.qkNorm) T.push(k("stable", "Q、K 在 RoPE 前各做一次 RMSNorm（QK-Norm），避免 attention logit 變得太大，訓練比較穩定。"));
+    if (s.sandwich) T.push(k("stable", "每個 sub-block 前後都有 RMSNorm（sandwich norm），控制 residual 的數值大小。"));
+    if (s.attnSoftcap) T.push(k("stable", `attention logit 用 tanh soft-cap（${s.attnSoftcap}）限制，防止訓練時 logit 爆大。`));
+    if (s.gemma) T.push(k("stable", `RMSNorm 寫成 × (1 + w)，w 從 0 開始；embedding 乘上 √${s.H}，讓輸入和 hidden state 的大小相近。`));
+    if (s.moe) T.push(k("obj", `MoE 的 router 要學會分配 token：${s.moe.auxCoef != null ? `負載平衡 loss 係數 ${s.moe.auxCoef}，` : "通常加負載平衡 loss，"}避免少數 expert 被用爆、其他 expert 學不到東西。${s.ffnTypes ? ` 其中 ${s.ffnTypes.filter(f => f === "dense").length} 層是 dense FFN。` : ""}`));
+    T.push(k("arch", s.tie ? "LM head 和 token embedding 共用同一個矩陣：省參數，輸入和輸出共用同一組梯度。"
+      : `LM head 和 embedding 分開（各 ${fmtP(s.V * s.H)} 參數）。`));
     return { infer: I, train: T };
   },
 };

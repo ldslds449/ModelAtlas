@@ -1,6 +1,6 @@
 {
   "id": "openai-community/gpt2",
-  "group": "text",
+  "family": "gpt2",
   "order": 150,
   "trace": true,
   "sources": [

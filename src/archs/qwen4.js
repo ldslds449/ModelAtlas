@@ -6,6 +6,7 @@
    - 最後用不寫回的 GR 合併所有 stream，沒有 final norm
    - 所有 RMSNorm 都是 zero-centered：x̂ · (1 + w) */
 import { op, grp, res, par, root } from "../lib/graph/ir.js";
+import { k } from "../lib/keypointTopics.js";
 import { lin, gatedMlp, actName, layerStack } from "../lib/graph/blocks.js";
 import { fmtP, fmtEps, fmtBytes } from "../lib/format.js";
 
@@ -195,20 +196,20 @@ export default {
   keyPoints(s, { kv }) {
     const I = [], T = [], C = 131072, { La, Lg } = kv;
     // 推論
-    I.push(`${s.L} 層裡 ${Lg} 層是 Gated DeltaNet（線性，固定大小的狀態），只有 ${La} 層 ${s.qsa ? "Qwen Sparse Attention" : "Gated Attention"} 需要 KV cache。`);
-    I.push(`128K context 時 KV cache ≈ ${kb(kv.perTok * C)}（每 token ${kb(kv.perTok)}）；如果 ${s.L} 層都是 full attention 會是 ${kb(kv.full * C)}。GDN 另有固定的狀態 ${kb(kv.state)}，不隨長度增加。`);
-    if (s.qsa) I.push(`QSA 讓每個 query 最多看 ${s.qsa.budget} 個 token；技術報告在 1M context 測到 attention prefill 快 7.6×、decode 快 4.9×。`);
-    if (s.moe) I.push(`MoE：${s.moe.E} 個 expert，每個 token 用 ${s.moe.k} 個 + 1 個 shared expert。`);
+    I.push(k("arch", `${s.L} 層裡 ${Lg} 層是 Gated DeltaNet（線性，固定大小的狀態），只有 ${La} 層 ${s.qsa ? "Qwen Sparse Attention" : "Gated Attention"} 需要 KV cache。`));
+    I.push(k("mem", `128K context 時 KV cache ≈ ${kb(kv.perTok * C)}（每 token ${kb(kv.perTok)}）；如果 ${s.L} 層都是 full attention 會是 ${kb(kv.full * C)}。GDN 另有固定的狀態 ${kb(kv.state)}，不隨長度增加。`));
+    if (s.qsa) I.push(k("ctx", `QSA 讓每個 query 最多看 ${s.qsa.budget} 個 token；技術報告在 1M context 測到 attention prefill 快 7.6×、decode 快 4.9×。`));
+    if (s.moe) I.push(k("cost", `MoE：${s.moe.E} 個 expert，每個 token 用 ${s.moe.k} 個 + 1 個 shared expert。`));
     if (s.ple.length) { const t = s.ple.reduce((a, _, i) => a + ngramVocab(s, i) * s.pleDim / ((s.ngram - 1) * s.headsPerNgram), 0);
-      I.push(`第 ${s.ple.join("、")} 層有 N-gram Embedding，查表參數 ${fmtP(t)}。每個 token 只讀幾列，所以表可以放在 CPU 記憶體、非同步預取。`); }
-    if (s.mtp) I.push(`有 ${s.mtp} 層 MTP，可以做 speculative decoding（一次猜好幾個 token 再驗證），會重用 QSA 選出的 token。`);
-    I.push(`Residual 是 ${s.hc} 條 stream，每層之間傳的 hidden state 是 ${s.hc} × ${s.H}。`);
+      I.push(k("mem", `第 ${s.ple.join("、")} 層有 N-gram Embedding，查表參數 ${fmtP(t)}。每個 token 只讀幾列，所以表可以放在 CPU 記憶體、非同步預取。`)); }
+    if (s.mtp) I.push(k("cost", `有 ${s.mtp} 層 MTP，可以做 speculative decoding（一次猜好幾個 token 再驗證），會重用 QSA 選出的 token。`));
+    I.push(k("arch", `Residual 是 ${s.hc} 條 stream，每層之間傳的 hidden state 是 ${s.hc} × ${s.H}。`));
     // 訓練
-    T.push(`Gated Residual（${s.hc} 條 stream）取代 pre-norm；技術報告說 GR 裡的 gate 是訓練穩定性的主要來源。最後由 GR Mixer 合併，沒有 final norm。`);
-    T.push("所有 RMSNorm 都是 zero-centered（× (1 + w)，w 從 0 開始），搭配 weight decay 時增益會被拉回 1 附近。");
-    T.push(`attention 只旋轉前 ${s.rotaryDim} 維（partial RoPE）。`);
-    T.push("優化器（技術報告）：2D 線性權重用 Muon，embedding、n-gram 表、LM head、router 和 GR 的低秩投影用 AdamW。");
-    if (s.mtp) T.push(`MTP 也是額外的訓練目標：每個位置多預測後面 ${s.mtp} 個 token。`);
+    T.push(k("stable", `Gated Residual（${s.hc} 條 stream）取代 pre-norm；技術報告說 GR 裡的 gate 是訓練穩定性的主要來源。最後由 GR Mixer 合併，沒有 final norm。`));
+    T.push(k("stable", "所有 RMSNorm 都是 zero-centered（× (1 + w)，w 從 0 開始），搭配 weight decay 時增益會被拉回 1 附近。"));
+    T.push(k("arch", `attention 只旋轉前 ${s.rotaryDim} 維（partial RoPE）。`));
+    T.push(k("obj", "優化器（技術報告）：2D 線性權重用 Muon，embedding、n-gram 表、LM head、router 和 GR 的低秩投影用 AdamW。"));
+    if (s.mtp) T.push(k("obj", `MTP 也是額外的訓練目標：每個位置多預測後面 ${s.mtp} 個 token。`));
     return { infer: I, train: T };
   },
   sections(s, { yes, attnKind, ffn }) {

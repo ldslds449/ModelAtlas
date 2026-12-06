@@ -62,16 +62,33 @@ export default {
   },
   // 選填：
   kv: s => ({ perTok: 2 * s.L * s.nkv * s.hd * 2, full: 2 * s.L * s.nh * s.hd * 2 }),   // KV cache bytes / token（BF16）
-  // 重點整理分兩個主題；計算量、權重 / 訓練記憶體、視覺 token 數由 src/lib/keypoints.js 自動補上
+  // 重點整理分兩個主題，每點用 k(子分類, 文字) 標子分類（import { k } from "../lib/keypointTopics.js"）
+  //   推論：cost 計算量與速度 · mem 記憶體 · ctx 位置與長度 · arch 結構特色 · vis 視覺 · use 用法
+  //   訓練：mem 記憶體 · tune 微調 · obj 目標與優化器 · stable 穩定性 · arch 結構細節
+  // 計算量、權重 / 訓練記憶體、視覺 token 數由 src/lib/keypoints.js 自動補上
   keyPoints: (s, { kv, total, active, moe }) => ({
-    infer: ["推論相關：KV cache、context 長度、稀疏 / 線性 attention、MoE 啟用量…"],
-    train: ["訓練相關：穩定性設計（QK-Norm、soft-cap、norm 位置）、router 負載平衡、優化器…"],
+    infer: [k("mem", "KV cache 每 token …"), k("ctx", "RoPE θ …、sliding window …")],
+    train: [k("stable", "QK-Norm：…"), k("obj", "router 負載平衡 loss …")],
   }),                                                                                  // 一句話一個重點，術語名稱會自動加上說明
-  sections: (s, { yes, attnKind, ffn }) => [["架構", [["層數", s.L]]]],                // 架構細節表；不給就用通用的
-  dims: s => [["hidden", s.H], ["層數", s.L]],                                         // 摘要最上面的維度；不給就用通用的
-  layers: s => [{ label: "序列混合", cells: [...], legend: { key: { name, color, find } } }], // 每層類型條；通常不用給（見下面）
+  sections: (s, { yes, attnKind, ffn }) => [["架構", [["層數", s.L]]]],                // 摘要「架構細節」分頁的表；不給就用通用的
+  dims: s => [["hidden", s.H], ["層數", s.L]],                                         // 摘要上方「維度」那一排；不給就用通用的。保持精簡（約 6–8 個）
+  layers: s => [{ label: "序列混合", cells: [...], legend: { key: { name, color, find } } }], // 摘要「每層結構」分頁的類型條；通常不用給（見下面）
 };
 ```
+
+### 摘要卡片的版面（`src/components/SummaryCard.svelte`）
+
+為了閱讀不累，摘要分兩層，**新增資訊時放到對應的位置，不要全部攤在最上面**：
+
+1. 永遠看得到：名稱、核對標章、「規模」（參數 / 每 token 啟用 / 權重大小）和「維度」（`dims`）。
+2. 細節分頁，一次只顯示一個（選過的會記住）：
+   - 每層結構：`layers`（或 `src/lib/layers.js` 自動產生）
+   - MoE：有 `s.moe` 才出現（`MoePanel.svelte`）
+   - 量化：有 `quantization_config` 才出現（`quantInfo` 的 `label`、`rows`）
+   - 參數與記憶體：參數分布、各量化格式的權重大小、KV cache（用 `kv`）
+   - 架構細節：`sections`（每區一個小表；值用一般字體，術語自動加說明）
+
+側欄的「重點整理」是 `keyPoints`：推論 / 訓練兩個主題，底下依子分類分組（`src/lib/keypointTopics.js`）。新的一類重點先看能不能放進現有子分類，真的放不下才在 `TOPICS` 加子分類。
 
 ## 3. 圖的 IR（`src/lib/graph/ir.js`）
 
@@ -88,10 +105,10 @@ export default {
 - 名稱裡的變數：`{i}` 層、`{e}` expert、`{j}` `{k}` 其他重複。外層的 `grp` 要設 `rvar` 對應。起點不是 0 的層寫 `{L<起點>+i}`。
 - 每一層種類不同（sliding / full、linear / full attention、某幾層多一個結構）時用 `layerStack(types, makeLayer, {special, prefix, x})`，它會自動把週期合併成「Layer Block × n」，層號也會算好。
 - `from` / `to`：不在主流程上的輸入 / 輸出（例如 DeepStack 送到語言模型某幾層），畫成小標。
-- **每層的類型條**（摘要上的「序列混合 / FFN / 視覺編碼器」）由 `src/lib/layers.js` 從 spec 自動產生：
+- **每層的類型條**（摘要「每層結構」分頁的「序列混合 / FFN / 視覺編碼器」）由 `src/lib/layers.js` 從 spec 自動產生：
   `s.layerTypes`（每層的 attention 種類，例如 `sliding_attention`、`full_attention`、`linear_attention`）、
   `s.ffnTypes`（`"moe"` / `"dense"`，有混合時才需要）、`s.moe`、`s.ple`、`s.vis`。新的層類型要在 `layers.js` 的 `ATTN` 加名稱、顏色和「在圖上看」的 label。
-- **MoE**：spec 的 `s.moe` 要有 `{E, k, I, sharedI, sharedN, sharedGate, router, normTopk, nGroup, topkGroup, scale, auxCoef}`（沒有的填 null），摘要的 MoE 區塊和計算圖會自動用。
+- **MoE**：spec 的 `s.moe` 要有 `{E, k, I, sharedI, sharedN, sharedGate, router, normTopk, nGroup, topkGroup, scale, auxCoef}`（沒有的填 null），摘要的「MoE」分頁和計算圖會自動用。
 - 方塊 label 會用來對應術語（`src/lib/glossary.js` 的 `NODE_TERMS`）：沿用現有的名稱（`Self-Attention`、`MLP`、`MoE`、`RMSNorm`、`LM Head`、`Token Embedding`…）就會自動有 `?` 說明。
 
 常用 block（`src/lib/graph/blocks.js`）：`lin`、`normGrp`、`ropeGrp`、`headSplit`、`attnGrp`、`gatedMlp`、`moeGrp`、`mlp2`、`embedding`、`lmHead`、`layerStack`。新的通用結構請加在這裡，不要寫死在架構檔。
@@ -110,8 +127,9 @@ export default {
    ```json
    {
      "id": "org/name",                  // 和路徑一致
-     "group": "text",                   // text | multimodal | quantized | qwen4（選單分組）
-     "order": 100,                      // 組內順序，選填
+     "family": "qwen3",                 // 模型系列，見 modelData.js 的 FAMILIES（選單分組；新系列先加進去）
+     "modalities": ["text","image"],    // 選填；沒寫時從 config 判斷
+     "order": 100,                      // 系列內順序，選填
      "trace": true,                     // 要不要由 GitHub Actions 產生 trace
      "note": "哪些欄位是推測的",          // 只有 config 不是官方原檔時才寫
      "revision": "<config.json 取自的 commit sha，40 字元；選填但建議寫>",

@@ -1,6 +1,6 @@
 {
   "id": "Qwen/Qwen3.8-Flash-Next",
-  "group": "qwen4",
+  "family": "qwen4",
   "order": 110,
   "trace": true,
   "note": "hidden_size、層數、experts、PLE 位置來自官方 config 的公開摘錄；QSA、GR 數值來自技術報告；moe_intermediate_size = 640 是用官方公布的 125B 總參數、6B 啟用參數反推的；rope_theta 沿用 Qwen3-Next 的 10,000,000；其餘欄位（attention heads、GDN heads、vocab 等）是 Transformers 預設值，未經官方 config 驗證。視覺編碼器用 Transformers 預設值。",

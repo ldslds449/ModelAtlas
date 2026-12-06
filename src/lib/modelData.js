@@ -2,8 +2,9 @@
  * 內建模型資料：models/<org>/<name>.json，一個模型一個檔案。
  *   {
  *     id        Hugging Face 名稱，必須和檔案路徑一致（models/Qwen/Qwen3-0.6B.json → "Qwen/Qwen3-0.6B"）
- *     group     選單分組：text | multimodal | quantized | qwen4
- *     order     同一組裡的排序（小的在前；選填）
+ *     family    模型系列（選單依系列分組）：見下面 FAMILIES
+ *     order     同一系列裡的排序（小的在前；選填）
+ *     modalities 支援的輸入，例如 ["text","image","video","audio"]（選填；沒寫時從 config 判斷，見 modalities()）
  *     trace     GitHub Actions 要不要跑實際 trace（public/graphs）
  *     note      config 裡有推測的數值時，說明哪些是推測的（選填；頁面上會顯示）
  *     revision  config 快照取自的 Hugging Face commit（40 字元 sha；選填）。有寫時 trace 也固定讀這個 commit
@@ -13,13 +14,29 @@
  *   }
  * 網頁用 import.meta.glob 讀（src/lib/presets.js），Node 工具用 tools/models.mjs 讀，兩邊都經過 buildModels。
  */
-export const GROUPS = [
-  { id: "text", title: "語言模型" },
-  { id: "multimodal", title: "多模態" },
-  { id: "quantized", title: "量化" },
-  { id: "qwen4", title: "Qwen4 系列" },
+export const FAMILIES = [
+  { id: "qwen2.5", title: "Qwen2.5" },
+  { id: "qwen3", title: "Qwen3" },
+  { id: "qwen4", title: "Qwen4（實驗）" },
+  { id: "llama", title: "Llama" },
+  { id: "mistral", title: "Mistral / Mixtral" },
+  { id: "gemma", title: "Gemma" },
+  { id: "llava", title: "LLaVA" },
+  { id: "gpt2", title: "GPT-2" },
+  { id: "bert", title: "BERT" },
 ];
-const GROUP_IDS = new Set(GROUPS.map(g => g.id));
+const FAMILY_IDS = new Set(FAMILIES.map(g => g.id));
+export const MODALITY = { text: "文字", image: "圖片", video: "影片", audio: "聲音" };
+
+/** 模型支援的輸入：模型檔有寫 modalities 就用它，否則從 config 判斷（vision_config → 圖片，video token → 影片，audio_config → 聲音） */
+export function modalities(m) {
+  if (m.modalities) return m.modalities;
+  const c = m.config || {}, out = ["text"];
+  if (c.vision_config) out.push("image");
+  if (c.video_token_id != null || c.video_token_index != null) out.push("video");
+  if (c.audio_config || c.audio_token_id != null || c.audio_token_index != null) out.push("audio");
+  return out;
+}
 
 /** 檢查一個模型檔；回傳錯誤訊息陣列（空的代表沒問題） */
 export function modelErrors(m, file) {
@@ -28,7 +45,8 @@ export function modelErrors(m, file) {
   if (!m || typeof m !== "object") return ["不是 JSON 物件"];
   if (!m.id) e.push("沒有 id");
   else if (want && m.id !== want) e.push(`id「${m.id}」和檔案路徑「${want}」不一致`);
-  if (!GROUP_IDS.has(m.group)) e.push(`group 要是 ${[...GROUP_IDS].join(" / ")}，現在是「${m.group}」`);
+  if (!FAMILY_IDS.has(m.family)) e.push(`family 要是 ${[...FAMILY_IDS].join(" / ")}（新系列先加到 FAMILIES），現在是「${m.family}」`);
+  if (m.modalities != null && !(Array.isArray(m.modalities) && m.modalities.every(x => x in MODALITY))) e.push(`modalities 要是 ${Object.keys(MODALITY).join(" / ")} 的陣列`);
   if (!m.config || typeof m.config !== "object") e.push("沒有 config");
   else if (!m.config.model_type) e.push("config 沒有 model_type");
   if (m.trace != null && typeof m.trace !== "boolean") e.push("trace 要是 true / false");
@@ -52,8 +70,8 @@ export function buildModels(files) {
     if (e.length) { errors.push(...e.map(x => [file, x])); continue; }
     MODELS.push(m);
   }
-  const gi = Object.fromEntries(GROUPS.map((g, i) => [g.id, i]));
-  MODELS.sort((a, b) => gi[a.group] - gi[b.group] || (a.order ?? 1e9) - (b.order ?? 1e9) || a.id.localeCompare(b.id));
+  const gi = Object.fromEntries(FAMILIES.map((g, i) => [g.id, i]));
+  MODELS.sort((a, b) => gi[a.family] - gi[b.family] || (a.order ?? 1e9) - (b.order ?? 1e9) || a.id.localeCompare(b.id));
   const PRESETS = Object.fromEntries(MODELS.map(m => [m.id, m.config]));
   const INFO = Object.fromEntries(MODELS.map(m => [m.id, m]));
   return { MODELS, PRESETS, INFO, errors };

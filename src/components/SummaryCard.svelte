@@ -1,4 +1,8 @@
-<!-- 模型摘要：維度（最重要）、量化、參數量與記憶體（收合）、架構細節、和實際權重 / trace 的比對 -->
+<!--
+  模型摘要。為了不要一次攤開太多資訊，分成兩層：
+   1. 永遠看得到：名稱、核對標章、規模（參數 / 啟用 / 權重大小）和主要維度
+   2. 細節分頁（一次只看一個）：每層結構、MoE、量化、參數與記憶體、架構細節；選了哪個會記住
+-->
 <script>
   import { app } from "../lib/app.svelte.js";
   import { paramsOf } from "../lib/model.js";
@@ -27,10 +31,10 @@
     const ms = s.moe ? moeStats(s, list) : null, active = ms ? ms.active : null;
     const size = app.header ? app.header.bytes : list.reduce((a, t) => a + (t.bytes || 0), 0);
     const dt = q ? q.short : app.inferredDtype;
-    const meta = [
-      `${realP != null ? "" : "約 "}${fmtP(realP ?? exp)} 參數`,
-      active != null && `每 token 用 ${fmtP(active)}`,
-      `權重 ${fmtBytes(size)}${app.header ? "" : `（${dt ? dt + "，推定" : "以 BF16 估算"}）`}`].filter(Boolean);
+    const scale = [
+      ["參數", `${realP != null ? "" : "約 "}${fmtP(realP ?? exp)}`, realP != null ? "實際權重檔的參數量" : "由 config 和架構模板推算"],
+      active != null && ["每 token 啟用", fmtP(active), "MoE 每個 token 實際用到的參數"],
+      ["權重大小", fmtBytes(size), app.header ? "實際檔案大小" : dt ? `以 ${dt} 推定` : "以 BF16 估算", app.header ? "" : dt ? `${dt}，推定` : "BF16 估算"]].filter(Boolean);
     // 核對：這張圖是用 config + 架構模板「推算」的，拿實際權重檔 / 實際 trace 的參數量來確認沒畫錯
     const checks = [];
     if (realP != null) checks.push({ src: "Hugging Face 上的實際權重檔", n: realP, extra: realAll - realP });
@@ -45,9 +49,20 @@
     const ctx = [4096, 32768, 131072].filter(n => !s.maxPos || n <= s.maxPos * 1.01);
     if (s.maxPos && !ctx.includes(s.maxPos) && s.maxPos > 4096) ctx.push(s.maxPos);
     const kvRows = kv?.perTok ? ctx.map(n => [n, kv.perTok * n, kv.perTok * n / 2]) : [];
-    return { dims: dimsOf(s), meta, bd, total, verify, sections: detailSections(s), mem, kvRows, kv };
+    return { dims: dimsOf(s), scale, bd, total, verify, sections: detailSections(s), mem, kvRows, kv };
   });
   let vOpen = $state(false);
+  // 細節分頁：沒有 MoE / 量化的模型不顯示那一頁；選過的分頁記在 localStorage
+  const PANES = [["layers", "每層結構"], ["moe", "MoE"], ["quant", "量化"], ["mem", "參數與記憶體"], ["specs", "架構細節"]];
+  const panes = $derived(PANES.filter(([k]) => k === "moe" ? !!s?.moe : k === "quant" ? !!q : true));
+  let pick = $state((() => { try { return localStorage.getItem("summary_pane") || "layers"; } catch (_) { return "layers"; } })());
+  const pane = $derived(panes.some(([k]) => k === pick) ? pick : panes[0]?.[0]);
+  function choose(k) { pick = k; try { localStorage.setItem("summary_pane", k); } catch (_) {} }
+  function key(e, i) {
+    const dd = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (!dd) return;
+    const n = panes[(i + dd + panes.length) % panes.length][0]; choose(n);
+    e.currentTarget.parentElement.querySelector(`[data-k="${n}"]`)?.focus();
+  }
   const kfmt = n => n >= 1024 ? `${Math.round(n / 1024)}K` : n;
 </script>
 
@@ -77,34 +92,59 @@
     </div>
   {/if}
   {#if d}
-    <div class="dims">{#each d.dims as [k, v, tip]}<div title={tip}><span class="k">{k}</span><span class="v">{v}</span></div>{/each}</div>
-    <p class="meta">{d.meta.join(" · ")}</p>
-    <LayerStrip />
-    <MoePanel />
-    {#if q}
-      <div class="quant">
-        <span class="qh">量化：{q.label}</span>
-        <span class="qn">Linear 權重以約 {q.bpw.toFixed(2)} bits / 權重存放（含 scale / zero point）；embedding、norm、{q.skip.length ? q.skip.join("、") + "、" : ""}router 等維持原本精度。計算圖上標 <b>{q.short}</b> 的是被量化的 Linear。</span>
+    <div class="stats">
+      <div class="grp">
+        <span class="gl">規模</span>
+        <div class="row">{#each d.scale as [k, v, tip, sub]}<div class="st big" title={tip}><span class="k">{k}</span><span class="v">{v}</span>{#if sub}<span class="sub">{sub}</span>{/if}</div>{/each}</div>
       </div>
-    {/if}
-    <details class="more">
-      <summary>參數與記憶體</summary>
-      <div class="inner">
-        <ParamBar by={d.bd.by} total={d.total} />
-        <table class="mem">
-          <thead><tr><th>權重格式</th><th>權重大小（估）</th></tr></thead>
-          <tbody>{#each d.mem as m}<tr class:cur={m.cur}><td>{m.label}{m.cur ? "（目前）" : ""}</td><td>{fmtBytes(m.bytes)}</td></tr>{/each}</tbody>
-        </table>
-        {#if d.kvRows.length}
-          <table class="mem">
-            <thead><tr><th>KV cache（batch 1）</th><th>BF16</th><th>FP8</th></tr></thead>
-            <tbody>{#each d.kvRows as [n, a, b]}<tr><td>{kfmt(n)} tokens</td><td>{fmtBytes(a)}</td><td>{fmtBytes(b)}</td></tr>{/each}</tbody>
-          </table>
+      <div class="grp">
+        <span class="gl">維度</span>
+        <div class="row">{#each d.dims as [k, v, tip]}<div class="st" title={tip}><span class="k">{k}</span><span class="v">{v}</span></div>{/each}</div>
+      </div>
+    </div>
+
+    <div class="detail">
+      <div class="seg" role="tablist" aria-label="模型細節">
+        {#each panes as [k, l], i}
+          <button type="button" role="tab" data-k={k} id="sum-tab-{k}" aria-controls="sum-pane" aria-selected={pane === k} tabindex={pane === k ? 0 : -1}
+            onclick={() => choose(k)} onkeydown={e => key(e, i)}>{l}</button>
+        {/each}
+      </div>
+      <div class="pane" id="sum-pane" role="tabpanel" aria-labelledby="sum-tab-{pane}">
+        {#if pane === "layers"}
+          <p class="hint">一格一層，顏色是這一層用的 block 類型；點圖例可以在計算圖上找到那種層。</p>
+          <LayerStrip />
+        {:else if pane === "moe"}
+          <MoePanel />
+        {:else if pane === "quant" && q}
+          <div class="quant">
+            <span class="qh">{q.label}</span>
+            <span class="qn">Linear 權重以約 {q.bpw.toFixed(2)} bits / 權重存放（含 scale / zero point）；embedding、norm、{q.skip.length ? q.skip.join("、") + "、" : ""}router 等維持原本精度。計算圖上標 <b>{q.short}</b> 的是被量化的 Linear。</span>
+          </div>
+          <SpecSections sections={[["量化設定", q.rows]]} />
+        {:else if pane === "mem"}
+          <div class="inner">
+            <h4>參數分布</h4>
+            <ParamBar by={d.bd.by} total={d.total} />
+            <div class="tables">
+              <table class="mem">
+                <thead><tr><th>權重格式</th><th>權重大小（估）</th></tr></thead>
+                <tbody>{#each d.mem as m}<tr class:cur={m.cur}><td>{m.label}{m.cur ? "（目前）" : ""}</td><td>{fmtBytes(m.bytes)}</td></tr>{/each}</tbody>
+              </table>
+              {#if d.kvRows.length}
+                <table class="mem">
+                  <thead><tr><th>KV cache（batch 1）</th><th>BF16</th><th>FP8</th></tr></thead>
+                  <tbody>{#each d.kvRows as [n, a, b]}<tr><td>{kfmt(n)} tokens</td><td>{fmtBytes(a)}</td><td>{fmtBytes(b)}</td></tr>{/each}</tbody>
+                </table>
+              {/if}
+            </div>
+            <p class="note">只量化 Linear 權重，其他維持 16-bit；不含 activation 和框架額外開銷。{d.kv?.state ? `另有固定的線性 attention 狀態 ${fmtBytes(d.kv.state)}。` : ""}</p>
+          </div>
+        {:else}
+          <SpecSections sections={d.sections} />
         {/if}
-        <p class="note">只量化 Linear 權重，其他維持 16-bit；不含 activation 和框架額外開銷。{d.kv?.state ? `另有固定的線性 attention 狀態 ${fmtBytes(d.kv.state)}。` : ""}</p>
       </div>
-    </details>
-    <details class="specs-wrap" open><summary>架構細節</summary><SpecSections sections={q ? [...d.sections, ["量化", q.rows]] : d.sections} /></details>
+    </div>
   {:else if !app.loading}
     <p class="note">沒有 config 可以顯示。</p>
   {/if}
@@ -116,18 +156,33 @@
   .name{font-family:var(--font-mono);font-size:1rem;font-weight:500;overflow-wrap:anywhere}
   .arch{color:var(--muted);font-size:.85rem}
   .qtag{font-size:.72rem;font-weight:700;color:var(--accent);border:1px solid var(--accent);border-radius:4px;padding:0 5px}
-  .dims{display:flex;flex-wrap:wrap;gap:8px 26px}
-  .dims>div{display:flex;flex-direction:column}
-  .k{color:var(--muted);font-size:.75rem}
-  .v{font-family:var(--font-mono);font-size:1rem;font-weight:600;font-variant-numeric:tabular-nums}
-  .meta{margin:0;font-size:.8rem;color:var(--muted)}
-  .quant{display:flex;flex-direction:column;gap:2px;font-size:.82rem;border-left:3px solid var(--accent);padding-left:10px}
+  .stats{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:flex-start}
+  .grp{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .grp+.grp{padding-left:28px;border-left:1px solid var(--line)}
+  .gl{font-size:.68rem;font-weight:600;letter-spacing:.08em;color:var(--muted)}
+  .row{display:flex;flex-wrap:wrap;gap:6px 22px}
+  .st{display:flex;flex-direction:column;min-width:0}
+  .k{color:var(--muted);font-size:.74rem}
+  .v{font-family:var(--font-mono);font-size:.98rem;font-weight:600;font-variant-numeric:tabular-nums}
+  .st.big .v{font-size:1.15rem}
+  .sub{font-size:.68rem;color:var(--muted)}
+  @media (max-width:700px){ .grp+.grp{padding-left:0;border-left:0;padding-top:10px;border-top:1px solid var(--line);width:100%} }
+  .detail{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .seg{display:flex;flex-wrap:wrap;gap:2px;padding:4px;background:var(--bg);border-bottom:1px solid var(--line)}
+  .seg button{background:none;border:0;border-radius:6px;padding:5px 12px;font-size:.82rem;color:var(--muted);cursor:pointer}
+  .seg button:hover{color:var(--fg)}
+  .seg button[aria-selected=true]{background:var(--panel);color:var(--fg);font-weight:600;box-shadow:0 0 0 1px var(--line)}
+  .seg button:focus-visible{outline:2px solid var(--accent)}
+  .pane{padding:12px 14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+  .hint{margin:0;font-size:.76rem;color:var(--muted)}
+  .quant{display:flex;flex-direction:column;gap:4px;font-size:.84rem;line-height:1.6;max-width:72ch}
   .qh{font-weight:600}
   .qn{color:var(--muted)}
-  .more>summary,.specs-wrap>summary{cursor:pointer;font-size:.85rem;color:var(--muted);width:fit-content}
-  .inner{display:flex;flex-direction:column;gap:10px;margin-top:8px}
-  .mem{border-collapse:collapse;font-size:.8rem;width:fit-content;max-width:100%}
-  .mem th,.mem td{padding:2px 14px 2px 0;text-align:left;font-variant-numeric:tabular-nums}
+  .inner{display:flex;flex-direction:column;gap:10px}
+  h4{margin:0;font-size:.76rem;color:var(--muted);font-weight:600}
+  .tables{display:flex;flex-wrap:wrap;gap:12px 40px;align-items:flex-start}
+  .mem{border-collapse:collapse;font-size:.82rem;width:fit-content;max-width:100%}
+  .mem th,.mem td{padding:3px 16px 3px 0;text-align:left;font-variant-numeric:tabular-nums}
   .mem th{color:var(--muted);font-weight:500;border-bottom:1px solid var(--line)}
   .mem tr.cur td{color:var(--accent);font-weight:600}
   .vb{all:unset;cursor:pointer;font-size:.74rem;border:1px solid currentColor;border-radius:10px;padding:0 8px;line-height:1.6}

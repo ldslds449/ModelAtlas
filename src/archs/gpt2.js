@@ -1,5 +1,6 @@
 /* GPT-2：learned 位置 embedding、Pre-LN、Conv1D（權重轉置）、c_attn 一次算出 QKV */
 import { root, res, op, par, grp } from "../lib/graph/ir.js";
+import { k } from "../lib/keypointTopics.js";
 import { attnGrp, mlp2, normGrp, embedding } from "../lib/graph/blocks.js";
 import { fmtBytes } from "../lib/format.js";
 
@@ -29,8 +30,8 @@ export default {
   },
   kv: s => ({ perTok: 2 * s.L * s.nkv * s.hd * 2, full: 2 * s.L * s.nh * s.hd * 2 }),
   keyPoints: (s, { kv }) => ({
-    infer: [`MHA：KV cache 每 token ${fmtBytes(kv.perTok)}。`, `學習式絕對位置，只有 ${s.maxPos} 個位置，不能超過這個長度。`],
-    train: ["Pre-LN：LayerNorm 在 attention / MLP 前面，最後再一個 ln_f，比原始 Transformer 的 Post-LN 好訓練。",
-      "Linear 用 Conv1D 實作，權重是 [in, out]（轉置過），轉換 checkpoint 時要注意。", "LM head 與 wte 共用同一個矩陣。"],
+    infer: [k("mem", `MHA：KV cache 每 token ${fmtBytes(kv.perTok)}。`), k("ctx", `學習式絕對位置，只有 ${s.maxPos} 個位置，不能超過這個長度。`)],
+    train: [k("stable", "Pre-LN：LayerNorm 在 attention / MLP 前面，最後再一個 ln_f，比原始 Transformer 的 Post-LN 好訓練。"),
+      k("arch", "Linear 用 Conv1D 實作，權重是 [in, out]（轉置過），轉換 checkpoint 時要注意。"), k("arch", "LM head 與 wte 共用同一個矩陣。")],
   }),
 };

@@ -6,12 +6,14 @@
   import RichText from "./RichText.svelte";
 
   const points = $derived.by(() => { try { return app.spec && app.graph ? keyPoints(app.spec, app.graph, app.cfg) : null; } catch (e) { console.error(e); return null; } });
-  // 兩個主題一起切術語：每個術語在整個側欄只標第一次
+  // 依主題 → 子分類分組；全部一起切術語，每個術語在整個側欄只標第一次（照顯示順序）
   const parts = $derived.by(() => {
     if (!points) return [];
-    const all = splitMany(TOPICS.flatMap(t => points[t.id]));
+    const tree = TOPICS.map(t => ({ ...t, groups: t.subs.map(([id, title]) => ({ id, title, items: points[t.id].filter(p => p.sub === id) })).filter(g => g.items.length) }))
+      .filter(t => t.groups.length);
+    const all = splitMany(tree.flatMap(t => t.groups.flatMap(g => g.items.map(p => p.text))));
     let i = 0;
-    return TOPICS.map(t => ({ ...t, items: points[t.id].map(() => all[i++]) })).filter(t => t.items.length);
+    return tree.map(t => ({ ...t, groups: t.groups.map(g => ({ ...g, items: g.items.map(() => all[i++]) })) }));
   });
   const used = $derived(TERMS.filter(t => applies(t, app.spec)));
 </script>
@@ -25,7 +27,12 @@
     {#each parts as t}
       <section class="topic">
         <h3>{t.title}</h3>
-        <ul class="keys">{#each t.items as p}<li><RichText parts={p} /></li>{/each}</ul>
+        {#each t.groups as g}
+          <div class="sub">
+            <h4>{g.title}</h4>
+            <ul class="keys">{#each g.items as p}<li><RichText parts={p} /></li>{/each}</ul>
+          </div>
+        {/each}
       </section>
     {/each}
     {#if app.spec?.family === "qwen4"}<p class="note">說明依 Qwen3.8-Flash-Next 技術報告；數字由目前的 config 計算。</p>{/if}
@@ -41,8 +48,10 @@
   @media (min-width:1180px){ .notes{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto} }
   .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}
   h2{font-size:.9rem;margin:0;font-weight:600}
-  .topic{display:flex;flex-direction:column;gap:5px}
-  h3{font-size:.75rem;letter-spacing:.06em;color:var(--muted);font-weight:600;margin:0;padding-bottom:3px;border-bottom:1px solid var(--line)}
+  .topic{display:flex;flex-direction:column;gap:8px}
+  .sub{display:flex;flex-direction:column;gap:3px}
+  h4{font-size:.74rem;font-weight:600;margin:0;color:var(--muted);letter-spacing:.04em}
+  h3{font-size:.84rem;color:var(--accent);font-weight:700;margin:0;padding-bottom:3px;border-bottom:2px solid color-mix(in srgb,var(--accent) 35%,var(--line))}
   .keys{margin:0;padding-left:18px;font-size:.84rem;display:flex;flex-direction:column;gap:6px}
   .used{display:flex;flex-direction:column;gap:5px;border-top:1px solid var(--line);padding-top:8px}
   .chips{display:flex;flex-wrap:wrap;gap:5px}

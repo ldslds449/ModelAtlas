@@ -7,7 +7,7 @@
  *     spec(c, cfg, {mt, arch, warnings}) → s     c 是合併過 text_config 的 config
  *     build(s) → 圖（src/lib/graph/ir.js 的節點）
  *     kv?(s) → {perTok, full, ...}               KV cache（bf16、每 token 的 bytes）
- *     keyPoints?(s, {kv, graph, total, active, moe}) → {infer: [], train: []}   重點整理（推論 / 訓練）
+ *     keyPoints?(s, {kv, graph, total, active, moe}) → {infer: [], train: []}   重點整理（推論 / 訓練），每點用 k(子分類, 文字)，子分類見 lib/keypointTopics.js
  *     layers?(s) → 每層類型條（預設由 src/lib/layers.js 從 s.layerTypes / s.ffnTypes 產生）
  *     sections?(s, helpers) → [[標題, [[k, v], ...]], ...]   架構細節（不給就用通用的）
  *   }

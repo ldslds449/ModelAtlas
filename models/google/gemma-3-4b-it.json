@@ -1,6 +1,6 @@
 {
   "id": "google/gemma-3-4b-it",
-  "group": "multimodal",
+  "family": "gemma",
   "order": 100,
   "trace": true,
   "sources": [

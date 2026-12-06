@@ -1,6 +1,6 @@
 {
   "id": "Qwen/Qwen2.5-VL-7B-Instruct",
-  "group": "multimodal",
+  "family": "qwen2.5",
   "order": 70,
   "trace": true,
   "sources": [

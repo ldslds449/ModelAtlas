@@ -1,6 +1,6 @@
 {
   "id": "Qwen/Qwen3-30B-A3B",
-  "group": "text",
+  "family": "qwen3",
   "order": 55,
   "trace": true,
   "sources": [
