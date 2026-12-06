@@ -1,19 +1,22 @@
-<!-- 圖解外框：統一的 SVG 樣式（顏色都用主題 token，深色模式自動跟著變）。 -->
+<!-- 圖解外框：統一的 SVG 樣式（顏色都用主題 token，深色模式自動跟著變）。title 是圖上方的小標題（一個術語有多張圖時用）；caption 可以用 $...$ 寫 LaTeX；圖裡的數學標籤用 Tex.svelte。 -->
 <script>
-  let { viewBox = "0 0 320 140", caption = "", label = "", children } = $props();
+  import MathText from "../MathText.svelte";
+  let { viewBox = "0 0 320 140", title = "", caption = "", label = "", children } = $props();
 </script>
 
 <figure>
-  <svg {viewBox} role="img" aria-label={label || caption}>
+  {#if title}<div class="ttl">{title}</div>{/if}
+  <svg {viewBox} role="img" aria-label={label || caption.replace(/\$/g, "")}>
     <defs><marker id="dga" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--edge)" /></marker></defs>
     {@render children()}
   </svg>
-  {#if caption}<figcaption>{caption}</figcaption>{/if}
+  {#if caption}<figcaption><MathText text={caption} /></figcaption>{/if}
 </figure>
 
 <style>
   figure{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 10px 6px}
   svg{display:block;width:100%;height:auto;max-height:220px;overflow:visible}
+  .ttl{font-size:.74rem;font-weight:600;color:var(--fg);margin-bottom:6px}
   figcaption{font-size:.72rem;color:var(--muted);margin-top:4px;text-align:center}
   svg :global(text){font-family:var(--font-body);font-size:10px;fill:var(--fg)}
   svg :global(.m){fill:var(--muted);font-size:9px}

@@ -141,7 +141,28 @@ export default {
    - `expect.params` 優先用可靠來源：trace 的 `num_params`、safetensors header、官方公布的數字，`from` 寫 `trace` / `header` / `official`。都沒有時才用模板算出的值，`from` 寫 `template`（之後模板有任何變動都會被 `npm run check` 抓到）。
    - 官方數值和模板不一致時，**不要改 expect 去配合模板**，要修模板。
 2. **trace**：`"trace": true` 後 push，GitHub Actions 會產生 `public/graphs/<org>__<name>.json`。本機：`python tools/trace_model.py org/name`（Hub 沒有 config 時會自動改用模型檔的 `config`）或 `python tools/trace_model.py --config models/org/name.json`。
-3. **術語**：新概念（新的 attention、新的 norm…）在 `src/lib/glossary.js` 的 `TERMS` 加一筆，並在 `NODE_TERMS` 對應方塊 label。格式見檔案開頭的註解。如果是「有得選」的設計，也在 `src/lib/tradeoffs.js` 加上優缺點（`{vs, pros, cons}`）。
+3. **術語**：新概念（新的 attention、新的 norm…）在 `src/lib/glossary.js` 的 `TERMS` 加一筆，並在 `NODE_TERMS` 對應方塊 label。格式見檔案開頭的註解。
+   一個術語分散在三個檔案，**每一筆都要四樣齊全**（`npm run check` 會檢查）：
+
+   | 欄位 | 檔案 | 寫什麼 |
+   |---|---|---|
+   | `plain`（為什麼需要它） | `src/lib/glossaryIntro.js` | 先講**原本遇到什麼問題**或**它拿來做什麼**，再用一個生活化的比喻讓完全不懂的人也能懂。不要一開頭就丟公式或縮寫 |
+   | `what` + `formula`（怎麼做） | `src/lib/glossary.js` | 帶入公式，重點是**為什麼這樣設計**：每一項在解決上面哪個問題、拿掉會怎樣 |
+   | 優缺點 `{vs, pros, cons}` | `src/lib/tradeoffs.js` | 和誰比（`vs`）、好處、代價。每個術語都要有，不只是「有得選」的設計 |
+   | `uses`（用途 / 常見在哪裡） | `src/lib/glossaryIntro.js` | 實際用在哪些模型、哪些情境 |
+
+   卡片上的順序就是讀者的閱讀順序：**為什麼需要它 → 公式和設計 → 優缺點 → 用途 → 這個模型的參數**。寫作原則：
+   - **以完全不懂的人為準**：第一次出現的名詞要先白話解釋（例如「hidden 向量 = 模型內部代表一個 token 的一串數字」），不要假設讀者知道 attention、softmax。
+   - 一句話一個重點，用具體數字舉例（「8 個 query head 共用 2 個 KV head」比「減少 KV head 數」好懂）。
+   - 能畫圖就畫圖（`diagram`，見下面）。只有真的沒有空間結構可畫的概念才省略，`npm run check` 會列出沒有圖解的術語。
+   - **數學式用 LaTeX**（KaTeX）：`summary`、`what`、`formula`、`notes`、優缺點裡都可以寫 `$...$`（行內）或 `$$...$$`（獨立一行）。反斜線多的字串用 ``String.raw`...` ``，例如 ``String.raw`$\mathrm{softmax}(QK^\top/\sqrt{d})V$` ``。
+   - `formula` 每一行：整行是 `$...$` 時用 display 排版；後面隔**兩個以上空白**可以接一段說明（說明裡也能有 `$...$`）。例：``String.raw`$\beta=\sigma(W_\beta x)$    寫入強度` ``。
+   - 寫錯的式子不會讓頁面壞掉（KaTeX 會用紅字顯示原文），但改完請打開術語總覽確認沒有紅字。
+   - **圖解**（`diagram`，`src/components/diagrams/` 的 SVG，在 `Diagram.svelte` 的 `MAP` 註冊）：圖要畫「機制」（資料怎麼流、形狀怎麼變），不是把文字放進方框。
+     **一個術語可以有多張圖**（`diagram: ["gdn-memory", "gdn-rw", …]`）：概念有好幾個步驟時，一張圖講一件事，照閱讀順序排，最後一張放「合起來」的總覽（例：Gated DeltaNet 是「記憶放在哪」→「怎麼存、怎麼讀」→「為什麼要 delta rule（貓→狗的例子）」→「gate 讓舊記憶淡掉」→ 完整流程）。多張圖時每張給 `Figure` 一個 `title`。
+     用具體的小例子（同一個 key 先存貓再存狗、6 個 vs 12 個 token）比只畫符號直白；符號流程圖放在最後，讀者已經懂每一步時再看。`caption` 用一兩句話說圖在講什麼。顏色用 `Figure.svelte` 的 class（`attn`、`mlp`、`norm`、`emb`、`rope`…），深色模式會自動跟著變。
+     有上下標或數學符號的標籤用 `<Tex x y anchor tex>`（KaTeX，位置和 `<text>` 一樣給基線），不要用 `W_gate`、`t₄` 這種純文字；`caption` 也可以寫 `$...$`。
+     方框要留夠寬度給文字（`Tex` 字比 `<text>` 大），畫完在術語總覽淺色 / 深色都看一次，確認文字沒有超出框、標籤沒有疊在線上、右邊沒有被裁掉。
 
 ## 6. 驗證（一定要做）
 

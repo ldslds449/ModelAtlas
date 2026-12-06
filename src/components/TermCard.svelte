@@ -6,6 +6,7 @@
   import { app, focusGraph, canFind, openTerm } from "../lib/app.svelte.js";
   import { termParams, TERM_BY_ID } from "../lib/glossary.js";
   import Formula from "./Formula.svelte";
+  import MathText from "./MathText.svelte";
   import Diagram from "./diagrams/Diagram.svelte";
 
   let { term, variant = "full", headingLevel = 3 } = $props();
@@ -20,14 +21,25 @@
     {#if term.abbr}<span class="abbr">{term.abbr}</span>{/if}
     {#if variant === "full"}<span class="cat">{term.cat}</span>{/if}
   </header>
-  <p class="summary">{term.summary}</p>
+  <p class="summary"><MathText text={term.summary} /></p>
 
   {#if variant === "full"}
-    {#if term.diagram}<Diagram name={term.diagram} />{/if}
-    <p>{term.what}</p>
+    {#if term.plain}
+      <section class="plain">
+        <h4>為什麼需要它</h4>
+        <p><MathText text={term.plain} /></p>
+      </section>
+    {/if}
+    {#if term.diagram}<div class="figs">{#each [term.diagram].flat() as d (d)}<Diagram name={d} />{/each}</div>{/if}
+    <section>
+      <h4>怎麼做：公式和設計</h4>
+      <p><MathText text={term.what} /></p>
+    </section>
     <Formula lines={term.formula} />
   {/if}
 
+
+{#snippet modelBlock()}
   {#if params && params.length}
     <section class="model">
       <h4>這個模型 <span class="mono">{app.id}</span></h4>
@@ -36,20 +48,29 @@
       </dl>
     </section>
   {/if}
+{/snippet}
+  {#if variant === "brief"}{@render modelBlock()}{/if}
 
   {#if variant === "full"}
     {#if term.tradeoff}
       <section class="to">
         <h4>優缺點{#if term.tradeoff.vs}<span class="vs">（相對於 {term.tradeoff.vs}）</span>{/if}</h4>
         <div class="pc">
-          <div class="pro"><b>優點</b><ul>{#each term.tradeoff.pros as x}<li>{x}</li>{/each}</ul></div>
-          <div class="con"><b>缺點</b><ul>{#each term.tradeoff.cons as x}<li>{x}</li>{/each}</ul></div>
+          <div class="pro"><b>優點</b><ul>{#each term.tradeoff.pros as x}<li><MathText text={x} /></li>{/each}</ul></div>
+          <div class="con"><b>缺點</b><ul>{#each term.tradeoff.cons as x}<li><MathText text={x} /></li>{/each}</ul></div>
         </div>
       </section>
     {/if}
+    {#if term.uses?.length}
+      <section>
+        <h4>用途 / 常見在哪裡</h4>
+        <ul>{#each term.uses as u}<li><MathText text={u} /></li>{/each}</ul>
+      </section>
+    {/if}
+    {@render modelBlock()}
     {#if term.notes?.length}
       <h4>補充</h4>
-      <ul>{#each term.notes as n}<li>{n}</li>{/each}</ul>
+      <ul>{#each term.notes as n}<li><MathText text={n} /></li>{/each}</ul>
     {/if}
     {#if related.length || findable}
       <footer>
@@ -65,6 +86,7 @@
 </article>
 
 <style>
+  .figs{display:flex;flex-direction:column;gap:10px}
   .tc{display:flex;flex-direction:column;gap:8px;font-size:.84rem;min-width:0}
   header{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
   .name{margin:0;font-size:1rem;font-weight:600}
@@ -93,4 +115,7 @@
   .link:hover{text-decoration:underline}
   .link:focus-visible{outline:2px solid var(--accent)}
   .hint{font-size:.74rem;color:var(--muted)}
+  section{display:flex;flex-direction:column;gap:4px}
+  .plain{background:color-mix(in srgb,var(--accent) 7%,var(--panel));border:1px solid color-mix(in srgb,var(--accent) 25%,var(--line));border-radius:6px;padding:8px 10px}
+  .plain p{line-height:1.7}
 </style>

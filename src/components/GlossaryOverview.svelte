@@ -11,7 +11,7 @@
     if (onlyThis && !applies(t, app.spec)) return false;
     if (!q.trim()) return true;
     const k = norm(q.trim());
-    return [t.name, t.abbr, t.summary, t.what, ...t.aliases].some(x => x && norm(x).includes(k));
+    return [t.name, t.abbr, t.summary, t.plain, t.what, ...(t.uses || []), ...t.aliases].some(x => x && norm(x).includes(k));
   }));
   const groups = $derived(CATEGORIES.map(c => [c, list.filter(t => t.cat === c)]).filter(([, l]) => l.length));
   $effect(() => { if (app.overview && panel) panel.focus(); });

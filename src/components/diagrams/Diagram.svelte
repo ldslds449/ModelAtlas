@@ -1,4 +1,4 @@
-<!-- 依名稱選擇圖解（glossary.js 的 diagram 欄位） -->
+<!-- 依名稱選擇圖解（glossary.js 的 diagram 欄位；一個術語可以有多張，diagram 寫成陣列） -->
 <script>
   import Attention from "./Attention.svelte";
   import Gqa from "./Gqa.svelte";
@@ -14,8 +14,31 @@
   import Gr from "./Gr.svelte";
   import Ngram from "./Ngram.svelte";
   import Patch from "./Patch.svelte";
+  import Mla from "./Mla.svelte";
+  import Softcap from "./Softcap.svelte";
+  import GatedAttn from "./GatedAttn.svelte";
+  import QkNorm from "./QkNorm.svelte";
+  import PartialRope from "./PartialRope.svelte";
+  import AbsPos from "./AbsPos.svelte";
+  import RmsNorm from "./RmsNorm.svelte";
+  import Embedding from "./Embedding.svelte";
+  import LmHead from "./LmHead.svelte";
+  import Tied from "./Tied.svelte";
+  import Mlm from "./Mlm.svelte";
+  import Projector from "./Projector.svelte";
+  import WindowAttn from "./WindowAttn.svelte";
+  import DeepStack from "./DeepStack.svelte";
+  import Mtp from "./Mtp.svelte";
+  import Quant from "./Quant.svelte";
+  import Muon from "./Muon.svelte";
+  import GdnMemory from "./GdnMemory.svelte";
+  import GdnRw from "./GdnRw.svelte";
+  import GdnDelta from "./GdnDelta.svelte";
+  import GdnGate from "./GdnGate.svelte";
   const MAP = { attention: Attention, gqa: Gqa, kvcache: KvCache, mask: Mask, delta: Delta, qsa: Qsa, rope: Rope, mrope: Mrope,
-    glu: Glu, moe: Moe, prepost: PrePost, gr: Gr, ngram: Ngram, patch: Patch };
+    glu: Glu, moe: Moe, prepost: PrePost, gr: Gr, ngram: Ngram, patch: Patch, mla: Mla,
+    "softcap": Softcap, "gated-attn": GatedAttn, "qknorm": QkNorm, "partial-rope": PartialRope, "abspos": AbsPos, "rmsnorm": RmsNorm, "embedding": Embedding, "lmhead": LmHead, "tied": Tied, "mlm": Mlm, "projector": Projector, "window-attn": WindowAttn, "deepstack": DeepStack, "mtp": Mtp, "quant": Quant, "muon": Muon,
+    "gdn-memory": GdnMemory, "gdn-rw": GdnRw, "gdn-delta": GdnDelta, "gdn-gate": GdnGate };
   let { name } = $props();
   const C = $derived(MAP[name]);
 </script>

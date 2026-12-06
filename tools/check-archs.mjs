@@ -25,6 +25,7 @@ import { loadModels } from "./models.mjs";
 import { toSpec, buildGraph, paramsOf, expectedTensors } from "../src/lib/model.js";
 import { validateGraph } from "../src/lib/graph/ir.js";
 import { quantInfo, logicalize } from "../src/lib/quant.js";
+import { TERMS } from "../src/lib/glossary.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const GRAPHS = path.join(ROOT, "public/graphs");
@@ -136,6 +137,22 @@ if (opt.hf) {
     if (!INFO[id]) { console.error(C.bad(`models/ 裡沒有 ${id}`)); failed++; continue; }
     check(id, INFO[id].config, header, INFO[id].expect);
   }
+  if (!opt.ids.length) checkGlossary();
 }
+// 術語：每一筆都要有「為什麼需要它」「優缺點」「用途」，有 diagram 的要真的有註冊
+function checkGlossary() {
+  const mapSrc = fs.readFileSync(path.join(ROOT, "src/components/diagrams/Diagram.svelte"), "utf8").match(/const MAP = \{([\s\S]*?)\};/)[1];
+  const diagrams = new Set([...mapSrc.matchAll(/"?([\w-]+)"?\s*:/g)].map(m => m[1]));
+  const bad = [];
+  for (const t of TERMS) {
+    const miss = ["plain", "uses", "tradeoff", "what"].filter(k => !t[k]);
+    if (miss.length) bad.push(`${t.id}：缺 ${miss.join("、")}`);
+    for (const d of [t.diagram || []].flat()) if (!diagrams.has(d)) bad.push(`${t.id}：diagram "${d}" 沒有在 Diagram.svelte 註冊`);
+  }
+  const noFig = TERMS.filter(t => !t.diagram).map(t => t.id);
+  if (bad.length) { console.log(`${C.bad("✗")} 術語`); for (const b of bad) console.log("    " + C.bad("✗ " + b)); failed++; }
+  else console.log(`${C.ok("✓")} 術語 ${TERMS.length} 筆` + (noFig.length ? C.dim(`（沒有圖解：${noFig.join(", ")}）`) : ""));
+}
+
 console.log(failed ? C.bad(`\n${failed} 個模型沒通過`) : C.ok("\n全部通過"));
 process.exit(failed ? 1 : 0);

@@ -1,6 +1,6 @@
 /*
  * 術語的優缺點：選擇這個設計（相對於常見的替代方案）的好處和代價。
- * 只給「有得選」的設計；Residual、Token Embedding 這種每個模型都有的就不放。
+ * 每個術語都要有：講解的順序是「為什麼需要（glossary 的 plain）→ 怎麼做（what / formula）→ 優缺點 → 用途」。
  * key 是 glossary.js 裡 TERMS 的 id。vs：拿來比較的對象（顯示在標題旁）。
  */
 export const TRADEOFFS = {
@@ -13,6 +13,25 @@ export const TRADEOFFS = {
     vs: "MHA / MQA",
     pros: ["KV cache 和 decode 讀取的頻寬按 nkv / nh 縮小，長 context、大 batch 推論省很多", "品質接近 MHA，比 MQA（只有 1 組 KV）穩定"],
     cons: ["K、V 的表達能力比 MHA 少，KV heads 太少時品質會掉", "tensor parallel 切 head 時，KV heads 數量限制了能切幾份（不夠時要複製）"],
+  },
+  mla: {
+    vs: "GQA / MHA",
+    pros: ["KV cache 比 GQA 還小很多（DeepSeek-V3 約是 MHA 的 1/71），長 context、大 batch 的推論成本大降", "展開後每個 head 仍有不同的 K、V，論文報告品質不輸 MHA，比 GQA 好"],
+    cons: ["結構複雜：RoPE 要拆成獨立的一段、要用矩陣吸收才省得到計算，推論框架需要專門的 kernel", "decode 時要在 latent 空間做比較多的矩陣乘法，算力需求比 GQA 高（用算力換頻寬）"],
+  },
+  residual: {
+    vs: "沒有 residual 的深層網路",
+    pros: ["很深的網路也能訓練：資訊和梯度都有一條直通的路，不會一層層衰減", "每層只需要學「修改量」，學不好時至少不會把原本的資訊弄壞"],
+    cons: ["每層的輸出一直加上去，數值會越來越大，需要 norm（或 Gated Residual 這類設計）控制", "所有層共用同一條 residual stream，寬度固定，資訊可能互相擠壓"],
+  },
+  embedding: {
+    vs: "one-hot 編碼",
+    pros: ["把幾萬到幾十萬個 token 壓成幾千維的向量，意思相近的 token 向量也相近", "只是查表，幾乎不用計算"],
+    cons: ["詞表越大表越大（例如 15 萬 × 4096 ≈ 6 億參數），小模型裡佔很大比例", "很少出現的 token 學得不好；換 tokenizer 就得重新訓練"],
+  },
+  lmhead: {
+    pros: ["一次就替詞表裡所有 token 打分，取樣、beam search 都直接用", "和 embedding 共用權重時不增加參數"],
+    cons: ["詞表很大時是一個很寬的矩陣乘法，在小模型裡佔不少計算和記憶體", "訓練時 logits 的大小是 序列長度 × 詞表，很吃 activation 記憶體"],
   },
   kvcache: {
     vs: "每一步重算全部",

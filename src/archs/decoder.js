@@ -47,6 +47,8 @@ export default {
       eps: c.rms_norm_eps ?? c.layer_norm_eps ?? c.norm_eps ?? 1e-6,
       ropeTheta: c.rope_theta ?? c.rope_parameters?.rope_theta ?? 10000, ropeType: c.rope_scaling?.rope_type || c.rope_scaling?.type || null,
       qkvBias: c.attention_bias ?? !!v.qkvBias, oBias: c.attention_bias ?? false, mlpBias: c.mlp_bias ?? false,
+      // MLA（DeepSeek-V2/V3 等）：KV 先壓成低秩的 latent；通用模板還是畫成一般 attention，這裡只記下維度給術語說明用
+      mla: c.kv_lora_rank ? { kvRank: c.kv_lora_rank, qRank: c.q_lora_rank ?? null, rope: c.qk_rope_head_dim ?? 64, nope: c.qk_nope_head_dim ?? 128, v: c.v_head_dim ?? 128 } : null,
       qkNorm: !!v.qkNorm, tie: c.tie_word_embeddings ?? cfg.tie_word_embeddings ?? true,
       sliding: (c.sliding_window && c.use_sliding_window !== false) ? c.sliding_window : null,
       gemma: !!v.gemma, sandwich: !!v.sandwich,

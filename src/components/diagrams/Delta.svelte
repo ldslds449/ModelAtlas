@@ -1,14 +1,18 @@
+<!-- GDN 圖 5：一個 token 的完整流程：衰減 → 讀舊值算差 → 只寫入差 → 讀出 -->
 <script>
   import Figure from "./Figure.svelte";
-  const steps = [["S₍t−1₎", "b"], ["× α", "b norm"], ["S̃", "b"], ["e = v − S̃ᵀk", "b attn"], ["+ β·k eᵀ", "b attn"], ["S_t", "b"]];
+  import Tex from "./Tex.svelte";
+  const steps = [["S_{t-1}", "b", "上一步的記憶"], ["\\times\\,\\alpha", "b norm", "① 整體衰減"], ["\\tilde S", "b", "淡掉後的記憶"],
+    ["e=v-\\tilde S^\\top k", "b attn", "② 用 k 讀出舊值，算差"], ["+\\,\\beta\\,k\\,e^\\top", "b attn", "③ 只把差寫回去"], ["S_t", "b", "④ 輸出 y = Sₜᵀ q"]];
 </script>
-<Figure viewBox="0 0 320 112" caption="每個 token：舊狀態先衰減，再只寫入「新值和目前記得的值」的差（delta rule）；輸出 y = S_tᵀ q">
-  {#each steps as [t, cls], i}
+<Figure viewBox="0 0 320 128" title="合起來：一個 token 的完整流程"
+  caption={"每個 token 依序做這四步；所有運算只用到固定大小的 $S$，和前面有幾個 token 無關"}>
+  {#each steps as [t, cls, label], i}
     {@const x = 4 + (i % 3) * 108}
-    {@const y = i < 3 ? 14 : 70}
-    <rect class={cls} x={x} y={y} width="96" height="28" rx="5" /><text x={x + 48} y={y + 18} text-anchor="middle" class="mono">{t}</text>
+    {@const y = i < 3 ? 10 : 76}
+    <rect class={cls} x={x} y={y} width="96" height="28" rx="5" /><Tex x={x + 48} y={y + 18} anchor="middle" tex={t} />
+    <text x={x + 48} y={y + 42} text-anchor="middle" class="m">{label}</text>
     {#if i % 3 < 2}<path class="arr" d="M {x + 96} {y + 14} h 12" />{/if}
   {/each}
-  <path class="arr" d="M 268 42 V 52 H 52 V 70" />
-  <text x="160" y="65" text-anchor="middle" class="m">用 key 讀出舊值</text>
+  <path class="arr" d="M 304 38 V 64 H 52 V 76" />
 </Figure>
