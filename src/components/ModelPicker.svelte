@@ -31,7 +31,8 @@
   let recent = $state((() => { try { const r = JSON.parse(localStorage.getItem(RECENT_KEY)); return Array.isArray(r) ? r.filter(x => typeof x === "string").slice(0, RECENT_MAX) : []; } catch (_) { return []; } })());
   $effect(() => {
     const id = app.id;
-    if (!app.graph || !id || untrack(() => recent[0]) === id) return;
+    // 本機檔案不記（名稱是檔名，點了也開不回來）
+    if (!app.graph || !id || app.configSrc === "local" || untrack(() => recent[0]) === id) return;
     recent = [id, ...untrack(() => recent).filter(x => x !== id)].slice(0, RECENT_MAX);
     try { localStorage.setItem(RECENT_KEY, JSON.stringify(recent)); } catch (_) {}
   });

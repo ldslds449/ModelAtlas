@@ -45,6 +45,8 @@
   import ConvWindow from "./ConvWindow.svelte";
   import NopeLayers from "./NopeLayers.svelte";
   import Mxfp4Block from "./Mxfp4Block.svelte";
+  import KQuantBlock from "./KQuantBlock.svelte";
+  import KQuantMix from "./KQuantMix.svelte";
   import SharedKvLayers from "./SharedKvLayers.svelte";
   import CsaHca from "./CsaHca.svelte";
   import PleTable from "./PleTable.svelte";
@@ -55,7 +57,7 @@
     "softcap": Softcap, "gated-attn": GatedAttn, "qknorm": QkNorm, "partial-rope": PartialRope, "abspos": AbsPos, "rmsnorm": RmsNorm, "embedding": Embedding, "lmhead": LmHead, "tied": Tied, "mlm": Mlm, "projector": Projector, "window-attn": WindowAttn, "deepstack": DeepStack, "quant": Quant, "muon": Muon,
     "speculative": Speculative, "mtp-gemma4": Speculative, "mtp-qwen3-next": Speculative, "dflash": Speculative, "dflash2": Speculative, "dspark": Speculative, "eagle1": Speculative, "eagle2": Speculative, "eagle3": Speculative, "eagle31": Speculative, "eagle4": Speculative, "p-eagle": Speculative,
     "gdn-memory": GdnMemory, "gdn-rw": GdnRw, "gdn-delta": GdnDelta, "gdn-gate": GdnGate,
-    "attn-matrix": AttnMatrix, "gqa-cache": GqaCache, "kv-growth": KvGrowth, "receptive": Receptive, "moe-balance": MoeBalance, "residual-stream": ResidualStream, "attention-sink": SinkProb, "short-conv": ConvWindow, "nope": NopeLayers, "mxfp4": Mxfp4Block, "shared-kv": SharedKvLayers, "compressed-attn": CsaHca, "per-layer-embedding": PleTable, "mhc": MhcStreams, "mamba2": MambaState };
+    "attn-matrix": AttnMatrix, "gqa-cache": GqaCache, "kv-growth": KvGrowth, "receptive": Receptive, "moe-balance": MoeBalance, "residual-stream": ResidualStream, "attention-sink": SinkProb, "short-conv": ConvWindow, "nope": NopeLayers, "mxfp4": Mxfp4Block, "kquant-block": KQuantBlock, "kquant-mix": KQuantMix, "shared-kv": SharedKvLayers, "compressed-attn": CsaHca, "per-layer-embedding": PleTable, "mhc": MhcStreams, "mamba2": MambaState };
   let { name } = $props();
   const C = $derived(MAP[name]);
 </script>

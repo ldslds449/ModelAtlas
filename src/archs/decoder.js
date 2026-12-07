@@ -16,9 +16,11 @@ import { makeKv, kvAt } from "../lib/kvcache.js";
  *   moeNames   "mixtral"：expert 權重叫 w1/w2/w3，放在 block_sparse_moe 下
  *   sharedGate shared expert 有 sigmoid gate（Qwen2-MoE）
  *   slidingPattern  每 N 層有 1 層Global Attention（Gemma 3），其他層 sliding window
+ *   noOBias    attention_bias 只作用在 q/k/v，o_proj 沒有 bias（GLM-4.5）
+ *   postNorm   norm 放在 attention / FFN 之後（沒有 input_layernorm），Q、K norm 作用在整個 q_proj / k_proj 輸出（OLMo 2 / 3）
  */
 export const VARIANTS = {
-  llama: {}, mllama_text_model: {}, mistral: {}, ministral: {}, yi: {}, deepseek: {}, granite: {}, internlm2: {}, cohere: {}, exaone: {}, smollm3: {}, olmo: {}, olmo2: { qkNorm: true },
+  llama: {}, mllama_text_model: {}, mistral: {}, ministral: {}, yi: {}, deepseek: {}, granite: {}, internlm2: {}, cohere: {}, exaone: {}, smollm3: {}, olmo: {}, olmo2: { qkNorm: true, postNorm: true },
   mixtral: { moeNames: "mixtral" },
   qwen2: { qkvBias: true }, qwen2_moe: { qkvBias: true, sharedGate: true },
   qwen3: { qkNorm: true }, qwen3_moe: { qkNorm: true },
@@ -26,9 +28,9 @@ export const VARIANTS = {
   phi3: { fused: true }, starcoder2: { norm: "layer" }, stablelm: { norm: "layer" }, ministral3: {},
   deepseek_v2: { mla: true }, deepseek_v3: { mla: true }, kimi_k2: { mla: true },
   glm_moe_dsa: { mla: true, dsa: true }, mistral_large4_text: { mla: true, dsa: true },
-  deepseek_v32: { mla: true, dsa: true }, olmo3: { qkNorm: true },
+  deepseek_v32: { mla: true, dsa: true }, olmo3: { qkNorm: true, postNorm: true },
   hunyuan_v1_dense: { qkNorm: true }, hunyuan_v1_moe: { qkNorm: true },
-  gpt_oss: {}, glm4_moe: {}, minimax_m2: { qkNorm: true, moeNames: "mixtral" }, llama4_text: {},
+  gpt_oss: {}, glm4_moe: { noOBias: true }, minimax_m2: { qkNorm: true, moeNames: "mixtral" }, llama4_text: {},
   muse_glimmer_text: { sandwich: true, centeredNorm: true },
 };
 
@@ -54,12 +56,12 @@ export default {
       act: c.hidden_act || c.hidden_activation || "silu", norm: v.norm || "rms",
       eps: c.rms_norm_eps ?? c.layer_norm_eps ?? c.norm_eps ?? c.norm_epsilon ?? 1e-6,
       ropeTheta: c.rope_theta ?? c.rope_parameters?.rope_theta ?? 10000, ropeType: rp.rope_type || rp.type || null,
-      qkvBias: c.attention_bias ?? c.use_bias ?? !!v.qkvBias, oBias: c.attention_bias ?? c.use_bias ?? false, mlpBias: c.mlp_bias ?? c.use_bias ?? false,
+      qkvBias: c.attention_bias ?? c.use_bias ?? !!v.qkvBias, oBias: !v.noOBias && (c.attention_bias ?? c.use_bias ?? false), mlpBias: c.mlp_bias ?? c.use_bias ?? false,
       qkNorm: !llama4 && (c.use_qk_norm ?? !!v.qkNorm),
       // text_config 優先：Qwen3-VL-4B-*-FP8 頂層 false、text_config true，header 證實 checkpoint 沒有 lm_head.weight。
       // tools/trace_model.py 的 sync_tie 用同一個規則。
       tie: c.tie_word_embeddings ?? cfg.tie_word_embeddings ?? true,
-      qkNormBeforeSplit: mt === "olmo3" || (mt === "minimax_m2" && c.qk_norm_type !== "per_head"),
+      qkNormBeforeSplit: !!v.postNorm || (mt === "minimax_m2" && c.qk_norm_type !== "per_head"), postNorm: !!v.postNorm,
       rotaryDim: c.rotary_dim,
       sliding: (c.sliding_window && c.use_sliding_window !== false) ? c.sliding_window : null,
       gemma: !!v.gemma, centeredNorm: !!v.centeredNorm, sandwich: !!v.sandwich, postEps: c.post_norm_eps,
@@ -177,7 +179,7 @@ export default {
         ? mlp2(s, x, { P: ffnPath, up: "c_fc", down: "c_proj", I: s.I, bias: s.mlpBias })
         : gatedMlp(s, x, ffnPath, s.I);
       const title = (type ? (local ? "Decoder Layer（local）" : "Decoder Layer（global）") : "Decoder Layer") + (dense ? "（dense FFN）" : "");
-      const body = s.mt === "olmo3" ? [
+      const body = s.postNorm ? [
         res(attn, normGrp(s, nn, L + ".post_attention_layernorm", x)),
         res(ffn, normGrp(s, nn, L + ".post_feedforward_layernorm", x)),
       ] : [

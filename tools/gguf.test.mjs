@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseGguf, readGguf, NeedMore, ggufSets, defaultGguf, quantTag, ggufQuant, ggufBytes, ggufBaseModel, ggufLogical, GGML_BITS } from "../src/lib/gguf.js";
+import { parseGguf, readGguf, NeedMore, ggufSets, defaultGguf, quantTag, ggufQuant, ggufBytes, ggufBaseModel, ggufLogical, ggufConfig, ggufHeader, fileRead, shardCount, GGML_BITS } from "../src/lib/gguf.js";
 import { bytesOfTensor } from "../src/lib/quant.js";
+import { toSpec, buildGraph, expectedTensors } from "../src/lib/model.js";
+import { compareTensors } from "../src/lib/verify.js";
 
 /* 寫一個最小的 GGUF：kv = [[key, type, value]]，tensors = [[name, dims（ggml 順序）, ggml_type]] */
 function writeGguf(kv, tensors, version = 3) {
@@ -171,4 +173,40 @@ test("一個 GGUF tensor 拆成好幾個權重 / 好幾個合併回一個 / 去�
   assert.ok(nx["model.layers.0.linear_attn.A_log"]);
   assert.deepEqual(nx["model.layers.0.linear_attn.conv1d.weight"].shape, [12, 1, 4]);
   assert.deepEqual(nx["model.layers.0.mlp.shared_expert_gate.weight"].shape, [1, 8]);
+});
+
+test("本機檔案：用 File 讀 header、合併成 app.header、分片數", async () => {
+  const file = new File([SAMPLE], "Qwen3-0.6B-Q4_K_M.gguf");
+  const h = ggufHeader([await readGguf(fileRead(file), 64)], [file.name]);
+  assert.equal(h.tensors.length, 3);
+  assert.equal(h.bytes, SAMPLE.length);
+  assert.equal(h.gguf.base, "Qwen/Qwen3-0.6B");
+  assert.equal(h.quant.short, "Q4_K_M");
+  assert.equal(shardCount("a-00002-of-00005.gguf"), 5);
+  assert.equal(shardCount("a.gguf"), 1);
+});
+
+test("GGUF metadata 拼出的 config：畫出來的權重和 GGUF 的 tensor 完全對得上（Qwen3-MoE，第 0 層 dense）", () => {
+  const A = "qwen3moe", L = 3, H = 64, E = 4;
+  const meta = { "general.architecture": A, [`${A}.block_count`]: L, [`${A}.embedding_length`]: H, [`${A}.attention.head_count`]: 4,
+    [`${A}.attention.head_count_kv`]: 2, [`${A}.attention.key_length`]: 32, [`${A}.attention.value_length`]: 32, [`${A}.feed_forward_length`]: 96,
+    [`${A}.expert_count`]: E, [`${A}.expert_used_count`]: 2, [`${A}.expert_feed_forward_length`]: 48, [`${A}.context_length`]: 4096,
+    [`${A}.rope.freq_base`]: 1e6, [`${A}.attention.layer_norm_rms_epsilon`]: 1e-6 };
+  const t = [T("token_embd.weight", [500, H]), T("output_norm.weight", [H], "F32"), T("output.weight", [500, H])];
+  for (let i = 0; i < L; i++) {
+    t.push(T(`blk.${i}.attn_norm.weight`, [H], "F32"), T(`blk.${i}.attn_q.weight`, [128, H]), T(`blk.${i}.attn_k.weight`, [64, H]), T(`blk.${i}.attn_v.weight`, [64, H]),
+      T(`blk.${i}.attn_output.weight`, [H, 128]), T(`blk.${i}.attn_q_norm.weight`, [32], "F32"), T(`blk.${i}.attn_k_norm.weight`, [32], "F32"), T(`blk.${i}.ffn_norm.weight`, [H], "F32"));
+    if (i === 0) t.push(T("blk.0.ffn_gate.weight", [96, H]), T("blk.0.ffn_up.weight", [96, H]), T("blk.0.ffn_down.weight", [H, 96]));
+    else t.push(T(`blk.${i}.ffn_gate_inp.weight`, [E, H], "F32"), T(`blk.${i}.ffn_gate_exps.weight`, [E, 48, H]), T(`blk.${i}.ffn_up_exps.weight`, [E, 48, H]), T(`blk.${i}.ffn_down_exps.weight`, [E, H, 48]));
+  }
+  const cfg = ggufConfig(meta, t);
+  assert.equal(cfg.model_type, "qwen3_moe");
+  assert.equal(cfg.vocab_size, 500);
+  assert.equal(cfg.tie_word_embeddings, false);
+  assert.deepEqual(cfg.mlp_only_layers, [0]);
+  const exp = expectedTensors(buildGraph(toSpec(cfg)));
+  const r = compareTensors(exp, ggufLogical(t, A, new Map(exp.map(x => [x.name, x.shape]))));
+  assert.deepEqual([r.miss.length, r.extra.length, r.bad.length], [0, 0, 0]);
+  assert.equal(r.match, exp.length);
+  assert.equal(ggufConfig({ "general.architecture": "rwkv7" }, []), null, "不認得的架構");
 });

@@ -2,6 +2,7 @@
   import { app, loadTraceIndex, openFromUrl, writeViewUrl, loadModel, DEFAULT_ID, loadPreset } from "./lib/app.svelte.js";
   import { INFO } from "./lib/presets.js";
   import ModelPicker from "./components/ModelPicker.svelte";
+  import LocalGguf from "./components/LocalGguf.svelte";
   import Callout from "./components/Callout.svelte";
   import DataNotice from "./components/DataNotice.svelte";
   import AuthPanel from "./components/AuthPanel.svelte";
@@ -52,7 +53,7 @@
     <div class="bar">
       <h1>模型計算圖檢視器</h1>
       <ModelPicker />
-      <button class="btn" type="button" onclick={() => (app.overview = true)}>術語總覽</button>
+      <div class="acts"><LocalGguf /><button class="btn" type="button" onclick={() => (app.overview = true)}>術語總覽</button></div>
     </div>
     <AuthPanel />
     {#each app.msgs as m}
@@ -113,7 +114,7 @@
   header{display:flex;flex-direction:column;gap:8px}
   .bar{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
   .bar > :global(.picker){flex:1 1 320px;max-width:640px}
-  .bar > .btn{margin-left:auto}
+  .acts{display:flex;gap:8px;margin-left:auto}
   @media (max-width:560px){ .bar > :global(.picker){order:3;flex-basis:100%;max-width:none} }
   .near{align-self:center;color:var(--muted);font-size:var(--fs-label);line-height:1.6}
   .nb{all:unset;cursor:pointer;color:var(--fg);font-family:var(--font-mono);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}

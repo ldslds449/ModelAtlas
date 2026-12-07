@@ -13,7 +13,7 @@
   import { commitUrl } from "../lib/hf.js";
   const kind = $derived(app.loading || !app.spec ? null
     : app.configSrc === "preset" ? "preset"
-    : app.configSrc === "hf" ? "hf" : null);
+    : app.configSrc === "hf" ? "hf" : app.configSrc === "local" ? "local" : null);
   const gguf = $derived(!!app.header?.gguf);
   const paren = $derived([gguf ? "GGUF" : app.weightDir && `${app.weightDir}/ 資料夾`, app.header?.shards > 1 && `${app.header.shards} 個分片`].filter(Boolean).join("，"));
   // 每個 commit：{label, sha, date?}。內建模型：config 快照（有記錄時）和 trace 各自的 commit
@@ -29,8 +29,8 @@
 
 {#if kind}
   <div class="src">
-    <span class="one" title={kind === "preset" ? "網站預先存好的 config 和 trace，不用連網" : "從 huggingface.co 讀的最新 config 和實際權重檔的 header"}>{kind === "preset" ? "來自內建資料" : "來自 Hugging Face"}</span>
-    {#if kind === "hf" && paren}<span>{paren}</span>{/if}
+    <span class="one" title={kind === "preset" ? "網站預先存好的 config 和 trace，不用連網" : kind === "local" ? "在瀏覽器裡讀本機檔案開頭的 header，檔案沒有上傳" : "從 huggingface.co 讀的最新 config 和實際權重檔的 header"}>{kind === "preset" ? "來自內建資料" : kind === "local" ? "來自本機檔案" : "來自 Hugging Face"}</span>
+    {#if (kind === "hf" || kind === "local") && paren}<span>{paren}</span>{/if}
     {#if kind === "hf" && app.weightSets?.length > 1}
       <label class="ws" title="這個 repo 有好幾份權重（不同資料夾或不同量化的 GGUF 檔），選一個來讀">權重版本
         <select value={app.weightDir} disabled={app.loading} onchange={e => loadModel(app.id, e.currentTarget.value)}>

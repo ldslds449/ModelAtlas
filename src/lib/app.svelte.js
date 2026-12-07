@@ -4,7 +4,7 @@ import { tick } from "svelte";
 import { PRESETS, INFO, MODELS } from "./presets.js";
 import { toSpec, buildGraph } from "./model.js";
 import { hfFetch, loadHeader, loadGguf, explain, setToken, repoInfo, weightSets } from "./hf.js";
-import { ggufSets, defaultGguf, ggufLogical } from "./gguf.js";
+import { ggufSets, defaultGguf, ggufLogical, ggufConfig, ggufHeader, readGguf, fileRead, shardCount } from "./gguf.js";
 import { configDtype } from "./tensors.js";
 import { quantInfo, logicalize, quantizable, DTYPE_BITS, SCHEMES } from "./quant.js";
 import { expectedTensors } from "./graph/ir.js";
@@ -30,7 +30,7 @@ class App {
    *  safetensors 是資料夾（"" 是根目錄），GGUF 是檔案路徑（分片時是第一片，有 files） */
   weightSets = $state.raw(null);
   weightDir = $state("");
-  /** config 從哪來：hf（Hugging Face）、preset（內建範例）、fallback（連不到 HF，改用內建） */
+  /** config 從哪來：hf（Hugging Face）、preset（內建範例）、fallback（連不到 HF，改用內建）、local（本機的 GGUF 檔） */
   configSrc = $state(null);
   msgs = $state.raw([]);
   loading = $state(false);
@@ -110,11 +110,12 @@ export function saveToken() {
 export function clearToken() { app.token = ""; app.remember = false; saveToken(); }
 export function setTensorFold(v) { app.tensorFold = v; store("tensor_fold", v ? "1" : null); }
 
-function applyConfig(cfg) {
+/** extra：加到 spec 上的欄位（GGUF 的量化資訊 gguf，給術語卡判斷用） */
+function applyConfig(cfg, extra = {}) {
   app.cfg = cfg; app.spec = null; app.graph = null;
   const msgs = [];
   try {
-    const spec = toSpec(cfg);
+    const spec = Object.assign(toSpec(cfg), extra);
     app.graph = buildGraph(spec);
     app.spec = spec;
     for (const w of spec.warnings) msgs.push({ kind: "warn", text: w });
@@ -164,9 +165,38 @@ function failLoad(err, before) {
 }
 
 /**
- * GGUF：先讀 header（實際的 tensor 和量化），再找畫計算圖用的 config：
- *   GGUF 所在資料夾 / 根目錄的 config.json > 原始模型（base_model）的 config.json > 內建的原始模型 config
+ * GGUF 畫計算圖用的 config，依序試（要能讀出架構才用；有些 GGUF repo 的 config.json 只有 model_type）：
+ *   repo 裡的 config.json > 原始模型（base_model）的 config.json > 內建的原始模型 config > GGUF metadata 拼出的 config
+ * where：顯示用的「這個 GGUF repo」或「這個 GGUF 檔」。回傳 {cfg, note}；都不行時 cfg 是 null；換了模型時回傳 null
  */
+async function ggufCfg(id, h, base, ownConfig, where) {
+  const tries = [
+    ownConfig && (async () => [await ownConfig(), null]),
+    base && (async () => [await (await hfFetch(base, "config.json")).json(), `${where}沒有可用的 config.json，計算圖用原始模型 ${base} 的 config 畫。`]),
+    base && PRESETS[base] && (async () => [PRESETS[base], `${where}沒有可用的 config.json，計算圖用內建的原始模型 ${base} 的 config 畫。`]),
+    async () => {
+      const c = ggufConfig(h.gguf.meta, h.tensors);
+      if (!c) throw new Error("unsupported");
+      return [c, `${where}沒有可用的 config.json${base ? `，原始模型 ${base} 的 config 也讀不到（可能需要授權或連網）` : ""}，計算圖用 GGUF metadata 拼出的 config 畫（llama.cpp 架構 ${h.gguf.meta["general.architecture"]} → ${c.model_type}）。RoPE scaling 等細節可能不完整。`];
+    },
+  ].filter(Boolean);
+  for (const t of tries) {
+    try { const [cfg, note] = await t(); toSpec(cfg); return app.id === id ? { cfg, note } : null; } catch (_) {}
+    if (app.id !== id) return null;
+  }
+  return { cfg: null };
+}
+const noCfg = (label, where, base, h) => ({ kind: "err", title: "找不到 config",
+  text: `${label} 讀到了，但${where}沒有可用的 config.json，${base ? `原始模型 ${base} 的 config.json 也讀不到（可能需要授權）` : "也沒有寫原始模型（base_model）"}，GGUF 的架構「${h.gguf.meta["general.architecture"]}」也還不能從 metadata 推算，所以畫不出計算圖。` });
+function showGguf(h, cfg, note, extra = []) {
+  const msgs = applyConfig(cfg, { gguf: h.quant });
+  if (note) msgs.unshift({ kind: "info", text: note });
+  app.header = h; app.headerErr = null;
+  app.msgs = [...extra, ...msgs];
+  app.loading = false;
+}
+
+/** Hugging Face 上的 GGUF：先讀 header（實際的 tensor 和量化），再找 config（ggufCfg） */
 async function loadGgufModel(id, info, rev, gg, before) {
   app.msgs = [{ kind: "info", text: `正在讀取 GGUF header（${gg.label}）…` }];
   let h;
@@ -183,31 +213,54 @@ async function loadGgufModel(id, info, rev, gg, before) {
   }
   if (app.id !== id) return;
   const dir = gg.key.includes("/") ? gg.key.replace(/\/[^/]*$/, "") : "";
-  const local = [dir && dir + "/config.json", "config.json"].find(p => p && info.files.includes(p));
+  const own = [dir && dir + "/config.json", "config.json"].find(p => p && info.files.includes(p));
   const base = [info.baseModel, h.gguf.base].find(b => b && b !== id);
-  // 依序試，config 要能讀出架構才用（有些 GGUF repo 的 config.json 只有 model_type）
-  const tries = [
-    local && (async () => [await (await hfFetch(id, local, {}, rev)).json(), null]),
-    base && (async () => [await (await hfFetch(base, "config.json")).json(), `這個 GGUF repo 沒有可用的 config.json，計算圖用原始模型 ${base} 的 config 畫。`]),
-    base && PRESETS[base] && (async () => [PRESETS[base], `這個 GGUF repo 沒有可用的 config.json，計算圖用內建的原始模型 ${base} 的 config 畫。`]),
-  ].filter(Boolean);
-  let cfg = null, note = null;
-  for (const t of tries) {
-    try { const [c, n] = await t(); toSpec(c); cfg = c; note = n; break; } catch (_) {}
-    if (app.id !== id) return;
-  }
-  if (app.id !== id) return;
-  if (!cfg) return failLoad({ kind: "err", title: "找不到 config",
-    text: `${gg.label} 讀到了，但這個 GGUF repo 沒有可用的 config.json，${base ? `原始模型 ${base} 的 config.json 也讀不到（可能需要授權）` : "也沒有寫原始模型（base_model）"}，目前還畫不出計算圖。` }, before);
+  const r = await ggufCfg(id, h, base, own && (async () => (await hfFetch(id, own, {}, rev)).json()), "這個 GGUF repo ");
+  if (!r) return;
+  if (!r.cfg) return failLoad(noCfg(gg.label, "這個 GGUF repo ", base, h), before);
   app.configSrc = "hf";
   if (info.sha) app.repo = { sha: info.sha, lastModified: info.lastModified };
-  const msgs = applyConfig(cfg);
-  if (note) msgs.unshift({ kind: "info", text: note });
-  app.header = h; app.headerErr = null;
-  app.msgs = msgs;
-  app.loading = false;
+  showGguf(h, r.cfg, r.note);
   loadTrace(id);
   setUrl(id, gg.key);
+}
+
+/**
+ * 本機的 GGUF 檔（拖曳或選檔）：只在瀏覽器裡讀檔案開頭的 header，不會上傳。
+ * 分片的模型要一次選全部分片；選了好幾個模型時只讀第一個。網址不記錄（重新整理回到原本的模型）
+ */
+export async function loadLocalGguf(fileList) {
+  const files = [...fileList].filter(f => /\.gguf$/i.test(f.name));
+  const sets = ggufSets(files.map(f => f.name));
+  if (!sets.length) {
+    app.msgs = [{ kind: "err", title: "沒有可以讀的 GGUF 檔", text: files.length ? "選的是 mmproj 這類附屬檔，沒有主模型的權重。" : "請選 .gguf 檔（分片的模型要一次選全部分片）。" }, ...app.msgs.filter(m => m.kind !== "err")];
+    return;
+  }
+  const gg = sets[0], byName = new Map(files.map(f => [f.name, f]));
+  const id = gg.label.replace(/（\d+ 個分片）$/, "");
+  const before = snapshot();
+  reset(id);
+  app.loading = true; app.headerErr = { kind: "loading" };
+  app.msgs = [{ kind: "info", text: `正在讀取本機檔案 ${gg.label} 的 header…` }];
+  const extra = [];
+  const want = shardCount(gg.files[0]);
+  if (gg.files.length < want) extra.push({ kind: "warn", title: "分片不齊", text: `${id} 有 ${want} 個分片，只選了 ${gg.files.length} 個；權重表和大小只算選了的分片。` });
+  if (sets.length > 1) extra.push({ kind: "warn", text: `一次只讀一個模型，其他檔案（${sets.slice(1).map(s => s.label).join("、")}）沒有讀。` });
+  let h;
+  try { h = ggufHeader(await Promise.all(gg.files.map(n => readGguf(fileRead(byName.get(n))))), gg.files); }
+  catch (e) {
+    if (app.id !== id) return;
+    return failLoad({ kind: "err", title: "讀取 GGUF 失敗", text: `${id}：${e.message}。` }, before);
+  }
+  if (app.id !== id) return;
+  const base = h.gguf.base;
+  const r = await ggufCfg(id, h, base, null, "這個 GGUF 檔");
+  if (!r) return;
+  if (!r.cfg) return failLoad(noCfg(gg.label, "這個 GGUF 檔", base, h), before);
+  app.configSrc = "local";
+  app.weightSets = [{ key: gg.key, label: gg.label, files: gg.files }]; app.weightDir = gg.key;
+  showGguf(h, r.cfg, r.note, extra);
+  loadTrace(id);
 }
 
 /** 回到換模型之前在看的模型（AuthPanel 的「回到…」） */

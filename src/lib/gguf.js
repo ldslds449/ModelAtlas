@@ -131,6 +131,21 @@ export async function readGguf(read, first = 4 << 20) {   // tokenizer 的 token
     }
   }
 }
+/**
+ * 一組 GGUF（分片時每片各自 readGguf 的結果）合併成 app.header：{tensors, bytes, shards, gguf:{version, meta, base}, quant}
+ * metadata 用第一片的；tensors 依分片順序合併，bytes 是所有分片的實際檔案大小
+ */
+export function ggufHeader(parts, files) {
+  const h = { version: parts[0].version, meta: parts[0].meta, tensors: parts.flatMap(p => p.tensors) };
+  return { tensors: h.tensors.map(({ name, shape, dtype }) => ({ name, shape, dtype })),
+    bytes: parts.reduce((a, p) => a + (p.total ?? p.dataStart), 0), shards: files.length,
+    gguf: { version: h.version, meta: h.meta, base: ggufBaseModel(h.meta) }, quant: ggufQuant(h, files[0]) };
+}
+/** 本機檔案（File）的 read：給 readGguf 用 */
+export const fileRead = file => async (s, e) => ({ buf: await file.slice(s, e + 1).arrayBuffer(), total: file.size });
+/** 分片檔名寫的總片數（xxx-00001-of-00003.gguf → 3），不是分片是 1 */
+export const shardCount = f => Number(f.match(SHARD)?.[2] ?? 1);
+
 const concat = (a, b) => { const o = new Uint8Array(a.byteLength + b.byteLength); o.set(a); o.set(b, a.byteLength); return o; };
 
 const SHARD = /-(\d{5})-of-(\d{5})\.gguf$/;
@@ -331,4 +346,117 @@ export function ggufLogical(tensors, arch = "", expected = new Map()) {
     }
     return { name, shape, dtype: dtypes.join("+"), bytes: parts.reduce((a, p) => a + p.bytes, 0), stored: raws, quant: dtypes.some(quant), gguf: raws.map(r => r.name).join(", "), split: parts[0].split };
   });
+}
+
+/* ───────────── GGUF metadata → config.json ─────────────
+ * repo 沒有可用的 config.json、也找不到原始模型的 config 時，用 GGUF metadata（llama.cpp 轉檔時從 config 抄過來的）拼一份。
+ * metadata 沒寫的（哪幾層是 dense / MoE、哪幾層是 linear attention、有沒有 bias）從 tensor 清單判斷。
+ * key：general.architecture；value：model_type，或 (metadata, tensor 判斷) → model_type
+ */
+const ARCH_TYPE = {
+  llama: g => g.has("blk.0.ffn_gate_inp.weight") || g.has("blk.0.ffn_gate.0.weight") ? "mixtral" : "llama",
+  mistral: "mistral", qwen2: "qwen2", qwen2moe: "qwen2_moe", qwen3: "qwen3", qwen3moe: "qwen3_moe",
+  // 多模態模型的語言模型（視覺編碼器在另外的 mmproj 檔）
+  qwen2vl: "qwen2", qwen3vl: "qwen3", qwen3vlmoe: "qwen3_moe",
+  qwen3next: "qwen3_next", qwen35: "qwen3_5_text", qwen35moe: "qwen3_5_moe_text",
+  gemma: "gemma", gemma2: "gemma2", gemma3: "gemma3_text", phi3: "phi3",
+  deepseek2: (g, get) => get("expert_gating_func") === 2 ? "deepseek_v3" : "deepseek_v2",
+  glm4moe: "glm4_moe", "gpt-oss": "gpt_oss", olmo2: "olmo2", granite: "granite", internlm2: "internlm2",
+  exaone: "exaone", smollm3: "smollm3", starcoder2: "starcoder2", stablelm: "stablelm", "command-r": "cohere",
+};
+
+/**
+ * metadata 拼出的 config（只有畫圖需要的欄位）；不認得的架構回傳 null。
+ * tensors：parseGguf 的 tensor 清單（判斷 bias、哪幾層是 MoE / linear attention、vocab 大小、有沒有共用 embedding）
+ */
+export function ggufConfig(meta, tensors) {
+  const A = meta["general.architecture"], f = ARCH_TYPE[A];
+  if (!f) return null;
+  const names = new Map(tensors.map(t => [t.name, t]));
+  const has = n => names.has(n);
+  const get = k => meta[`${A}.${k}`];
+  // 每層一個值的陣列（例如 Qwen3-Next 的 head_count_kv，linear attention 層是 0）：取不是 0 的那個
+  const one = v => Array.isArray(v) ? v.find(x => x) ?? v[0] : v;
+  const mt = typeof f === "function" ? f(names, get) : f;
+  const nextn = get("nextn_predict_layers") || 0;
+  const L = get("block_count") - nextn;
+  const H = get("embedding_length"), nh = one(get("attention.head_count"));
+  const tok = meta["tokenizer.ggml.tokens"];
+  const c = {
+    model_type: mt, architectures: [],
+    hidden_size: H, num_hidden_layers: L, num_attention_heads: nh,
+    num_key_value_heads: one(get("attention.head_count_kv")) ?? nh,
+    intermediate_size: one(get("feed_forward_length")) || undefined,
+    vocab_size: get("vocab_size") ?? names.get("token_embd.weight")?.shape[0] ?? (Array.isArray(tok) ? tok.length : tok?.length),
+    max_position_embeddings: get("context_length"),
+    rms_norm_eps: get("attention.layer_norm_rms_epsilon") ?? get("attention.layer_norm_epsilon"),
+    rope_theta: get("rope.freq_base"),
+    tie_word_embeddings: !has("output.weight"),
+  };
+  const kl = get("attention.key_length");
+  if (kl) c.head_dim = kl;
+  const rd = get("rope.dimension_count");
+  if (rd && kl && rd < kl) c.partial_rotary_factor = rd / kl;
+  const scaling = get("rope.scaling.type");
+  if (scaling && scaling !== "none") c.rope_scaling = { rope_type: scaling, factor: get("rope.scaling.factor"), original_max_position_embeddings: get("rope.scaling.original_context_length") };
+  else if (has("rope_freqs.weight")) c.rope_scaling = { rope_type: "llama3" };
+  const sw = get("attention.sliding_window");
+  if (sw) c.sliding_window = sw;
+
+  // bias：q 和 o 都有 → attention_bias；只有 q/k/v 有（Qwen2、GLM）交給模板的預設（GLM 要明寫）
+  const qb = has("blk.0.attn_q.bias") || has("blk.0.attn_qkv.bias"), ob = has("blk.0.attn_output.bias");
+  if (qb && ob) c.attention_bias = true;
+  else if (!qb) c.attention_bias = false;
+  else if (mt === "glm4_moe") c.attention_bias = true;
+
+  // MoE
+  const E = get("expert_count");
+  if (E) {
+    Object.assign(c, { num_experts: E, num_local_experts: E, n_routed_experts: E, num_experts_per_tok: get("expert_used_count"),
+      moe_intermediate_size: get("expert_feed_forward_length") });
+    const sh = get("expert_shared_feed_forward_length"), shN = get("expert_shared_count");
+    if (sh) c.shared_expert_intermediate_size = sh;
+    if (shN) c.n_shared_experts = shN;
+    if (get("expert_gating_func") === 2) c.scoring_func = "sigmoid";
+    if (get("expert_weights_norm") != null) c.norm_topk_prob = get("expert_weights_norm");
+    if (get("expert_weights_scale")) c.routed_scaling_factor = get("expert_weights_scale");
+    if (get("expert_group_count")) { c.n_group = get("expert_group_count"); c.topk_group = get("expert_group_used_count"); }
+    // 哪幾層是 dense FFN：沒有 router 的層
+    const moe = i => has(`blk.${i}.ffn_gate_inp.weight`) || has(`blk.${i}.ffn_gate.0.weight`);
+    const lead = get("leading_dense_block_count");
+    if (lead) c.first_k_dense_replace = lead;
+    const dense = Array.from({ length: L }, (_, i) => i).filter(i => !moe(i) && !(lead && i < lead));
+    if (dense.length) c.mlp_only_layers = dense;
+    if (mt === "gpt_oss") c.intermediate_size = c.moe_intermediate_size;
+  }
+
+  // MLA（DeepSeek V2 / V3、Kimi K2）：新版 llama.cpp 的 key_length 是吸收後的長度，原本的在 *_mla
+  if (A === "deepseek2") {
+    const k = get("attention.key_length_mla") ?? kl, v = get("attention.value_length_mla") ?? get("attention.value_length");
+    Object.assign(c, { q_lora_rank: get("attention.q_lora_rank") || null, kv_lora_rank: get("attention.kv_lora_rank"),
+      qk_rope_head_dim: rd, qk_nope_head_dim: k - rd, v_head_dim: v, head_dim: k });
+    delete c.partial_rotary_factor;
+  }
+  // Gemma：GELU、softcap、query 的縮放
+  if (/^gemma/.test(A)) {
+    c.hidden_activation = "gelu_pytorch_tanh";
+    if (kl) c.query_pre_attn_scalar = kl;
+    if (get("final_logit_softcapping")) c.final_logit_softcapping = get("final_logit_softcapping");
+    if (get("attn_logit_softcapping")) c.attn_logit_softcapping = get("attn_logit_softcapping");
+  }
+  // gpt-oss：sliding / full attention 交錯
+  if (mt === "gpt_oss") c.layer_types = Array.from({ length: L }, (_, i) => i % 2 ? "full_attention" : "sliding_attention");
+  // Qwen3-Next / 3.5：Gated DeltaNet 的維度；有 ssm_a 的層是 linear attention
+  if (/^qwen3(next|5)/.test(A)) {
+    const nv = get("ssm.time_step_rank");
+    Object.assign(c, { linear_conv_kernel_dim: get("ssm.conv_kernel"), linear_key_head_dim: get("ssm.state_size"),
+      linear_num_key_heads: get("ssm.group_count"), linear_num_value_heads: nv, linear_value_head_dim: get("ssm.inner_size") / nv,
+      layer_types: Array.from({ length: L }, (_, i) => has(`blk.${i}.ssm_a`) ? "linear_attention" : "full_attention") });
+    if (nextn) c.mtp_num_hidden_layers = nextn;
+    if (c.shared_expert_intermediate_size == null && E) c.shared_expert_intermediate_size = names.get("blk.0.ffn_gate_shexp.weight")?.shape[0];
+    const sec = get("rope.dimension_sections");
+    if (Array.isArray(sec)) c.rope_parameters = { rope_theta: c.rope_theta, partial_rotary_factor: c.partial_rotary_factor, mrope_section: sec.filter(Boolean) };
+  }
+  for (const k of Object.keys(c)) if (c[k] === undefined || c[k] === null) delete c[k];
+  return c;
 }

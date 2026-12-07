@@ -1,5 +1,5 @@
 /* Hugging Face 讀取：config.json、safetensors / GGUF header（只用 HTTP Range 讀開頭），以及模型搜尋 API */
-import { readGguf, ggufQuant, ggufBaseModel } from "./gguf.js";
+import { readGguf, ggufHeader } from "./gguf.js";
 const HF = "https://huggingface.co";
 let token = "";
 export function setToken(t){ token = (t||"").trim(); }
@@ -93,10 +93,7 @@ export async function loadGguf(id,files,rev="main"){
     const cr = r.headers.get("content-range");
     return {buf: await r.arrayBuffer(), total: cr ? Number(cr.split("/")[1]) || null : null, full: r.status===200};
   })));
-  const h = {version:parts[0].version, meta:parts[0].meta, tensors:parts.flatMap(p=>p.tensors)};
-  return {tensors:h.tensors.map(({name,shape,dtype})=>({name,shape,dtype})),
-    bytes:parts.reduce((a,p)=>a+(p.total ?? p.dataStart),0), shards:files.length,
-    gguf:{version:h.version, meta:h.meta, base:ggufBaseModel(h.meta)}, quant:ggufQuant(h, files[0])};
+  return ggufHeader(parts, files);
 }
 export function explain(e,what){
   if (e.format){

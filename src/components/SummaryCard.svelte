@@ -86,7 +86,7 @@
     const wLabel = pc ? `${pc.id.toUpperCase()}，估算` : app.header ? `${nativeDt}，實際檔案` : `${nativeDt}，推算`;
     // 記憶體計算機「怎麼算的」裡的權重算式
     const wHow = pc ? `可量化的 Linear 權重 ${fmtP(sp.q)} 個 × ${pc.bpw} bits ÷ 8 ＋ 其他（embedding、norm…）${fmtP(sp.rest)} 個 × 2 bytes`
-      : app.header ? `Hugging Face 上 ${app.header.gguf ? "GGUF" : "safetensors"} 檔案裡所有 tensor 的實際大小加總${app.header.shards > 1 ? `（${app.header.shards} 個檔案）` : ""}`
+      : app.header ? `${app.configSrc === "local" ? "本機" : "Hugging Face 上"} ${app.header.gguf ? "GGUF" : "safetensors"} 檔案裡所有 tensor 的實際大小加總${app.header.shards > 1 ? `（${app.header.shards} 個檔案）` : ""}`
       : `每個 tensor 的元素數 × 每個數的 bytes（${nativeDt}）加總，由 config 推算`;
     const scale = [
       ["參數", `${realP != null ? "" : "約 "}${fmtP(realP ?? total)}`, realP != null ? "實際權重檔的參數量（不含 MTP 等額外模組）" : "由 config 和架構模板推算（不含 MTP 等額外模組）", realP != null ? "實際" : "推算"],
@@ -106,7 +106,7 @@
     const ggVis = t => gguf && isExtraTensor(t.name, s, { vision: true }) && !isExtra(t);
     const expAll = real ? expectedTensors(app.graph) : null, expT = expAll?.filter(t => !ggVis(t));
     const expReal = exp - (expAll ? expAll.filter(ggVis).reduce((a, t) => a + prod(t.shape), 0) : 0);
-    if (realP != null) checks.push({ src: "Hugging Face 上的實際權重檔", n: realP, extra: realAll - realP, exp: expReal,
+    if (realP != null) checks.push({ src: app.configSrc === "local" ? "本機的 GGUF 檔" : "Hugging Face 上的實際權重檔", n: realP, extra: realAll - realP, exp: expReal,
       note: gguf && expReal !== exp ? `GGUF 主檔不含視覺編碼器（在 mmproj 檔），模板的 ${fmtP(exp - expReal)} 視覺權重沒列入比對` : null });
     if (app.trace.g) checks.push({ src: "用 PyTorch 實際建立的模型（Trace 分頁）", n: app.trace.g.num_params, exp });
     for (const c of checks) c.diff = Math.abs(c.n - c.exp) / c.n;

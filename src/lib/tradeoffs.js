@@ -79,6 +79,11 @@ export const TRADEOFFS = {
     pros: ["省略該層的旋轉步驟，保留直接比對 Q、K 的路徑。"],
     cons: ["該層少了一個明確表示相對位置的機制。"],
   },
+  kquant: {
+    vs: "GPTQ / AWQ（每 128 個權重一組 FP16 scale）",
+    pros: ["scale 也量化，同樣 4-bit 等級下 block 可以切得更小，誤差更低", "同一個檔案可以混用位元數，把位元留給敏感的權重", "CPU、Apple Silicon、一般顯示卡都有 kernel，一個檔案就能跑"],
+    cons: ["主要給 llama.cpp 系列使用，PyTorch / vLLM 的支援較少", "反量化步驟比較多，大 batch 的吞吐量通常不如 GPU 專用格式"],
+  },
   "mxfp4": {
     vs: "以 BF16 儲存所有專家權重",
     pros: ["明顯減少專家矩陣的儲存空間與載入時的頻寬需求。"],
