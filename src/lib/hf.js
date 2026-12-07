@@ -1,4 +1,5 @@
-/* Hugging Face 讀取：config.json、safetensors header（只用 HTTP Range 讀開頭），以及模型搜尋 API */
+/* Hugging Face 讀取：config.json、safetensors / GGUF header（只用 HTTP Range 讀開頭），以及模型搜尋 API */
+import { readGguf, ggufQuant, ggufBaseModel } from "./gguf.js";
 const HF = "https://huggingface.co";
 let token = "";
 export function setToken(t){ token = (t||"").trim(); }
@@ -22,7 +23,9 @@ export async function repoInfo(id){
   catch(e){ const err=new Error("network"); err.network=true; throw err; }
   if (!r.ok){ const err=new Error(String(r.status)); err.status=r.status; throw err; }
   const j = await r.json();
-  return {sha:j.sha||null, files:(j.siblings||[]).map(s=>s.rfilename), lastModified:j.lastModified||null};
+  const bm = j.cardData?.base_model;
+  return {sha:j.sha||null, files:(j.siblings||[]).map(s=>s.rfilename), lastModified:j.lastModified||null,
+    baseModel:(Array.isArray(bm) ? bm[0] : bm) || null};
 }
 
 /**
@@ -80,10 +83,25 @@ export async function loadHeader(id,rev="main",repoFiles=null,dir=""){
   const parts = await Promise.all(files.map(f=>readHeader(id,f,rev)));
   return {tensors:parts.flatMap(p=>p.tensors), bytes:parts.reduce((a,p)=>a+p.bytes,0), shards:files.length};
 }
+/**
+ * 讀一組 GGUF（分片時每片都讀 header）：{tensors, bytes, shards, gguf:{version, meta, base}, quant}
+ * metadata 用第一片的；tensors 依分片順序合併，bytes 是所有分片的實際檔案大小
+ */
+export async function loadGguf(id,files,rev="main"){
+  const parts = await Promise.all(files.map(f => readGguf(async (s,e) => {
+    const r = await hfFetch(id,f,{headers:{Range:`bytes=${s}-${e}`}},rev);
+    const cr = r.headers.get("content-range");
+    return {buf: await r.arrayBuffer(), total: cr ? Number(cr.split("/")[1]) || null : null, full: r.status===200};
+  })));
+  const h = {version:parts[0].version, meta:parts[0].meta, tensors:parts.flatMap(p=>p.tensors)};
+  return {tensors:h.tensors.map(({name,shape,dtype})=>({name,shape,dtype})),
+    bytes:parts.reduce((a,p)=>a+(p.total ?? p.dataStart),0), shards:files.length,
+    gguf:{version:h.version, meta:h.meta, base:ggufBaseModel(h.meta)}, quant:ggufQuant(h, files[0])};
+}
 export function explain(e,what){
   if (e.format){
     const f = e.format, list = f.files.slice(0,4).join("、") + (f.files.length>4 ? ` 等 ${f.files.length} 個` : "");
-    return f.kind==="gguf" ? `這個 repo 只有 GGUF 檔（${list}），目前只能讀 safetensors`
+    return f.kind==="gguf" ? `這個 repo 只有 GGUF 的附屬檔（${list}），沒有主模型權重`
       : f.kind==="other-st" ? `這個 repo 的 safetensors 不是 Transformers 的標準檔名（${list}），tensor 名稱可能不同，所以沒有讀`
       : `這個 repo 沒有 safetensors 權重檔`;
   }

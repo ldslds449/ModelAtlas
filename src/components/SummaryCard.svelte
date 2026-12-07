@@ -86,7 +86,7 @@
     const wLabel = pc ? `${pc.id.toUpperCase()}，估算` : app.header ? `${nativeDt}，實際檔案` : `${nativeDt}，推算`;
     // 記憶體計算機「怎麼算的」裡的權重算式
     const wHow = pc ? `可量化的 Linear 權重 ${fmtP(sp.q)} 個 × ${pc.bpw} bits ÷ 8 ＋ 其他（embedding、norm…）${fmtP(sp.rest)} 個 × 2 bytes`
-      : app.header ? `Hugging Face 上 safetensors 檔案裡所有 tensor 的實際大小加總${app.header.shards > 1 ? `（${app.header.shards} 個檔案）` : ""}`
+      : app.header ? `Hugging Face 上 ${app.header.gguf ? "GGUF" : "safetensors"} 檔案裡所有 tensor 的實際大小加總${app.header.shards > 1 ? `（${app.header.shards} 個檔案）` : ""}`
       : `每個 tensor 的元素數 × 每個數的 bytes（${nativeDt}）加總，由 config 推算`;
     const scale = [
       ["參數", `${realP != null ? "" : "約 "}${fmtP(realP ?? total)}`, realP != null ? "實際權重檔的參數量（不含 MTP 等額外模組）" : "由 config 和架構模板推算（不含 MTP 等額外模組）", realP != null ? "實際" : "推算"],
@@ -101,13 +101,20 @@
       kv?.cache?.length ? `${ctxL} context${app.mem.batch > 1 ? ` · batch ${app.mem.batch}` : ""}` : "權重 + 額外開銷", "mem"]);
     // 核對：這張圖是用 config + 架構模板「推算」的，拿實際權重檔 / 實際 trace 的參數量來確認沒畫錯
     const checks = [];
-    if (realP != null) checks.push({ src: "Hugging Face 上的實際權重檔", n: realP, extra: realAll - realP });
-    if (app.trace.g) checks.push({ src: "用 PyTorch 實際建立的模型（Trace 分頁）", n: app.trace.g.num_params });
-    for (const c of checks) c.diff = Math.abs(c.n - exp) / c.n;
+    // GGUF 主檔不含視覺編碼器（放在另外的 mmproj 檔），和實際檔案比對時模板的視覺權重不算
+    const gguf = !!app.header?.gguf;
+    const ggVis = t => gguf && isExtraTensor(t.name, s, { vision: true }) && !isExtra(t);
+    const expAll = real ? expectedTensors(app.graph) : null, expT = expAll?.filter(t => !ggVis(t));
+    const expReal = exp - (expAll ? expAll.filter(ggVis).reduce((a, t) => a + prod(t.shape), 0) : 0);
+    if (realP != null) checks.push({ src: "Hugging Face 上的實際權重檔", n: realP, extra: realAll - realP, exp: expReal,
+      note: gguf && expReal !== exp ? `GGUF 主檔不含視覺編碼器（在 mmproj 檔），模板的 ${fmtP(exp - expReal)} 視覺權重沒列入比對` : null });
+    if (app.trace.g) checks.push({ src: "用 PyTorch 實際建立的模型（Trace 分頁）", n: app.trace.g.num_params, exp });
+    for (const c of checks) c.diff = Math.abs(c.n - c.exp) / c.n;
     // 有實際權重檔時，再逐一比對每個權重的名稱和 shape（參數量一樣，結構也可能不同，例如 q/k/v 合併成一個 qkv_proj）
     let names = null;
+    // GGUF 的名稱已經換成 Transformers 的命名（gguf.js 的 ggufLogical）
     if (real) {
-      const r = compareTensors(expectedTensors(app.graph), real, n => isExtra({ name: n }));
+      const r = compareTensors(expT, real, n => isExtra({ name: n }) || (gguf && n === "rope_freqs.weight"));
       names = { ...r, missP: namePatterns(r.miss), extraP: namePatterns(r.extra), badP: badPatterns(r.bad) };
     }
     const pOk = checks.length > 0 && checks.every(c => c.diff < 0.005);
@@ -166,7 +173,7 @@
       {#if v.checks.length}
         <ul>
           {#each v.checks as c}
-            <li class:bad={c.diff >= 0.005}>{c.src}：{fmtP(c.n)}{c.diff < 0.005 ? "，一致" : `，推算是 ${fmtP(v.exp)}，相差 ${(c.diff * 100).toFixed(1)}%`}{c.extra ? `（另有 ${fmtP(c.extra)} ${s.vis ? "MTP" : "視覺編碼器 / MTP"} 權重沒列入比對）` : ""}</li>
+            <li class:bad={c.diff >= 0.005}>{c.src}：{fmtP(c.n)}{c.diff < 0.005 ? "，一致" : `，推算是 ${fmtP(c.exp)}，相差 ${(c.diff * 100).toFixed(1)}%`}{c.extra ? `（另有 ${fmtP(c.extra)} ${s.vis ? "MTP" : "視覺編碼器 / MTP"} 權重沒列入比對）` : ""}{c.note ? `（${c.note}）` : ""}</li>
           {/each}
           {#if v.names}
             {@const nm = v.names}

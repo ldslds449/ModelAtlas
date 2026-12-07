@@ -7,8 +7,10 @@
  *  4. SCHEMES / estimateWeights：不同量化方式下的權重大小估算
  */
 import { prod } from "./format.js";
+import { GGML_BITS } from "./gguf.js";
 
-export const DTYPE_BITS = { BF16: 16, F16: 16, F32: 32, F64: 64, F8_E4M3: 8, F8_E5M2: 8, F8_E8M0: 8, I8: 8, U8: 8, I16: 16, I32: 32, I64: 64, BOOL: 8, F4: 4 };
+/* 每個數幾 bits；GGUF 的 block 量化型別（Q4_K 4.5、Q6_K 6.5625…）含 block 裡的 scale */
+export const DTYPE_BITS = { ...GGML_BITS, BF16: 16, F16: 16, F32: 32, F64: 64, F8_E4M3: 8, F8_E5M2: 8, F8_E8M0: 8, I8: 8, U8: 8, I16: 16, I32: 32, I64: 64, BOOL: 8, F4: 4 };
 export const bytesOfTensor = t => prod(t.shape) * (DTYPE_BITS[t.dtype] ?? 16) / 8;
 
 /** 讀 quantization_config；沒有量化回傳 null */
@@ -84,7 +86,7 @@ export function quantInfo(cfg) {
 }
 
 /* 不會被量化的權重：embedding、LM head、norm、router、位置、視覺的 patch embedding… */
-const NEVER = /(embed|lm_head|wte\.|wpe\.|position|patch_embed|norm|ngram|\.gate\.weight$|router|\.bias$|class_embedding|A_log|dt_bias|conv1d)/i;
+const NEVER = /(embed|lm_head|token_embd|^output\.weight$|ffn_gate_inp|rope_freqs|wte\.|wpe\.|position|patch_embed|norm|ngram|\.gate\.weight$|router|\.bias$|class_embedding|A_log|dt_bias|conv1d)/i;
 const routedExpert = name => /\.experts\.\d+\./.test(name);
 export function quantizable(name, shape, q) {
   if (!q || !shape || shape.length < 2) return false;

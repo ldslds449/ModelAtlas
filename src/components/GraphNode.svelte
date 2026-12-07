@@ -4,7 +4,7 @@
     res residual 包起來的序列  par 並排的分支
 -->
 <script>
-  import { app, openTerm } from "../lib/app.svelte.js";
+  import { app, openTerm, ggufPattern } from "../lib/app.svelte.js";
   import { paramsOf } from "../lib/model.js";
   import { fmtP, fmtShape } from "../lib/format.js";
   import { termForLabel } from "../lib/glossary.js";
@@ -21,7 +21,9 @@
     const p = paramsOf({ ...n, repeat: 1 });
     return p ? (n.repeat ? `每個 ${fmtP(p)} 參數 · 共 ${fmtP(p * n.repeat)}` : `${fmtP(p)} 參數`) : undefined;
   });
-  const qz = (p, sh) => app.quant && quantizable(p, sh, app.quant);
+  // GGUF：每個權重有自己的 ggml 型別（Q4_K_M 檔裡也有 Q6_K、F32…），用實際的；其他量化方式依規則判斷
+  const qz = (p, sh) => app.ggufTypes ? (app.ggufTypes.get(ggufPattern(p))?.quant ? app.ggufTypes.get(ggufPattern(p)).dtype : null)
+    : app.quant && quantizable(p, sh, app.quant) ? app.quant.short : null;
   // 說明只是權重形狀（例如 Embedding 的「152064 × 3584」）時不重複顯示，下面的權重已經寫了
   const subIsWeight = $derived(n.t === "op" && !!n.sub && !!n.w?.length && /^[\d\s×]+$/.test(n.sub)
     && n.w.some(([, sh]) => sh.join("") === n.sub.replace(/[\s×]/g, "")));
@@ -55,7 +57,7 @@
       <!-- 下半部是資料：輸出形狀、權重形狀（等寬字），和上面的說明用細線分開 -->
       <div class="io">
         {#if n.shape}<div class="shp">→ {fmtShape(n.shape)}</div>{/if}
-        {#if n.w?.length}<div class="w">{#each n.w as [p, sh]}{@const qq = qz(p, sh)}<span class:qw={qq} title={p + (qq ? `（${app.quant.label}）` : "")}>{p.split(".").pop()} {sh.join("×")}{#if qq}<b>{app.quant.short}</b>{/if}</span>{/each}</div>{/if}
+        {#if n.w?.length}<div class="w">{#each n.w as [p, sh]}{@const qq = qz(p, sh)}<span class:qw={qq} title={p + (qq ? `（${app.ggufTypes ? `GGUF ${qq}` : app.quant.label}）` : "")}>{p.split(".").pop()} {sh.join("×")}{#if qq}<b>{qq}</b>{/if}</span>{/each}</div>{/if}
       </div>
     {/if}
     {@render links()}

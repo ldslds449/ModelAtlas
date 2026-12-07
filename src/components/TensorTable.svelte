@@ -12,7 +12,12 @@
   const q = $derived(app.quant);
   let stored = $state(false);
   const canStored = $derived(!!(real && app.tensors.some(t => t.stored?.length > 1 || t.quant)));
-  const list = $derived(stored && canStored ? app.tensors.flatMap(t => (t.stored || [t]).map(s => ({ ...s, bytes: bytesOfTensor(s), inferred: false, storedOf: t.name }))) : app.tensors);
+  // 實際存的 tensor：GGUF 拆開的 experts 共用同一個原始 tensor，只列一次
+  const list = $derived.by(() => {
+    if (!(stored && canStored)) return app.tensors;
+    const seen = new Set();
+    return app.tensors.flatMap(t => (t.stored || [t]).filter(s => !seen.has(s) && seen.add(s)).map(s => ({ ...s, bytes: bytesOfTensor(s), inferred: false, storedOf: t.name })));
+  });
   const tree = $derived(buildTree(list));
   const total = $derived(list.reduce((a, t) => a + (t.bytes || 0), 0));
   const dtype = $derived(app.inferredDtype);
@@ -26,8 +31,10 @@
     <div class="bar">
       <p class="src">
         {#if real}
-          <span>實際 safetensors</span><span>{real.shards} 個檔案</span><span>{real.tensors.length.toLocaleString()} 個 tensor</span><span>{fmtBytes(real.bytes)}</span>
-          {#if q && !stored}<span title="qweight / scale 等已合併回原本的權重，shape 是還原後的維度，大小含 scale">{q.label}，已合併回原本的權重</span>{/if}
+          <span>實際 {real.gguf ? "GGUF" : "safetensors"}</span><span>{real.shards} 個檔案</span><span>{real.tensors.length.toLocaleString()} 個 tensor</span><span>{fmtBytes(real.bytes)}</span>
+          {#if q?.method === "gguf" && !stored}<span title="llama.cpp 的名稱已換成 Transformers 的命名，合併存的 experts 依模板拆開，shape 是 PyTorch 的順序；大小含 block 裡的 scale。hover 一列可以看原本的 GGUF tensor">{q.label}，平均 {q.bpw.toFixed(2)} bits，名稱已換成 Transformers 的命名</span>
+          {:else if q?.method === "gguf"}<span>GGUF 原本的 tensor 名稱</span>
+          {:else if q && !stored}<span title="qweight / scale 等已合併回原本的權重，shape 是還原後的維度，大小含 scale">{q.label}，已合併回原本的權重</span>{/if}
         {:else}
           <span title="名稱沿用 checkpoint 常見命名，實際檔案可能不同">由 config 推算</span><span>{list.length.toLocaleString()} 個權重</span><span>{fmtBytes(total)}</span>
           <span>{dtype || q ? "* dtype 依 config 推算" : "dtype 未知"}{q ? `，Linear 以 ${q.label} 計算` : ""}</span>

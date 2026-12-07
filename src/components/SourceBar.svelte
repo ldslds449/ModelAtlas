@@ -3,7 +3,7 @@
   切換不在這裡：摘要卡的核對狀態旁邊有「用 Hugging Face 核對」／「改回內建資料」（同一件事只留一個入口）。
    - 內建資料：網站預先存好的 config + GitHub Actions 算好的 trace，不需要連網或 token
    - 即時讀取 Hugging Face：連到 huggingface.co 讀最新的 config + 實際權重檔的 header（tensor 名稱和形狀）；有用 token 時顯示並可移除
-  repo 有好幾個權重版本（不同子資料夾）時可以切換。
+  repo 有好幾個權重版本（不同子資料夾，或不同量化的 GGUF 檔）時可以切換。
   後面附上資料取自的 Hugging Face commit（點了可以到 HF 看那個版本的檔案）。
   讀取失敗的情況由 DataNotice / AuthPanel 處理。
 -->
@@ -14,8 +14,8 @@
   const kind = $derived(app.loading || !app.spec ? null
     : app.configSrc === "preset" ? "preset"
     : app.configSrc === "hf" ? "hf" : null);
-  const paren = $derived([app.weightDir && `${app.weightDir}/ 資料夾`, app.header?.shards > 1 && `${app.header.shards} 個分片`].filter(Boolean).join("，"));
-  const dirName = d => d ? d + "/" : "根目錄";
+  const gguf = $derived(!!app.header?.gguf);
+  const paren = $derived([gguf ? "GGUF" : app.weightDir && `${app.weightDir}/ 資料夾`, app.header?.shards > 1 && `${app.header.shards} 個分片`].filter(Boolean).join("，"));
   // 每個 commit：{label, sha, date?}。內建模型：config 快照（有記錄時）和 trace 各自的 commit
   const commits = $derived.by(() => {
     if (kind === "hf") return app.repo ? [{ label: "Hugging Face commit", short: "commit", sha: app.repo.sha, date: app.repo.lastModified }] : [];
@@ -32,9 +32,9 @@
     <span class="one" title={kind === "preset" ? "網站預先存好的 config 和 trace，不用連網" : "從 huggingface.co 讀的最新 config 和實際權重檔的 header"}>{kind === "preset" ? "來自內建資料" : "來自 Hugging Face"}</span>
     {#if kind === "hf" && paren}<span>{paren}</span>{/if}
     {#if kind === "hf" && app.weightSets?.length > 1}
-      <label class="ws" title="這個 repo 有好幾個資料夾各放一份權重（常見於不同量化版本），選一個來讀">權重版本
+      <label class="ws" title="這個 repo 有好幾份權重（不同資料夾或不同量化的 GGUF 檔），選一個來讀">權重版本
         <select value={app.weightDir} disabled={app.loading} onchange={e => loadModel(app.id, e.currentTarget.value)}>
-          {#each app.weightSets as d}<option value={d}>{dirName(d)}</option>{/each}
+          {#each app.weightSets as w}<option value={w.key}>{w.label}</option>{/each}
         </select>
       </label>
     {/if}

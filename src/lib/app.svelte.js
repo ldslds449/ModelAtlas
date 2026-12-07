@@ -3,7 +3,8 @@ import { SvelteMap } from "svelte/reactivity";
 import { tick } from "svelte";
 import { PRESETS, INFO, MODELS } from "./presets.js";
 import { toSpec, buildGraph } from "./model.js";
-import { hfFetch, loadHeader, explain, setToken, repoInfo, weightSets } from "./hf.js";
+import { hfFetch, loadHeader, loadGguf, explain, setToken, repoInfo, weightSets } from "./hf.js";
+import { ggufSets, defaultGguf, ggufLogical } from "./gguf.js";
 import { configDtype } from "./tensors.js";
 import { quantInfo, logicalize, quantizable, DTYPE_BITS, SCHEMES } from "./quant.js";
 import { expectedTensors } from "./graph/ir.js";
@@ -19,13 +20,14 @@ class App {
   cfg = $state.raw(null);
   spec = $state.raw(null);
   graph = $state.raw(null);
-  /** safetensors header：{tensors, bytes, shards}；沒有讀到時是 null */
+  /** 權重檔 header：{tensors, bytes, shards}；GGUF 另有 gguf:{version, meta, base} 和 quant；沒有讀到時是 null */
   header = $state.raw(null);
   /** 為什麼沒有 header：{kind:"preset"|"network"|"http"|"format"|"other"|"loading", text} */
   headerErr = $state.raw(null);
   /** 從 Hugging Face 讀的時候，固定讀的 commit：{sha, lastModified}；沒讀 HF 時是 null */
   repo = $state.raw(null);
-  /** repo 裡的權重版本（資料夾清單，"" 是根目錄）和目前讀的是哪一個 */
+  /** repo 裡的權重版本 [{key, label, files?}] 和目前讀的是哪一個（key）：
+   *  safetensors 是資料夾（"" 是根目錄），GGUF 是檔案路徑（分片時是第一片，有 files） */
   weightSets = $state.raw(null);
   weightDir = $state("");
   /** config 從哪來：hf（Hugging Face）、preset（內建範例）、fallback（連不到 HF，改用內建） */
@@ -62,8 +64,8 @@ class App {
 
   /** 目前模型的 dtype（header 沒讀到時，從 config 推定） */
   get inferredDtype() { return configDtype(this.cfg); }
-  /** 量化設定（config 的 quantization_config），沒有量化是 null */
-  quant = $derived(quantInfo(this.cfg));
+  /** 量化設定：GGUF 用 header 裡實際的 ggml 型別，其他用 config 的 quantization_config；沒有量化是 null */
+  quant = $derived(this.header?.quant ?? quantInfo(this.cfg));
   /**
    * 權重清單（邏輯權重）：{name, shape, dtype, bytes, inferred, stored?, quant?}
    *  - 有 header：量化的 qweight / scales… 合併回原本的權重，shape 還原
@@ -72,7 +74,10 @@ class App {
   tensors = $derived.by(() => {
     if (!this.graph && !this.header) return [];
     const exp = this.graph ? expectedTensors(this.graph) : [];
-    if (this.header) return logicalize(this.header.tensors, this.quant, new Map(exp.map(t => [t.name, t.shape])), this.spec?.tie);
+    const expMap = new Map(exp.map(t => [t.name, t.shape]));
+    // GGUF：llama.cpp 的名稱（blk.N.attn_q.weight）換成 Transformers 的，合併存的 experts 依模板拆開
+    if (this.header?.gguf) return ggufLogical(this.header.tensors, this.header.gguf.meta["general.architecture"], expMap);
+    if (this.header) return logicalize(this.header.tensors, this.quant, expMap, this.spec?.tie);
     const d = configDtype(this.cfg), q = this.quant;
     return exp.map(t => {
       const qq = quantizable(t.name, t.shape, q), n = prod(t.shape);
@@ -81,8 +86,20 @@ class App {
         bytes: n * (qq ? expertBpw ?? q.bpw : (DTYPE_BITS[d] ?? 16)) / 8 };
     });
   });
+  /**
+   * GGUF：每種權重實際的 ggml 型別（計算圖上的權重標記用），key 是層號 / expert 編號換成 N 的名稱：{dtype: "Q4_K/Q6_K", quant}。
+   * 同一種權重在不同層可能不同（Q4_K_M 有些層的 ffn_down 用 Q6_K），全部列出。不是 GGUF 時是 null
+   */
+  ggufTypes = $derived.by(() => {
+    if (!this.header?.gguf) return null;
+    const m = new Map();
+    for (const t of this.tensors) { const k = ggufPattern(t.name); if (!m.has(k)) m.set(k, new Set()); m.get(k).add(t.dtype); }
+    return new Map([...m].map(([k, ds]) => [k, { dtype: [...ds].join("/"), quant: [...ds].some(d => !/^(F32|F16|BF16|F64|I\d+)$/.test(d)) }]));
+  });
   pOf = (re, vision = false) => pOf(this.graph, re, vision);
 }
+/** 權重名稱的模式：層號、expert 編號（和計算圖上的 {i}、{e} 這類變數）都換成 N */
+export const ggufPattern = p => p.replace(/\{[^}]+\}/g, "N").replace(/\.\d+(?=\.|$)/g, ".N");
 export const app = new App();
 setToken(app.token);
 
@@ -139,6 +156,60 @@ function restore(s) {
   app.needAuth = null; app.back = null; app.hfCheck = null; app.loading = false;
 }
 
+/** 讀不到模型：原本有在看的模型就放回去，錯誤訊息放上面 */
+function failLoad(err, before) {
+  if (before) { restore(before); err.text += `下面還是 ${before.id}。`; app.msgs = [err]; return; }
+  // 一打開網址就讀不到（沒有上一個模型）：改開預設的內建模型，網址也換掉，重新整理不會再錯一次
+  quiet(() => loadPreset(DEFAULT_ID)); err.text += `下面先顯示內建的 ${DEFAULT_ID}。`; app.msgs = [err, ...app.msgs];
+}
+
+/**
+ * GGUF：先讀 header（實際的 tensor 和量化），再找畫計算圖用的 config：
+ *   GGUF 所在資料夾 / 根目錄的 config.json > 原始模型（base_model）的 config.json > 內建的原始模型 config
+ */
+async function loadGgufModel(id, info, rev, gg, before) {
+  app.msgs = [{ kind: "info", text: `正在讀取 GGUF header（${gg.label}）…` }];
+  let h;
+  try { h = await loadGguf(id, gg.files, rev); }
+  catch (e) {
+    if (app.id !== id) return;
+    app.loading = false;
+    if (e.status === 401 || e.status === 403) {
+      app.needAuth = { what: "weights", status: e.status }; app.configSrc = null; app.back = before;
+      app.cfg = null; app.spec = null; app.graph = null; app.headerErr = null; app.msgs = []; return;
+    }
+    return failLoad({ kind: "err", title: e.network ? "連不到 Hugging Face" : "讀取 GGUF 失敗", text: explain(e, `${gg.label} 的 GGUF header`) + "。",
+      retry: e.network || !e.status ? id : null }, before);
+  }
+  if (app.id !== id) return;
+  const dir = gg.key.includes("/") ? gg.key.replace(/\/[^/]*$/, "") : "";
+  const local = [dir && dir + "/config.json", "config.json"].find(p => p && info.files.includes(p));
+  const base = [info.baseModel, h.gguf.base].find(b => b && b !== id);
+  // 依序試，config 要能讀出架構才用（有些 GGUF repo 的 config.json 只有 model_type）
+  const tries = [
+    local && (async () => [await (await hfFetch(id, local, {}, rev)).json(), null]),
+    base && (async () => [await (await hfFetch(base, "config.json")).json(), `這個 GGUF repo 沒有可用的 config.json，計算圖用原始模型 ${base} 的 config 畫。`]),
+    base && PRESETS[base] && (async () => [PRESETS[base], `這個 GGUF repo 沒有可用的 config.json，計算圖用內建的原始模型 ${base} 的 config 畫。`]),
+  ].filter(Boolean);
+  let cfg = null, note = null;
+  for (const t of tries) {
+    try { const [c, n] = await t(); toSpec(c); cfg = c; note = n; break; } catch (_) {}
+    if (app.id !== id) return;
+  }
+  if (app.id !== id) return;
+  if (!cfg) return failLoad({ kind: "err", title: "找不到 config",
+    text: `${gg.label} 讀到了，但這個 GGUF repo 沒有可用的 config.json，${base ? `原始模型 ${base} 的 config.json 也讀不到（可能需要授權）` : "也沒有寫原始模型（base_model）"}，目前還畫不出計算圖。` }, before);
+  app.configSrc = "hf";
+  if (info.sha) app.repo = { sha: info.sha, lastModified: info.lastModified };
+  const msgs = applyConfig(cfg);
+  if (note) msgs.unshift({ kind: "info", text: note });
+  app.header = h; app.headerErr = null;
+  app.msgs = msgs;
+  app.loading = false;
+  loadTrace(id);
+  setUrl(id, gg.key);
+}
+
 /** 回到換模型之前在看的模型（AuthPanel 的「回到…」） */
 export function goBack() { if (app.back) { restore(app.back); app.msgs = []; quiet(() => setUrl(app.id, app.weightDir)); } }
 
@@ -156,10 +227,15 @@ export async function loadModel(raw, dir = null) {
   try { info = await repoInfo(id); } catch (_) {}
   if (app.id !== id) return;
   const rev = info?.sha || "main";
-  // 權重版本：指定的資料夾 > 根目錄 > 第一個子資料夾。子資料夾有自己的 config.json 時用它的（量化版本常改 quantization_config）
-  const sets = weightSets(info?.files);
-  if (sets) { app.weightSets = sets; app.weightDir = dir != null && sets.includes(dir) ? dir : sets.includes("") ? "" : sets[0] ?? ""; }
+  // 權重版本：指定的 > 根目錄 > 第一個子資料夾 > GGUF（預設 Q4_K_M）。子資料夾有自己的 config.json 時用它的（量化版本常改 quantization_config）
+  if (info) {
+    const dirs = weightSets(info.files), ggs = ggufSets(info.files);
+    app.weightSets = [...dirs.map(d => ({ key: d, label: d ? d + "/" : "根目錄" })), ...ggs.map(g => ({ key: g.key, label: g.label, files: g.files }))];
+    app.weightDir = dir != null && app.weightSets.some(w => w.key === dir) ? dir : dirs.includes("") ? "" : dirs[0] ?? defaultGguf(ggs) ?? "";
+  }
   const wd = app.weightDir;
+  const gg = app.weightSets?.find(w => w.key === wd && w.files);
+  if (gg) return loadGgufModel(id, info, rev, gg, before);
   const cfgPath = wd && info.files.includes(wd + "/config.json") ? wd + "/config.json" : "config.json";
   try { cfg = await (await hfFetch(id, cfgPath, {}, rev)).json(); app.configSrc = "hf"; if (info?.sha) app.repo = { sha: info.sha, lastModified: info.lastModified }; }
   catch (e) {
@@ -175,11 +251,8 @@ export async function loadModel(raw, dir = null) {
     else if (!auth) {
       // 讀不到：原本有在看的模型就放回去，錯誤訊息放上面；附上重試和名稱相近的內建模型
       if (app.id !== id) return;
-      const err = { kind: "err", title: e.network ? "連不到 Hugging Face" : e.status === 404 ? "找不到 config.json" : "讀取失敗",
-        text: explain(e, `${id} 的 config.json`), retry: e.network || !e.status ? id : null, near: nearModels(id, 4).filter(x => x !== before?.id).slice(0, 3) };
-      if (before) { restore(before); err.text += `下面還是 ${before.id}。`; app.msgs = [err]; return; }
-      // 一打開網址就讀不到（沒有上一個模型）：改開預設的內建模型，網址也換掉，重新整理不會再錯一次
-      quiet(() => loadPreset(DEFAULT_ID)); err.text += `下面先顯示內建的 ${DEFAULT_ID}。`; app.msgs = [err, ...app.msgs]; return;
+      return failLoad({ kind: "err", title: e.network ? "連不到 Hugging Face" : e.status === 404 ? "找不到 config.json" : "讀取失敗",
+        text: explain(e, `${id} 的 config.json`), retry: e.network || !e.status ? id : null, near: nearModels(id, 4).filter(x => x !== before?.id).slice(0, 3) }, before);
     } else { app.configSrc = null; app.back = before; }
   }
   if (app.id !== id) return;
@@ -239,7 +312,10 @@ function setUrl(id, dir = "") {
     if (!u.protocol.startsWith("http")) return;
     const prev = u.searchParams.get("model");
     u.searchParams.set("model", id);
-    if (dir) u.searchParams.set("dir", dir); else u.searchParams.delete("dir");
+    // 權重版本：資料夾寫 dir=，GGUF 檔寫 file=
+    const gguf = dir.endsWith(".gguf");
+    u.searchParams.delete("dir"); u.searchParams.delete("file");
+    if (dir) u.searchParams.set(gguf ? "file" : "dir", dir);
     if (app.configSrc === "hf" && PRESETS[id] && !dir) u.searchParams.set("src", "hf"); else u.searchParams.delete("src");
     if (prev && prev !== id && !fromHistory) {
       // 精度是上一個模型的設定，換模型時不帶過去；context、batch、分頁照留
@@ -266,7 +342,7 @@ export function writeViewUrl() {
 export function openFromUrl(fallback) {
   let q;
   try { q = new URL(location.href).searchParams; } catch (_) { q = new URLSearchParams(); }
-  const id = q.get("model"), dir = q.get("dir");
+  const id = q.get("model"), dir = q.get("dir") ?? q.get("file");
   const int = k => { const n = parseInt(q.get(k), 10); return Number.isFinite(n) && n > 0 ? n : null; };
   fromHistory = true;
   try {
