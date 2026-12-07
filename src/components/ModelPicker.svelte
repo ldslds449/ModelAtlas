@@ -142,7 +142,8 @@
 <form class="picker" onsubmit={submit} autocomplete="off">
   <div class="combo">
     <input bind:this={input} class="input" type="text" bind:value={q} spellcheck="false"
-      placeholder="模型名稱，例如 Qwen/Qwen2.5-7B"
+      placeholder="模型名稱或網址，例如 Qwen/Qwen2.5-7B"
+      title="Hugging Face 模型名稱或網址。可以接子資料夾或檔案，例如 unsloth/Qwen3-30B-A3B-GGUF/UD-Q4_K_XL，或貼 …/tree/main/子資料夾 的網址"
       role="combobox" aria-label="模型名稱或搜尋" aria-expanded={open} aria-controls="model-list" aria-autocomplete="list"
       aria-activedescendant={active >= 0 ? `model-list-${active}` : undefined}
       oninput={() => { open = true; active = -1; search(); }} onkeydown={key} onfocus={() => (focused = true)} onblur={() => { focused = false; setTimeout(() => (open = false), 120); }} />

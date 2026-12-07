@@ -40,6 +40,40 @@ export function weightSets(files){
 }
 
 /**
+ * 使用者輸入的模型 → {id, path}。可以是 org/name、org/name/子資料夾或檔案，
+ * 或 Hugging Face 網址（.../tree/main/子資料夾、.../blob/main/檔案.gguf、.../resolve/...）。
+ * 網址裡的分支一律忽略（都讀 main 目前的 commit）。
+ */
+export function parseRef(raw){
+  let s = (raw || "").trim().replace(/^(?:https?:\/\/)?(?:www\.)?(?:huggingface\.co|hf\.co)\//, "").replace(/[?#].*$/, "").replace(/\/+$/, "");
+  try { s = decodeURIComponent(s); } catch (_) {}
+  const m = s.match(/^([^/]+\/[^/]+)\/(?:tree|blob|resolve)\/[^/]+(?:\/(.*))?$/);
+  if (m) return { id: m[1], path: m[2] || "" };
+  const p = s.split("/");
+  return { id: p.slice(0, 2).join("/"), path: p.slice(2).join("/") };
+}
+
+/**
+ * repo 裡的路徑 → 權重版本的 key（sets 是 [{key, files?, quant?}]，有 files 的是 GGUF）。
+ * 依序：key 完全相同 > 這個 GGUF 檔所在的那組 > 資料夾底下的 safetensors 版本 > 資料夾底下的 GGUF（照 defaultGguf 挑）。
+ * 指到其他檔案（例如 sub/config.json）就看它所在的資料夾。都沒有就回傳 null。
+ */
+export function weightForPath(sets, path, pickGguf){
+  path = (path || "").replace(/^\/+|\/+$/g, "");
+  if (!sets?.length) return null;
+  const find = p => {
+    if (sets.some(w => w.key === p)) return p;
+    const hit = sets.find(w => w.files?.includes(p));
+    if (hit) return hit.key;
+    const under = sets.filter(w => !p || (w.key.startsWith(p + "/")));
+    return under.find(w => !w.files)?.key ?? pickGguf(under.filter(w => w.files)) ?? null;
+  };
+  const r = find(path);
+  if (r != null || !/\.[a-z0-9]+$/i.test(path)) return r;
+  return find(path.includes("/") ? path.replace(/\/[^/]*$/, "") : "");
+}
+
+/**
  * 依檔案清單決定 dir 資料夾裡要讀哪些 safetensors（Transformers 的標準檔名）。
  * 沒有的話丟出 kind:"format" 的錯誤，說明 repo 裡有什麼（例如只有 GGUF）。
  */

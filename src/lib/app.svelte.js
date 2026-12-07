@@ -3,7 +3,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { tick } from "svelte";
 import { PRESETS, INFO, MODELS } from "./presets.js";
 import { toSpec, buildGraph } from "./model.js";
-import { hfFetch, loadHeader, loadGguf, explain, setToken, repoInfo, weightSets } from "./hf.js";
+import { hfFetch, loadHeader, loadGguf, explain, setToken, repoInfo, weightSets, parseRef, weightForPath } from "./hf.js";
 import { ggufSets, defaultGguf, ggufLogical, ggufConfig, ggufHeader, readGguf, fileRead, shardCount } from "./gguf.js";
 import { configDtype } from "./tensors.js";
 import { quantInfo, logicalize, quantizable, DTYPE_BITS, SCHEMES } from "./quant.js";
@@ -129,7 +129,6 @@ function reset(id) {
   app.id = id; app.open.clear(); app.mode = "default"; app.precision = null;
   app.header = null; app.needAuth = null; app.back = null; app.repo = null; app.weightSets = null; app.weightDir = ""; app.hfCheck = null;
 }
-const normId = id => id.trim().replace(/^https?:\/\/huggingface\.co\//, "").replace(/\/(tree|blob)\/.*$/, "").replace(/\/+$/, "");
 
 // 編輯距離：打錯一兩個字的名稱排最前面
 function dist(a, b) {
@@ -197,7 +196,7 @@ function showGguf(h, cfg, note, extra = []) {
 }
 
 /** Hugging Face 上的 GGUF：先讀 header（實際的 tensor 和量化），再找 config（ggufCfg） */
-async function loadGgufModel(id, info, rev, gg, before) {
+async function loadGgufModel(id, info, rev, gg, before, extra = []) {
   app.msgs = [{ kind: "info", text: `正在讀取 GGUF header（${gg.label}）…` }];
   let h;
   try { h = await loadGguf(id, gg.files, rev); }
@@ -220,7 +219,7 @@ async function loadGgufModel(id, info, rev, gg, before) {
   if (!r.cfg) return failLoad(noCfg(gg.label, "這個 GGUF repo ", base, h), before);
   app.configSrc = "hf";
   if (info.sha) app.repo = { sha: info.sha, lastModified: info.lastModified };
-  showGguf(h, r.cfg, r.note);
+  showGguf(h, r.cfg, r.note, extra);
   loadTrace(id);
   setUrl(id, gg.key);
 }
@@ -268,14 +267,16 @@ export function goBack() { if (app.back) { restore(app.back); app.msgs = []; qui
 
 /** 從 Hugging Face 讀 config.json 和 safetensors header；連不到時如果是內建範例就改用內建 config */
 export async function loadModel(raw, dir = null) {
-  const id = normId(raw);
+  const ref = parseRef(raw), id = ref.id;
   if (!id) return;
+  // 輸入裡帶了子資料夾或檔案（org/name/Q4_K_M、.../tree/main/sub）：當成要看的權重版本
+  if (dir == null && ref.path) dir = ref.path;
   const before = app.id !== id ? snapshot() : app.back;
   reset(id);
   app.loading = true;
   app.headerErr = { kind: "loading" };
   app.msgs = [{ kind: "info", text: `正在讀取 ${id} 的 config.json…` }];
-  let cfg = null, info = null; const msgs = [];
+  let cfg = null, info = null, pathNote = null; const msgs = [];
   // 先問 main 現在指向哪個 commit（和檔案清單）；失敗就照舊讀 main，錯誤交給下面讀 config 時處理
   try { info = await repoInfo(id); } catch (_) {}
   if (app.id !== id) return;
@@ -283,12 +284,17 @@ export async function loadModel(raw, dir = null) {
   // 權重版本：指定的 > 根目錄 > 第一個子資料夾 > GGUF（預設 Q4_K_M）。子資料夾有自己的 config.json 時用它的（量化版本常改 quantization_config）
   if (info) {
     const dirs = weightSets(info.files), ggs = ggufSets(info.files);
-    app.weightSets = [...dirs.map(d => ({ key: d, label: d ? d + "/" : "根目錄" })), ...ggs.map(g => ({ key: g.key, label: g.label, files: g.files }))];
-    app.weightDir = dir != null && app.weightSets.some(w => w.key === dir) ? dir : dirs.includes("") ? "" : dirs[0] ?? defaultGguf(ggs) ?? "";
+    app.weightSets = [...dirs.map(d => ({ key: d, label: d ? d + "/" : "根目錄" })), ...ggs.map(g => ({ key: g.key, label: g.label, files: g.files, quant: g.quant }))];
+    const want = dir ? weightForPath(app.weightSets, dir, defaultGguf) : null;
+    app.weightDir = want ?? (dirs.includes("") ? "" : dirs[0] ?? defaultGguf(ggs) ?? "");
+    if (dir && want == null) pathNote = { kind: "warn", text: app.weightSets.length
+      ? `${id} 裡的「${dir}」沒有 safetensors 或 GGUF 權重，改讀「${app.weightSets.find(w => w.key === app.weightDir)?.label ?? app.weightDir}」。其他版本可以從上面的「權重版本」選單切換。`
+      : `${id} 裡沒有找到權重檔，「${dir}」先略過。` };
   }
   const wd = app.weightDir;
   const gg = app.weightSets?.find(w => w.key === wd && w.files);
-  if (gg) return loadGgufModel(id, info, rev, gg, before);
+  if (gg) return loadGgufModel(id, info, rev, gg, before, pathNote ? [pathNote] : []);
+  if (pathNote) msgs.push(pathNote);
   const cfgPath = wd && info.files.includes(wd + "/config.json") ? wd + "/config.json" : "config.json";
   try { cfg = await (await hfFetch(id, cfgPath, {}, rev)).json(); app.configSrc = "hf"; if (info?.sha) app.repo = { sha: info.sha, lastModified: info.lastModified }; }
   catch (e) {
