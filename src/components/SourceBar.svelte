@@ -20,10 +20,10 @@
   const commits = $derived.by(() => {
     if (kind === "hf") return app.repo ? [{ label: "Hugging Face commit", short: "commit", sha: app.repo.sha, date: app.repo.lastModified }] : [];
     if (kind !== "preset") return [];
-    const snap = INFO[app.id]?.revision, tr = app.trace.status === "ok" ? app.trace.g?.revision : null;
+    const snap = INFO[app.id]?.revision, tr = app.trace.status === "ok" ? app.trace.info?.revision : null;
     if (snap && tr && snap === tr) return [{ label: "config 和 trace 都取自 commit", short: "commit", sha: snap }];
     return [...(snap ? [{ label: "config 快照取自 commit", short: "config", sha: snap }] : []),
-            ...(tr ? [{ label: "trace 取自 commit", short: "trace", sha: tr, date: app.trace.g.traced_at, dateLabel: "trace 於" }] : [])];
+            ...(tr ? [{ label: "trace 取自 commit", short: "trace", sha: tr, date: app.trace.info.traced_at, dateLabel: "trace 於" }] : [])];
   });
 </script>
 

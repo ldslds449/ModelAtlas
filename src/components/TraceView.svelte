@@ -1,6 +1,6 @@
 <!-- 「Trace」分頁：GitHub Actions 預先跑好的 forward trace，用 ELK 排版成 SVG -->
 <script>
-  import { app } from "../lib/app.svelte.js";
+  import { app, loadFullTrace } from "../lib/app.svelte.js";
   import { pan } from "../lib/pan.js";
   import ZoomCtl from "./ZoomCtl.svelte";
   import Toggle from "./Toggle.svelte";
@@ -12,9 +12,13 @@
   let seq = 0;
   const bump = () => redraw++;
 
+  // 完整的 trace 和 ELK 都很大：分頁打開時才讀、才排版（換模型時不用先下載）
+  const active = $derived(app.tab === "trace");
+  $effect(() => { if (active && app.trace.status === "ok" && !app.trace.g) loadFullTrace(); });
   $effect(() => {
     app.traceVer; redraw; hideShape; hideAux;
     if (!TR.g || TR.id !== app.id) { result = null; return; }
+    if (!active) return;   // 切走時保留上次的結果，回來不用重排
     TR.hideShape = hideShape; TR.hideAux = hideAux;
     const my = ++seq; busy = true;
     layoutTrace().then(r => { if (my === seq) { result = r; busy = false; } });
@@ -40,7 +44,7 @@
   </div>
 
   <p class="note">
-    {#if app.trace.status === "loading"}正在讀取 trace…
+    {#if app.trace.status === "loading" || (app.trace.status === "ok" && !g)}正在讀取 trace…
     {:else if app.trace.status === "nofetch"}讀不到 <code>graphs/</code> 資料夾。直接用檔案開啟網頁時，瀏覽器不允許讀取旁邊的檔案；請放到網站上，或執行 <code>npm run dev</code> / <code>npm run preview</code>。
     {:else if app.trace.status === "notlisted"}<b>{app.id}</b> 還沒有 trace。在 <code>models/{app.id}.json</code> 設 <code>"trace": true</code> 並 push，GitHub Actions 會自動產生；或在本機執行 <code>python tools/trace_model.py {app.id}</code>。
     {:else if g}

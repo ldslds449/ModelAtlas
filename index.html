@@ -6,11 +6,19 @@
 <title>模型計算圖檢視器</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+TC:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<!-- 字型不擋住畫面：先用系統字型顯示，載入完再換（Google Fonts 很慢或被擋時頁面才不會空白） -->
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+TC:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+TC:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"></noscript>
+<style>
+  body{margin:0}
+  /* JS 還在下載時顯示的畫面（main.js 掛載前會清掉） */
+  #boot{min-height:100vh;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;padding:16px;box-sizing:border-box;font:15px/1.5 "IBM Plex Sans TC","IBM Plex Sans",system-ui,sans-serif;color:#625e57;background:#f6f5f1}
+  @media (prefers-color-scheme:dark){#boot{color:#a49e94;background:#151412}}
+</style>
 <meta name="description" content="輸入 Hugging Face 模型名稱，畫出 Transformer 的計算圖、權重 tensor 和實際 forward trace。">
 </head>
 <body>
-<div id="app"></div>
+<div id="app"><div id="boot" role="status"><div>模型計算圖檢視器載入中…</div><noscript>這個網站需要 JavaScript。</noscript></div></div>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>

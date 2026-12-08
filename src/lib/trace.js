@@ -3,12 +3,11 @@ import { prod, fmtP, fmtShape, esc } from "./format.js";
 
 export const TR = {g:null, id:null, err:null, expanded:new Set(), folds:new Set(), hideShape:true, hideAux:true, zoom:1, p:null};
 let index = null;
-/** graphs/index.json：哪些模型有 trace */
-export async function traceIndex(){
-  if (index) return index;
-  const r = await fetch("graphs/index.json",{cache:"no-cache"});
-  if (!r.ok) throw new Error(r.status);
-  return (index = await r.json());
+/** graphs/index.json：哪些模型有 trace（含參數量、commit）。同時呼叫多次只讀一次 */
+export function traceIndex(){
+  return index ??= fetch("graphs/index.json",{cache:"no-cache"})
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .catch(e => { index = null; throw e; });
 }
 export const MM_OPS = new Set(["linear","matmul","bmm","einsum","mm","baddbmm","addmm","conv1d","embedding","scaled_dot_product_attention","grouped_mm","_grouped_mm"]);
 export function modKind(cls,path){
@@ -21,14 +20,15 @@ export function modKind(cls,path){
   return "ew";
 }
 export function opKind(n){ if (n.kind==="shape") return "sh"; if (MM_OPS.has(n.op)) return "mm"; if (/softmax|topk/.test(n.op)) return "sm"; if (n.op==="input") return "io"; return "ew"; }
-/** 讀取 trace；回傳 {g, err}。err：notlisted（沒有這個模型）、nofetch（讀不到 graphs/） */
-export async function fetchTrace(id){
-  try {
-    const idx = await traceIndex();
-    if (!idx[id]) return {g:null, err:"notlisted"};
-    const r2 = await fetch("graphs/"+idx[id].file); if (!r2.ok) throw new Error(r2.status);
-    return {g: await r2.json(), err:null};
-  } catch(e){ return {g:null, err:"nofetch"}; }
+/** trace 的索引資料（{file, params, revision, traced_at…}）；回傳 {info, err}。err：notlisted（沒有這個模型）、nofetch（讀不到 graphs/） */
+export async function traceInfo(id){
+  try { const idx = await traceIndex(); return idx[id] ? {info:idx[id], err:null} : {info:null, err:"notlisted"}; }
+  catch(e){ return {info:null, err:"nofetch"}; }
+}
+/** 讀取完整的 trace（大模型約 2 MB）；回傳 {g, err} */
+export async function fetchTrace(info){
+  try { const r = await fetch("graphs/"+info.file); if (!r.ok) throw new Error(r.status); return {g: await r.json(), err:null}; }
+  catch(e){ return {g:null, err:"nofetch"}; }
 }
 export function setTrace(id, g, err){
   TR.id=id; TR.g=g; TR.err=err; TR.p=null;
@@ -138,6 +138,19 @@ export function nodeInfo(id){
     kind:"layer",parent:parentCluster(f.parent),title:`${first} … ${last}`,click:()=>TR.folds.add(f.id),mod:true};
 }
 
+/* ELK 很大（約 1.5 MB），第一次打開 Trace 分頁時才載入。排版放在 Web Worker 裡跑，展開很多節點時畫面不會卡住；
+   不能開 worker 的環境（Node、單一檔案版的 data: 網址被擋）改在主執行緒跑。 */
+async function makeElk(){
+  if (typeof Worker !== "undefined") try {
+    const [{ default: ELK }, { default: workerUrl }] = await Promise.all([import("elkjs/lib/elk-api.js"), import("elkjs/lib/elk-worker.min.js?url")]);
+    const e = new ELK({ workerUrl });
+    // worker 載入失敗時 layout 不會 reject，用逾時判斷
+    await Promise.race([e.layout({ id: "probe", children: [] }), new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 5000))]);
+    return e;
+  } catch (_) {}
+  const { default: ELK } = await import("elkjs/lib/elk.bundled.js");
+  return new ELK();
+}
 const textW = t => [...t].reduce((a,ch)=>a+(ch.charCodeAt(0)>255?12.5:6.6),0);
 let elk = null;
 /** 用 ELK 排版目前可見的節點，回傳 {svg, W, H, infos} 或 {error} */
@@ -177,8 +190,7 @@ export async function layoutTrace(){
   }
   let laid;
   try {
-    // ELK 很大（約 1.5 MB），第一次打開 Trace 分頁時才載入
-    if (!elk){ const { default: ELK } = await import("elkjs/lib/elk.bundled.js"); elk = new ELK(); }
+    if (!elk) elk = await makeElk();
     laid = await elk.layout(root);
   }
   catch(e){ return {error:`排版失敗：${e.message||e}`}; }

@@ -102,7 +102,7 @@
     // 核對：這張圖是用 config + 架構模板「推算」的，拿實際權重檔 / 實際 trace 的參數量來確認沒畫錯
     const checks = [];
     if (realP != null) checks.push({ src: "Hugging Face 上的實際權重檔", n: realP, extra: realAll - realP });
-    if (app.trace.g) checks.push({ src: "用 PyTorch 實際建立的模型（Trace 分頁）", n: app.trace.g.num_params });
+    if (app.trace.info?.params) checks.push({ src: "用 PyTorch 實際建立的模型（Trace 分頁）", n: app.trace.info.params });
     for (const c of checks) c.diff = Math.abs(c.n - exp) / c.n;
     // 有實際權重檔時，再逐一比對每個權重的名稱和 shape（參數量一樣，結構也可能不同，例如 q/k/v 合併成一個 qkv_proj）
     let names = null;

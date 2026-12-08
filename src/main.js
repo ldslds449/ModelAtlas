@@ -8,4 +8,6 @@ import { installScrollMemory } from "./lib/scrollMemory.js";
 installScrollChain();
 installScrollMemory();
 
-export default mount(App, { target: document.getElementById("app") });
+const target = document.getElementById("app");
+target.replaceChildren();   // 清掉 index.html 裡「載入中」的畫面
+export default mount(App, { target });

@@ -8,7 +8,7 @@ import { configDtype } from "./tensors.js";
 import { quantInfo, logicalize, quantizable, DTYPE_BITS, SCHEMES } from "./quant.js";
 import { expectedTensors } from "./graph/ir.js";
 import { prod } from "./format.js";
-import { fetchTrace, setTrace, traceIndex } from "./trace.js";
+import { fetchTrace, setTrace, traceIndex, traceInfo } from "./trace.js";
 import { findInGraph, pOf } from "./graphSearch.js";
 
 const store = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_) {} };
@@ -37,7 +37,9 @@ class App {
   mode = $state("default");
   open = new SvelteMap();
   /** Trace：status = idle | loading | ok | notlisted | nofetch；ver 每次重畫加 1 */
-  trace = $state.raw({ status: "idle", g: null });
+  /** trace：status = loading / ok（有 trace）/ notlisted / nofetch；info 是 graphs/index.json 的資料（參數量、commit），
+      g 是完整的 trace，打開 Trace 分頁時才讀（loadFullTrace） */
+  trace = $state.raw({ status: "idle", info: null, g: null });
   traceVer = $state(0);
   traceIds = $state.raw([]);
   /** 權重分頁：合併結構相同的層（預設全部列出） */
@@ -300,12 +302,24 @@ export function openFromUrl() {
 }
 
 async function loadTrace(id) {
-  app.trace = { status: "loading", g: null };
+  app.trace = { status: "loading", info: null, g: null };
   setTrace(id, null, null);
-  const { g, err } = await fetchTrace(id);
+  const { info, err } = await traceInfo(id);
   if (app.id !== id) return;
+  app.trace = { status: info ? "ok" : err, info, g: null };
+  if (info && app.tab === "trace") loadFullTrace();
+}
+/** 讀取完整的 trace（大模型約 2 MB，所以打開 Trace 分頁時才讀） */
+let fullFor = null;
+export async function loadFullTrace() {
+  const id = app.id, info = app.trace.info;
+  if (!info || app.trace.g || fullFor === id) return;
+  fullFor = id;
+  const { g, err } = await fetchTrace(info);
+  fullFor = null;
+  if (app.id !== id || app.trace.info !== info) return;
   setTrace(id, g, err);
-  app.trace = { status: g ? "ok" : err, g };
+  app.trace = g ? { ...app.trace, g } : { status: err, info: null, g: null };
   app.traceVer++;
 }
 export async function loadTraceIndex() {
