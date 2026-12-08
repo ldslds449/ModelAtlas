@@ -1303,31 +1303,31 @@
  },
  "Qwen/Qwen3-VL-30B-A3B-Instruct": {
   "file": "Qwen__Qwen3-VL-30B-A3B-Instruct.json",
-  "nodes": 6910,
-  "params": 30759589104,
+  "nodes": 6908,
+  "params": 31070754032,
   "revision": "9c4b90e1e4ba969fd3b5378b57d966d725f1b86c",
-  "traced_at": "2026-12-06T16:48:32Z"
+  "traced_at": "2026-12-08T16:10:22Z"
  },
  "Qwen/Qwen3-VL-30B-A3B-Instruct-FP8": {
   "file": "Qwen__Qwen3-VL-30B-A3B-Instruct-FP8.json",
-  "nodes": 6910,
-  "params": 30759589104,
+  "nodes": 6908,
+  "params": 31070754032,
   "revision": "d9748a51ae66354c4dad665aab2c71f26cf2c8cd",
-  "traced_at": "2026-12-06T16:48:39Z"
+  "traced_at": "2026-12-08T16:10:34Z"
  },
  "Qwen/Qwen3-VL-30B-A3B-Thinking": {
   "file": "Qwen__Qwen3-VL-30B-A3B-Thinking.json",
-  "nodes": 6910,
-  "params": 30759589104,
+  "nodes": 6908,
+  "params": 31070754032,
   "revision": "d0ed0380729be07a546fdefafbb4fe411f341e92",
-  "traced_at": "2026-12-06T16:48:46Z"
+  "traced_at": "2026-12-08T16:10:45Z"
  },
  "Qwen/Qwen3-VL-30B-A3B-Thinking-FP8": {
   "file": "Qwen__Qwen3-VL-30B-A3B-Thinking-FP8.json",
-  "nodes": 6910,
-  "params": 30759589104,
+  "nodes": 6908,
+  "params": 31070754032,
   "revision": "cf3058e421b60f13f81b16c0e3665f8554c03d6a",
-  "traced_at": "2026-12-06T16:48:52Z"
+  "traced_at": "2026-12-08T16:10:56Z"
  },
  "Qwen/Qwen3-VL-32B-Instruct": {
   "file": "Qwen__Qwen3-VL-32B-Instruct.json",
