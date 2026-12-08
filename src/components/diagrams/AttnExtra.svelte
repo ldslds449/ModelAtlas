@@ -1,4 +1,4 @@
-<!-- 較早加入、原本沒有圖解的術語：cross-attention、ALiBi、DSA 的索引器、Engram -->
+<!-- 較早加入、原本沒有圖解的術語：cross-attention、ALiBi、DSA 的索引器、MSA 的區塊選擇、Engram -->
 <script>
   import Figure from "./Figure.svelte";
   import Tex from "./Tex.svelte";
@@ -9,6 +9,11 @@
   // DSA：索引器給 10 個歷史 token 打分數，挑 top-3
   const score = [.2, .85, .1, .3, .9, .15, .05, .7, .25, .4];
   const top = new Set([...score.keys()].sort((a, b) => score[b] - score[a]).slice(0, 3));
+  // MSA：16 個歷史 token 分成 4 個區塊（最後一塊是目前所在的區塊），兩個 GQA 組的 token 分數
+  const MS = [[.2, .3, .1, .25, .15, .9, .2, .1, .3, .2, .4, .1, .2, .3, .1, .2], [.6, .2, .7, .3, .1, .2, .15, .1, .2, .3, .1, .2, .1, .2, .3, .1]];
+  const bmax = sc => [0, 1, 2, 3].map(b => Math.max(...sc.slice(b * 4, b * 4 + 4)));
+  const pickMs = sc => { const m = bmax(sc).slice(0, 3); return new Set([m.indexOf(Math.max(...m)), 3]); };
+  const tx = j => 86 + j * 13 + Math.floor(j / 4) * 8;
 </script>
 
 {#if name === "cross-attn"}
@@ -43,6 +48,20 @@
     <rect x="70" y="86" width="120" height="22" rx="4" class="b attn" /><text x="130" y="101" text-anchor="middle">只讀 top-3 的 K、V</text>
     {#each [...top] as i}<path d="M {80 + i * 24} 72 L {Math.min(180, Math.max(80, 80 + i * 24))} 86" class="ln" stroke="var(--attn)" />{/each}
     <text x="200" y="101" class="m">每步 O(k) 而不是 O(T)</text>
+  </Figure>
+{:else if name === "msa-block"}
+  <Figure title="每個 GQA 組各自挑區塊" viewBox="0 0 320 132" caption="前文每 4 個 token 一個區塊（實際是 128 個），最後一塊是目前所在的區塊，一定會讀。索引器替每個 token 打分數，區塊分數取區塊內的最大值。每個 GQA 組有自己的索引 query，挑出分數最高的區塊（這裡是 1 個，實際是 16 個），同組的 query head 只讀這些區塊的 K、V">
+    <text x="8" y="22" class="m">前文</text>
+    {#each Array(16) as _, j}<rect x={tx(j)} y="11" width="11" height="14" rx="2" class="b" class:attn={j >= 12} />{/each}
+    {#each [0, 1, 2, 3] as b}<text x={tx(b * 4) + 24} y="36" text-anchor="middle" class="m">{b === 3 ? "目前的區塊" : "區塊 " + (b + 1)}</text>{/each}
+    {#each MS as sc, g}
+      {@const y0 = 48 + g * 40}
+      {@const pk = pickMs(sc)}
+      <text x="8" y={y0 + 14} class="m">組 {g + 1} 的分數</text>
+      {#each sc as v, j}<rect x={tx(j) + 2} y={y0 + 24 - v * 24} width="7" height={v * 24} fill={pk.has(Math.floor(j / 4)) ? "var(--attn)" : "var(--edge)"} fill-opacity={pk.has(Math.floor(j / 4)) ? 1 : .35} />{/each}
+      {#each [0, 1, 2] as b}{#if pk.has(b)}<rect x={tx(b * 4) - 2} y={y0 - 2} width="54" height="28" rx="3" fill="none" stroke="var(--attn)" stroke-width="1.2" /><text x={tx(b * 4) + 56} y={y0 + 6} class="m">max</text>{/if}{/each}
+      <line x1="84" y1={y0 + 24.5} x2="312" y2={y0 + 24.5} stroke="var(--line)" />
+    {/each}
   </Figure>
 {:else if name === "engram"}
   <Figure title="用最近幾個 token 查表，加回 residual" viewBox="0 0 320 120" caption="把目前和前面幾個 token 組成 n-gram（這裡是「台北」「車站」），算出雜湊值去一張很大的表查向量。查表不需要矩陣乘法，表可以放在 CPU 記憶體；gate 依目前的 hidden state 決定要寫入多少">

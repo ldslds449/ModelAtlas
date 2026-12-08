@@ -4,7 +4,7 @@
   搜尋：名稱 / 縮寫 / 別名完全符合的排最前面，↑↓ 選擇、Enter 打開。窄螢幕上目錄和內容分兩頁，內容頁有「返回目錄」。
 -->
 <script>
-  import { app, openGlossary, goGraph } from "../lib/app.svelte.js";
+  import { app, openGlossary, goGraph, backToToc } from "../lib/app.svelte.js";
   import { TERMS, TERM_BY_ID, CATEGORIES, applies } from "../lib/glossary.js";
   import { COMPARISONS, COMPARISON_BY_ID, comparisonsFor } from "../lib/comparisons.js";
   import { SECTIONS, CAT_COLOR, groupsOf, shortName, searchGlossary, sectionOf } from "../lib/glossaryNav.js";
@@ -120,7 +120,7 @@
   </aside>
 
   <main class="detail" bind:this={detail}>
-    {#if has}<button type="button" class="btn sm back" onclick={() => openGlossary({})}>← 目錄</button>{/if}
+    {#if has}<button type="button" class="btn sm back" onclick={backToToc}>← 目錄</button>{/if}
     {#if term}
       {@const sec = sectionOf(term.cat)}
       <div class="crumb"><span>{sec?.title}</span><span aria-hidden="true">›</span><span style:color="var(--{CAT_COLOR[term.cat]})">{term.cat}</span></div>

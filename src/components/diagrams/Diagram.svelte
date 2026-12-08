@@ -62,6 +62,11 @@
   import PleTable from "./PleTable.svelte";
   import MhcStreams from "./MhcStreams.svelte";
   import MambaState from "./MambaState.svelte";
+  import CompareFigs from "./CompareFigs.svelte";
+  import Formats from "./Formats.svelte";
+  import Norms from "./Norms.svelte";
+  import Sampling from "./Sampling.svelte";
+  import MoeVariants from "./MoeVariants.svelte";
   const MAP = { attention: Attention, gqa: Gqa, kvcache: KvCache, mask: Mask, delta: Delta, qsa: Qsa, rope: Rope, mrope: Mrope,
     glu: Glu, moe: Moe, prepost: PrePost, gr: Gr, ngram: Ngram, patch: Patch, mla: Mla,
     "softcap": Softcap, "gated-attn": GatedAttn, "qknorm": QkNorm, "partial-rope": PartialRope, "abspos": AbsPos, "rmsnorm": RmsNorm, "embedding": Embedding, "lmhead": LmHead, "tied": Tied, "mlm": Mlm, "projector": Projector, "window-attn": WindowAttn, "deepstack": DeepStack, "quant": Quant, "muon": Muon,
@@ -69,7 +74,7 @@
     "gdn-memory": GdnMemory, "gdn-rw": GdnRw, "gdn-delta": GdnDelta, "gdn-gate": GdnGate,
     "attn-matrix": AttnMatrix, "gqa-cache": GqaCache, "kv-growth": KvGrowth, "receptive": Receptive, "moe-balance": MoeBalance, "residual-stream": ResidualStream, "attention-sink": SinkProb, "short-conv": ConvWindow, "nope": NopeLayers, "mxfp4": Mxfp4Block, "shared-kv": SharedKvLayers, "compressed-attn": CsaHca, "per-layer-embedding": PleTable, "mhc": MhcStreams, "mamba2": MambaState,
     "kquant-block": KQuantBlock, "kquant-mix": KQuantMix,
-    "cross-attn": AttnExtra, "alibi": AttnExtra, "dsa-index": AttnExtra, "engram": AttnExtra,
+    "cross-attn": AttnExtra, "alibi": AttnExtra, "dsa-index": AttnExtra, "msa-block": AttnExtra, "engram": AttnExtra,
     "attn-compare": SeqPatterns, "pat-chunked": SeqPatterns, "pat-static": SeqPatterns, "pat-moba": SeqPatterns, "pat-nsa": SeqPatterns, "pat-retnet": SeqPatterns, "linear-order": SeqPatterns, "mamba-select": SeqPatterns, "rwkv-block": SeqPatterns,
     "gen-ar": GenSteps, "gen-diffusion": GenSteps, "looped": GenSteps, "reasoning": GenSteps,
     "prefill-decode": Serving, "ttft": Serving, "roofline": Serving, "continuous-batching": Serving, "chunked-prefill": Serving, "paged-attention": Serving, "prefix-caching": Serving, "pd-disagg": Serving, "flash-attention": Serving, "sampling": Serving, "kv-offload": Serving,
@@ -78,7 +83,8 @@
     "lora": Finetune, "dora": Finetune, "alora": Finetune,
     "gptq": QuantMore, "awq": QuantMore, "smoothquant": QuantMore, "int8-outlier": QuantMore, "nf4": QuantMore, "gguf-legacy": QuantMore, "iquant": QuantMore, "imatrix": QuantMore, "nvfp4": QuantMore, "qat": QuantMore,
     "tokenizer": Vlm, "chat-template": Vlm, "rope-scaling": Vlm, "clip": Vlm, "dynamic-res": Vlm, "resampler": Vlm, "pixel-shuffle": Vlm, "early-fusion": Vlm, "audio": Vlm,
-    "head-share": HeadVariants, "head-gta": HeadVariants, "head-gla": HeadVariants, "head-mfa": HeadVariants, "head-tpa": HeadVariants, "head-moh": HeadVariants, "head-duo": HeadVariants, "head-hybrid": HeadVariants, "head-diff": HeadVariants, };
+    "head-share": HeadVariants, "head-gta": HeadVariants, "head-gla": HeadVariants, "head-mfa": HeadVariants, "head-tpa": HeadVariants, "head-moh": HeadVariants, "head-duo": HeadVariants, "head-hybrid": HeadVariants, "head-diff": HeadVariants,
+    "cmp-dtypes": Formats, "dtype-range": Formats, "bf16-trunc": Formats, "int-vs-fp": Formats, "cmp-model-formats": Formats, "fmt-safetensors": Formats, "fmt-pickle": Formats, "fmt-gguf": Formats, "fmt-onnx": Formats, "fmt-trt": Formats, "ln-vs-rms": Norms, "dyt": Norms, "cmp-norm-types": Norms, "cmp-norm-placement": Norms, "cmp-sampling": Sampling, "samp-beam": Sampling, "samp-greedy": Sampling, "samp-temperature": Sampling, "samp-top-k": Sampling, "samp-top-p": Sampling, "samp-min-p": Sampling, "samp-rep-penalty": Sampling, "cmp-moe-routing": MoeVariants, "cmp-moe-structure": MoeVariants, "cmp-moe-balance": MoeVariants, "moe-router": MoeVariants, "moe-group": MoeVariants, "moe-shared": MoeVariants, "moe-fine": MoeVariants, "moe-layout": MoeVariants, "moe-latent": MoeVariants, "moe-aux-loss": MoeVariants, "cmp-attn-range": CompareFigs, "cmp-head-alloc": CompareFigs, "cmp-head-level": CompareFigs, "cmp-linear-family": CompareFigs, "cmp-gen-methods": CompareFigs, "cmp-serving-tech": CompareFigs, "cmp-parallelism": CompareFigs, "cmp-train-stages": CompareFigs, "cmp-finetune": CompareFigs, "cmp-quant-methods": CompareFigs, "cmp-vlm-connect": CompareFigs, };
   let { name } = $props();
   const C = $derived(MAP[name]);
 </script>

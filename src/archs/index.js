@@ -14,6 +14,7 @@
  * 詳細步驟見 .claude/skills/add-model-architecture/SKILL.md
  */
 import { mergeText } from "./common.js";
+import { configDtype } from "../lib/tensors.js";
 import { withVision, addVision } from "./vision/index.js";
 import qwen4 from "./qwen4.js";
 import qwenHybrid from "./qwenHybrid.js";
@@ -51,7 +52,7 @@ export function toSpec(cfg) {
   const A = ARCHS.find(a => a.match ? a.match(mt, c, cfg) : (a.modelTypes || []).includes(mt));
   const ctx = { mt, arch, warnings: [] };
   const s = A.spec(c, cfg, ctx);
-  Object.assign(s, { family: A.id, arch, mt, warnings: ctx.warnings, cfgType: cfg.model_type || mt, qm: quantKind(cfg.quantization_config || c.quantization_config || cfg.compression_config) });
+  Object.assign(s, { family: A.id, arch, mt, warnings: ctx.warnings, cfgType: cfg.model_type || mt, dtype: configDtype(cfg), qm: quantKind(cfg.quantization_config || c.quantization_config || cfg.compression_config) });
   return withVision(s, cfg);
 }
 export function buildGraph(s) {

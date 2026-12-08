@@ -338,12 +338,12 @@ export function openTerm(id) {
 
 /* ---------- 頁面切換（網址：沒有參數 = 入口、model= 計算圖、page=glossary 術語百科） ---------- */
 const VIEW_KEYS = ["prec", "tab", "ctx", "batch", "kv"];
-function pushParams(set, push = true) {
+function pushParams(set, push = true, state = null) {
   try {
     const u = new URL(location.href);
     if (!u.protocol.startsWith("http")) return;
     for (const [k, v] of Object.entries(set)) { if (v == null || v === "") u.searchParams.delete(k); else u.searchParams.set(k, v); }
-    if (href(u) !== location.href) history[push ? "pushState" : "replaceState"](null, "", href(u));
+    if (href(u) !== location.href) history[push ? "pushState" : "replaceState"](state, "", href(u));
   } catch (_) {}
 }
 export function goHome() {
@@ -362,6 +362,15 @@ export function goGraph() {
 export function openGlossary(sel = {}) {
   app.drawer = null; app.hover = null;
   const same = app.page === "glossary" && app.gSel.term === sel.term && app.gSel.cmp === sel.cmp;
+  // 記住這一頁離百科目錄（首頁）幾步：「← 目錄」照這個數字往回走，回到原本捲到的位置
+  const atToc = app.page === "glossary" && !app.gSel.term && !app.gSel.cmp;
+  const prev = history.state?.tocDepth;
+  const tocDepth = sel.term || sel.cmp ? (atToc ? 1 : app.page === "glossary" && prev ? prev + 1 : null) : null;
   app.page = "glossary"; app.gSel = sel;
-  if (!same) pushParams({ page: "glossary", term: sel.term ?? null, cmp: sel.cmp ?? null });
+  if (!same) pushParams({ page: "glossary", term: sel.term ?? null, cmp: sel.cmp ?? null }, true, tocDepth ? { tocDepth } : null);
+}
+/** 「← 目錄」：從目錄點進來的就退回去（保留原本的捲動位置），否則打開目錄 */
+export function backToToc() {
+  const d = history.state?.tocDepth;
+  if (d) history.go(-d); else openGlossary({});
 }

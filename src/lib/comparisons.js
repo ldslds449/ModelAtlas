@@ -7,24 +7,27 @@
  */
 export const COMPARISONS = [
   {
-    id: "attn-range", title: "Attention 的可見範圍：Full、Sliding、Sparse、Linear…", cat: "Attention 與序列混合", diagram: "attn-compare",
-    intro: "每個 token 能看到哪些前文，決定了計算量、KV cache 和長距離查找能力。$T$ 是序列長度，$w$ 是視窗，$k$ 是選出的位置數。",
+    id: "attn-range", title: "Attention 的可見範圍：Full、Sliding、Sparse、Linear…", cat: "Attention 與序列混合", diagram: "cmp-attn-range",
+    intro: "每個 token 能看到哪些前文，決定了計算量、KV cache 和長距離查找能力。$T$ 是序列長度，$w$ 是視窗，$k$ 是選出的位置數，$B$ 是區塊大小。",
     cols: ["每個 token 看得到", "Prefill 計算", "Decode 每步", "KV cache / 狀態", "遠距離精確查找", "代表模型"],
     rows: [
       { term: "global-attention", cells: ["全部前文", "$O(T^2)$", "$O(T)$", "隨長度線性成長", "最好", "多數 LLM 的全域層"] },
+      { term: "mla", cells: ["全部前文", "$O(T^2)$", "$O(T)$", "隨長度成長，但每個 token 只存壓縮的 latent", "最好", "DeepSeek V2 / V3、Kimi K2"] },
       { term: "sliding", cells: ["最近 $w$ 個", "$O(Tw)$", "$O(w)$", "固定 $w$ 個 token", "單層看不到，要靠疊層", "Mistral 7B、Gemma 2 / 3、gpt-oss"] },
       { term: "chunked-attn", cells: ["同一段內的前文", "$O(TC)$", "$O(C)$", "最多一段", "跨段看不到", "Llama 4 的局部層"] },
       { term: "static-sparse", cells: ["附近 + 全域 token + 固定間隔", "約 $O(Tw)$", "依樣式", "依樣式", "看樣式，和內容無關", "Longformer、BigBird、GPT-3"] },
       { term: "nsa", cells: ["依內容挑出的區塊 + 摘要 + 視窗", "$O(Tk)$ + 摘要", "$O(k)$ + 摘要", "完整保存，只讀一部分", "好（挑對時）", "DeepSeek NSA 論文"] },
       { term: "dsa", cells: ["索引器挑出的 top-$k$ 個 token", "$O(Tk)$ + 索引器", "$O(k)$ + 索引器", "完整保存，只讀一部分", "好（挑對時）", "DeepSeek V3.2、GLM-5"] },
+      { term: "msa", cells: ["每個 GQA 組選出的 top-$k$ 個區塊 + 目前的區塊", "$O(T\\cdot kB)$ + 索引器", "$O(kB)$ + 索引器", "完整保存，只讀一部分", "好（挑對時）", "MiniMax M3"] },
       { term: "moba", cells: ["router 挑出的區塊", "$O(Tk)$", "$O(k)$", "完整保存，只讀一部分", "好（挑對時）", "Kimi（Moonshot）"] },
-      { term: "compressed-attn", cells: ["壓縮後的摘要 + 最近視窗", "約 $O(T^2/r)$", "約 $O(T/r)$", "縮小約 $r$ 倍", "中等", "DeepSeek V4"] },
+      { term: "compressed-attn", name: "CSA", cells: ["每 4 個 token 壓成 1 個摘要，索引器挑 top-$k$ 個 + 最近視窗", "約 $O(Tk)$ + 索引器", "約 $O(k)$ + 索引器", "縮小約 4 倍", "中等到好", "DeepSeek V4"] },
+      { term: "compressed-attn", name: "HCA", cells: ["每 128 個 token 壓成 1 個摘要，全部都讀 + 最近視窗", "約 $O(T^2/128)$", "約 $O(T/128)$", "縮小約 128 倍", "較弱", "DeepSeek V4"] },
       { term: "linear-attn", cells: ["固定大小的狀態（整段前文的摘要）", "$O(T)$", "$O(1)$", "固定大小", "較弱", "Mamba、RWKV、GDN、KDA"] },
       { name: "Hybrid（混合）", cells: ["多數層用上面較便宜的方式，少數層用 Full", "介於兩者之間", "介於兩者之間", "只有少數層隨長度成長", "接近 Full", "Gemma 3、Qwen3-Next、Jamba、MiniMax M1"] },
     ],
   },
   {
-    id: "head-alloc", title: "Head 怎麼分配 K、V：MHA、GQA、MQA、MLA…", cat: "Attention 與序列混合", diagram: "head-share",
+    id: "head-alloc", title: "Head 怎麼分配 K、V：MHA、GQA、MQA、MLA…", cat: "Attention 與序列混合", diagram: "cmp-head-alloc",
     intro: "query head 的數量通常固定，差別在 K、V 存幾份、怎麼存。KV cache 的大小直接決定長文和大 batch 的 decode 速度。$n_h$：query head 數，$n_{kv}$：KV head 數，$d_h$：head_dim。",
     cols: ["Q 和 K、V 的關係", "每個 token 每層存的數字", "品質", "做 tensor parallel", "代表模型"],
     rows: [
@@ -39,7 +42,7 @@ export const COMPARISONS = [
     ],
   },
   {
-    id: "head-level", title: "以 head 為單位的設計：MoH、DuoAttention、Hybrid heads、Differential", cat: "Attention 與序列混合",
+    id: "head-level", title: "以 head 為單位的設計：MoH、DuoAttention、Hybrid heads、Differential", cat: "Attention 與序列混合", diagram: "cmp-head-level",
     intro: "這些做法不改變 K、V 怎麼共用，而是讓不同的 head 做不同的事，或依 token 選用不同的 head。",
     cols: ["做法", "省下或改善什麼", "要重新訓練？", "代表"],
     rows: [
@@ -51,7 +54,7 @@ export const COMPARISONS = [
     ],
   },
   {
-    id: "linear-family", title: "Linear attention 與狀態空間模型怎麼更新狀態", cat: "Attention 與序列混合", diagram: "kv-growth",
+    id: "linear-family", title: "Linear attention 與狀態空間模型怎麼更新狀態", cat: "Attention 與序列混合", diagram: "cmp-linear-family",
     intro: "這些方法都把前文壓進固定大小的狀態 $S$，差別在「怎麼忘」和「怎麼寫」。越下面的方法越能精確地修改記憶。",
     cols: ["更新規則", "遺忘", "遺忘由誰決定", "寫入方式", "代表模型"],
     rows: [
@@ -68,7 +71,7 @@ export const COMPARISONS = [
     ],
   },
   {
-    id: "gen-methods", title: "生成方式：自回歸、speculative、diffusion、looped", cat: "模型架構與生成方式",
+    id: "gen-methods", title: "生成方式：自回歸、speculative、diffusion、looped", cat: "模型架構與生成方式", diagram: "cmp-gen-methods",
     intro: "同樣是產生文字，每一步做什麼、能不能用 KV cache、一次能產生幾個 token 都不一樣。",
     cols: ["每一步", "Attention", "KV cache", "好處", "代價"],
     rows: [
@@ -94,7 +97,7 @@ export const COMPARISONS = [
     ],
   },
   {
-    id: "serving-tech", title: "推論服務的常見技術", cat: "推論與服務",
+    id: "serving-tech", title: "推論服務的常見技術", cat: "推論與服務", diagram: "cmp-serving-tech",
     intro: "這些技術多半可以同時使用，各自解決不同的瓶頸。",
     cols: ["解決什麼問題", "改善的指標", "代價", "在哪裡用"],
     rows: [
@@ -110,7 +113,7 @@ export const COMPARISONS = [
     ],
   },
   {
-    id: "parallelism", title: "平行化：DP、TP、PP、EP、CP", cat: "平行化", diagram: "par-tp",
+    id: "parallelism", title: "平行化：DP、TP、PP、EP、CP", cat: "平行化", diagram: "cmp-parallelism",
     intro: "大模型的訓練和推論通常同時用好幾種平行方式（例如機器內 TP、機器間 PP、外層 DP），各自切的東西不同。",
     cols: ["切什麼", "每張卡存", "通訊", "通訊頻率", "適合"],
     rows: [
@@ -122,7 +125,7 @@ export const COMPARISONS = [
     ],
   },
   {
-    id: "train-stages", title: "訓練的各個階段", cat: "訓練",
+    id: "train-stages", title: "訓練的各個階段", cat: "訓練", diagram: "cmp-train-stages",
     intro: "一個聊天模型通常依序經過預訓練、SFT、偏好或強化學習；蒸餾可以出現在任何階段。",
     cols: ["資料", "目標", "同時需要的模型", "相對成本"],
     rows: [
@@ -135,7 +138,7 @@ export const COMPARISONS = [
     ],
   },
   {
-    id: "finetune", title: "微調方法：全量、LoRA、QLoRA、DoRA、aLoRA", cat: "微調", diagram: "lora",
+    id: "finetune", title: "微調方法：全量、LoRA、QLoRA、DoRA、aLoRA", cat: "微調", diagram: "cmp-finetune",
     intro: "差別在訓練哪些參數、原始權重用什麼精度放、推論時怎麼用。記憶體以 7B 模型、BF16 為例的大略數字。",
     cols: ["訓練的參數", "原始權重", "訓練記憶體（7B）", "推論時", "切換 adapter"],
     rows: [
@@ -147,7 +150,7 @@ export const COMPARISONS = [
     ],
   },
   {
-    id: "quant-methods", title: "量化方法：GPTQ、AWQ、bitsandbytes、FP8、GGUF…", cat: "量化", diagram: "quant",
+    id: "quant-methods", title: "量化方法：GPTQ、AWQ、bitsandbytes、FP8、GGUF…", cat: "量化", diagram: "cmp-quant-methods",
     intro: "位元數是平均每個權重佔幾 bit（含 scale）。「校正資料」指量化時要不要先讓模型讀一段文字。",
     cols: ["平均位元", "activation", "要校正資料？", "分組", "主要用在"],
     rows: [
@@ -166,7 +169,7 @@ export const COMPARISONS = [
     ],
   },
   {
-    id: "vlm-connect", title: "影像怎麼接進語言模型", cat: "多模態",
+    id: "vlm-connect", title: "影像怎麼接進語言模型", cat: "多模態", diagram: "cmp-vlm-connect",
     intro: "影像 encoder 輸出的 patch 特徵要變成語言模型能讀的 token，主要差別在 token 數量和接的位置。",
     cols: ["做法", "視覺 token 數", "接在哪裡", "代表"],
     rows: [
@@ -176,6 +179,108 @@ export const COMPARISONS = [
       { term: "resampler", cells: ["固定數量的 query 用 cross-attention 讀取", "固定（例如 64）", "同上", "BLIP-2、Flamingo、MiniCPM-V"] },
       { term: "cross-attention", cells: ["語言模型的部分層用 cross-attention 讀影像", "不佔輸入序列", "額外的 cross-attention 層", "Llama 3.2 Vision"] },
       { term: "early-fusion", cells: ["圖文 token 從預訓練就在同一段序列", "依設計", "同一個 Transformer", "Chameleon、Llama 4"] },
+    ],
+  },
+  {
+    id: "dtypes", title: "儲存精度：FP32、BF16、FP16、FP8、INT8、INT4、FP4", cat: "精度與檔案格式", diagram: "cmp-dtypes",
+    intro: "每個參數用幾個位元、位元怎麼分配，決定了模型多大、能表示多大的數字和多細的差別。浮點數的指數決定範圍、尾數決定精度；整數和 8 位以下的格式都要搭配 scale。",
+    cols: ["位元配置", "每個參數", "最大值", "精度", "7B 權重大小", "主要用在"],
+    rows: [
+      { term: "fp32", cells: ["1 + 8 + 23", "4 bytes", "$3.4\\times10^{38}$", "約 7 位有效數字", "28 GB", "optimizer 的主權重、累加"] },
+      { term: "bf16", cells: ["1 + 8 + 7", "2 bytes", "$3.4\\times10^{38}$", "約 2–3 位", "14 GB", "訓練和發布模型的預設"] },
+      { term: "fp16", cells: ["1 + 5 + 10", "2 bytes", "65504", "約 3 位", "14 GB", "較舊的 GPU，訓練要 loss scaling"] },
+      { term: "fp8", name: "FP8 E4M3", cells: ["1 + 4 + 3", "1 byte", "448", "約 1 位，要搭配 scale", "7 GB", "H100 以後的推論和訓練"] },
+      { term: "fp8", name: "FP8 E5M2", cells: ["1 + 5 + 2", "1 byte", "57344", "比 E4M3 更低", "7 GB", "訓練時的梯度"] },
+      { term: "int-dtype", name: "INT8", cells: ["8 位整數", "1 byte", "127 × scale", "256 個等距的等級", "7 GB", "LLM.int8()、SmoothQuant"] },
+      { term: "int-dtype", name: "INT4", cells: ["4 位整數", "0.5 byte", "7 × scale", "16 個等距的等級", "3.5 GB + scale", "GPTQ、AWQ、GGUF"] },
+      { term: "fp4", cells: ["1 + 2 + 1", "0.5 byte", "6 × scale", "15 個不等距的值", "3.5 GB + scale", "MXFP4、NVFP4（Blackwell）"] },
+    ],
+  },
+  {
+    id: "model-formats", title: "模型檔案格式：safetensors、PyTorch、GGUF、ONNX、TensorRT", cat: "精度與檔案格式", diagram: "cmp-model-formats",
+    intro: "同樣的權重可以用不同的檔案格式存。差別在檔案裡除了權重還有什麼、載入時安不安全、能不能直接對應到記憶體，以及給哪個執行環境用。",
+    cols: ["檔案裡有什麼", "載入時執行程式碼？", "載入方式", "量化", "主要用在"],
+    rows: [
+      { term: "safetensors", cells: ["JSON header + 原始 tensor 資料", "不會", "mmap，可以只讀一部分", "存什麼 dtype 都可以，量化方式寫在 config.json", "Hugging Face、vLLM、SGLang、MLX"] },
+      { term: "pytorch-pickle", cells: ["pickle 指令 + tensor 資料", "會（weights_only 可以限制）", "整個反序列化", "依 dtype", "舊的 HF 模型、訓練 checkpoint"] },
+      { term: "gguf-format", cells: ["metadata（架構、tokenizer）+ 量化後的 tensor", "不會", "mmap", "內建 Q4_K、Q6_K、IQ4_XS 等數十種", "llama.cpp、Ollama、LM Studio"] },
+      { term: "onnx", cells: ["計算圖 + 權重", "不會（但要有支援的 runtime）", "載入計算圖再最佳化", "QDQ 節點、INT4 MatMulNBits", "ONNX Runtime、瀏覽器、手機"] },
+      { term: "trt-engine", cells: ["編譯好的 kernel + 權重", "不會", "直接載入，綁定 GPU 型號", "FP8、INT4、NVFP4 等", "TensorRT-LLM、Triton"] },
+    ],
+  },
+  {
+    id: "norm-types", title: "Normalization：LayerNorm、RMSNorm、QK-Norm、DyT", cat: "Residual 與 Norm", diagram: "cmp-norm-types",
+    intro: "normalization 讓每一層的輸入保持在穩定的大小。差別在算哪些統計、有哪些可學習的參數，以及放在模型的哪裡。",
+    cols: ["怎麼算", "減平均？", "可學習的參數", "計算量", "代表模型"],
+    rows: [
+      { term: "layernorm", cells: ["減平均、除以標準差，再乘 $\\gamma$ 加 $\\beta$", "會", "$\\gamma$、$\\beta$", "兩次統計（平均、變異數）", "GPT-2、BERT、Falcon、Phi-2"] },
+      { term: "rmsnorm", cells: ["除以均方根，再乘 $\\gamma$", "不會", "$\\gamma$", "一次統計", "Llama、Qwen、Mistral、DeepSeek"] },
+      { term: "rmsnorm", name: "RMSNorm（1 + γ）", cells: ["同 RMSNorm，但權重存成 $\\gamma-1$，初始為 0", "不會", "$\\gamma$", "同 RMSNorm", "Gemma 系列、Qwen3-Next"] },
+      { term: "qknorm", cells: ["attention 裡對每個 head 的 q、k 各做一次 RMSNorm", "不會", "每個 head_dim 一組 $\\gamma$", "很小", "Qwen3、Gemma 3、OLMo 2"] },
+      { term: "dyt", cells: ["$\\gamma\\tanh(\\alpha x)+\\beta$，不算任何統計", "不會", "$\\alpha$、$\\gamma$、$\\beta$", "最少，逐元素", "研究（2025）"] },
+    ],
+  },
+  {
+    id: "norm-placement", title: "Norm 放在哪裡：Post-LN、Pre-LN、Sandwich…", cat: "Residual 與 Norm", diagram: "cmp-norm-placement",
+    intro: "同樣的 normalization 放在 residual 的不同位置，訓練的穩定性差很多。$F$ 是子層（attention 或 FFN），$h$ 是 residual stream。",
+    cols: ["公式", "residual 主路徑上有 norm？", "訓練穩定性", "代表模型"],
+    rows: [
+      { term: "prepost", name: "Post-LN", cells: ["$h=\\mathrm{Norm}(h+F(h))$", "有", "深層難訓練，需要 warmup", "原始 Transformer、BERT"] },
+      { term: "prepost", name: "Pre-LN", cells: ["$h=h+F(\\mathrm{Norm}(h))$", "沒有", "穩定，但越深的層 residual 越大", "GPT-2 之後的大多數 LLM"] },
+      { term: "prepost", name: "Sandwich", cells: ["$h=h+\\mathrm{Norm}(F(\\mathrm{Norm}(h)))$", "沒有", "更穩定，限制每層加回去的大小", "Gemma 2 / 3 / 4"] },
+      { term: "prepost", name: "輸出端 Norm", cells: ["$h=h+\\mathrm{Norm}(F(h))$", "沒有", "穩定", "OLMo 2"] },
+      { term: "prepost", name: "DeepNorm", cells: ["$h=\\mathrm{Norm}(\\alpha h+F(h))$，$\\alpha>1$", "有", "放大 residual 後，Post-LN 也能訓練到上千層", "DeepNet"] },
+    ],
+  },
+  {
+    id: "sampling-methods", title: "取樣方法：greedy、temperature、top-k、top-p、min-p…", cat: "推論與服務", diagram: "cmp-sampling",
+    intro: "模型每一步輸出所有 token 的機率，取樣方法決定怎麼從中挑出下一個 token。這些設定只改最後的機率分布，不影響模型本身，通常會組合使用（例如 temperature + top-p）。",
+    cols: ["怎麼挑", "候選數", "參數", "適合", "常見設定"],
+    rows: [
+      { term: "greedy", cells: ["每次選機率最高的", "1", "—", "答案固定的任務、程式碼", "temperature = 0"] },
+      { term: "temperature", cells: ["logits 除以 $\\tau$ 再 softmax", "全部（只改分布）", "$\\tau$", "調整穩定或多樣", "0.6–1.0"] },
+      { term: "top-k", cells: ["只留機率最高的 $k$ 個", "固定 $k$ 個", "$k$", "去掉極不可能的 token", "20–50"] },
+      { term: "top-p", cells: ["留下累積機率到 $p$ 的最小集合", "隨分布變化", "$p$", "最常用的設定", "0.9–0.95"] },
+      { term: "min-p", cells: ["只留機率 ≥ 最高者 × $p$ 的 token", "隨最高機率變化", "$p$", "高 temperature 時仍保持通順", "0.05–0.1"] },
+      { term: "rep-penalty", cells: ["降低出現過的 token 的 logit", "全部（只改分布）", "倍率或扣分", "減少重複", "repetition 1.05–1.2"] },
+      { term: "beam-search", cells: ["同時保留 $B$ 條機率最高的序列", "每步 $B$ 條", "$B$", "翻譯、摘要等短輸出", "$B$ = 4–5"] },
+    ],
+  },
+  {
+    id: "moe-routing", title: "MoE 的 router：softmax、sigmoid、分組選擇…", cat: "FFN 與 MoE", diagram: "cmp-moe-routing",
+    intro: "router 替每個 token 決定要用哪幾個 expert、各佔多少權重。差別在分數怎麼算、權重怎麼正規化，以及選擇有沒有限制。",
+    cols: ["分數", "怎麼選", "權重", "負載平衡", "代表模型"],
+    rows: [
+      { term: "moe-router", name: "Softmax → top-k", cells: ["softmax，所有 expert 互相競爭", "機率最高的 $k$ 個", "選中的機率，多半重新正規化", "aux loss", "Mixtral、Qwen3、Qwen3.5、Hunyuan"] },
+      { term: "moe-router", name: "Top-k → softmax", cells: ["logits", "logits 最高的 $k$ 個", "只在選中的 $k$ 個裡 softmax", "aux loss", "gpt-oss"] },
+      { term: "moe-router", name: "Sigmoid + bias", cells: ["每個 expert 各自 sigmoid", "分數 + bias 最高的 $k$ 個", "選中的分數正規化 × 縮放倍數", "aux-free bias", "DeepSeek V3、Kimi K2、GLM-5、MiniMax M2"] },
+      { term: "moe-router", name: "Sigmoid top-1", cells: ["logits", "最高的 1 個", "sigmoid(logit)，先乘在輸入上", "—", "Llama 4"] },
+      { term: "moe-router", name: "√softplus", cells: ["$\\sqrt{\\mathrm{softplus}(x)}$", "分數 + bias 最高的 $k$ 個", "正規化 × 縮放倍數", "aux-free bias", "DeepSeek V4"] },
+      { term: "group-routing", cells: ["同上（sigmoid 或 softmax）", "先選 $M$ 組，再從組內選 $k$ 個", "同上", "同上", "DeepSeek V2 / V3（8 組選 4）"] },
+    ],
+  },
+  {
+    id: "moe-structure", title: "MoE 的結構：expert 大小、shared expert、層的配置", cat: "FFN 與 MoE", diagram: "cmp-moe-structure",
+    intro: "同樣是 MoE，expert 的數量和大小、有沒有每個 token 都跑的 shared expert、哪幾層用 MoE，各家的選擇都不同。",
+    cols: ["做法", "好處", "代價", "代表模型"],
+    rows: [
+      { term: "moe", name: "少量大 expert", cells: ["8 個大 expert 選 2", "實作簡單，每個 expert 的矩陣夠大、效率好", "組合少，expert 不夠專門", "Mixtral 8×7B / 8×22B、MiniMax M1"] },
+      { term: "fine-grained-moe", cells: ["上百個小 expert 選 8–22 個", "組合多、更專門", "路由和傳輸開銷大，需要專門的 kernel", "DeepSeek V3（256 選 8）、Qwen3（128 選 8）、Kimi K3.1（896 選 16）"] },
+      { term: "shared-expert", cells: ["每個 token 都會跑的共用 expert", "通用知識集中，routed expert 更專門", "每個 token 多算一個 expert", "DeepSeek、Kimi K2、GLM、Llama 4、Step-3.5"] },
+      { term: "shared-expert", name: "Gated shared expert", cells: ["shared expert 的輸出乘上 sigmoid gate", "依 token 調整共用部分的比重", "多一個小投影", "Qwen2-MoE、Qwen3-Next、Qwen3.5"] },
+      { term: "moe-layout", name: "前幾層 dense", cells: ["最前面幾層用一般 FFN", "訓練較穩定", "總參數較少", "DeepSeek V3、GLM（前 3 層）、Kimi K2（前 1 層）"] },
+      { term: "moe-layout", name: "交錯", cells: ["MoE 層和 dense 層輪流", "總參數和傳輸量減半", "MoE 層較少", "Llama 4 Maverick"] },
+      { term: "latent-moe", cells: ["expert 在較小的 latent 維度裡計算", "expert 權重和傳輸量變小，可以放更多 expert", "多了共用的投影", "Nemotron 3 Super（512 選 22）"] },
+    ],
+  },
+  {
+    id: "moe-balance", title: "MoE 的負載平衡：aux loss、global-batch、aux-free", cat: "FFN 與 MoE", diagram: "cmp-moe-balance",
+    intro: "expert 被選到的次數不平均時，少數 expert 塞車、其他閒置，訓練和推論都會變慢。各家用不同的方法把 token 分散。",
+    cols: ["做法", "對主要 loss 的影響", "代表模型"],
+    rows: [
+      { term: "aux-loss", cells: ["每個 batch 不平均就加大 loss", "互相拉扯，係數要調", "Switch Transformer、Mixtral、gpt-oss"] },
+      { term: "aux-loss", name: "Global-batch aux loss", cells: ["整個 global batch 加總後才計算", "較小，允許不同資料偏好不同 expert", "Qwen3"] },
+      { term: "aux-free-balance", cells: ["每個 expert 一個只影響「選誰」的 bias，依負載調整", "幾乎沒有（通常再加很小的序列級 loss）", "DeepSeek V3、Kimi K2、GLM-5、MiniMax M2"] },
     ],
   },
 ];

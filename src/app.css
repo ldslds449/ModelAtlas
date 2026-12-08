@@ -103,9 +103,9 @@ button{cursor:pointer}
 .pannable{cursor:grab}
 .pannable.panning,.pannable.panning *{cursor:grabbing!important;user-select:none}
 
-/* 所有內部捲軸（清單、側欄、計算圖、表格…）捲到底時，不要接著捲動整個網頁。
-   只對真的能捲的區塊有效；不能捲的區塊滾輪照樣捲網頁。html / body 不套用。 */
-body *{overscroll-behavior:contain}
+/* 內部的橫向捲軸（表格、計算圖…）捲到底時，不要觸發瀏覽器的上一頁手勢或帶著整頁橫移。
+   垂直方向由 src/lib/scrollChain.js 決定：只有真的能垂直捲的區塊才擋住，其他區塊的滾輪直接捲整個網頁。 */
+body *{overscroll-behavior-x:contain}
 /* 觸控裝置：可以點的東西至少 40px 高（畫面密度和桌面一樣，只放大點擊範圍）；輸入框至少 16px，iOS Safari 才不會在聚焦時自動放大畫面 */
 @media (pointer:coarse){
   .input{font-size:16px;min-height:40px}

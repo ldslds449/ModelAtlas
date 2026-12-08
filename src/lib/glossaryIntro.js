@@ -26,6 +26,10 @@ export const INTRO = {
     plain: "讀過長文件之後，回答問題時可以先翻索引找相關頁面，再看內文。模型用索引器先縮小要閱讀的位置範圍。",
     uses: ["GLM-5.3 的稀疏注意力會先用索引器挑選歷史 token。"],
   },
+  "msa": {
+    plain: "讀一本很厚的書時，可以先看每一章的重點，挑出幾章仔細讀，再加上正在讀的這一章。MSA 讓模型先替一段段前文打分數，只細讀分數最高的幾段。每組 head 可以挑不同的段落。",
+    uses: ["MiniMax M3 的 60 層裡有 57 層使用 MSA，其餘 3 層是完整 attention。"],
+  },
   "kda": {
     plain: "模型每讀到一個新 token，就修正手邊的記錄。不同通道可以保留不同長度的歷史，讓部分訊號延續更久。",
     uses: ["Kimi K3.1 Pro 與 GLM-5.3-Flash 都使用 KDA 層。"],
@@ -565,5 +569,109 @@ export const INTRO = {
   "kv-offload": {
     plain: "GPU 記憶體很貴也很小，存不了多少 KV cache，算過的開頭很快就被擠掉，下次又得重算。KV offloading 把暫時用不到的 KV cache 搬到便宜很多的 CPU 記憶體甚至硬碟，就像把不常用的書收到書庫，需要時再拿回來，總比重新寫一遍快。",
     uses: ["vLLM 的 KV offloading、LMCache", "Kimi 的 Mooncake、NVIDIA Dynamo 的 KV block manager"],
+  },
+  fp32: {
+    plain: "每個數字用 32 個位元存，非常精確，但一個參數就要 4 bytes。70 億個參數的模型光是權重就要 28 GB。就像每筆帳都記到小數點後七位，大部分時候用不到這麼細。",
+    uses: ["混合精度訓練中 optimizer 保存的主權重", "矩陣乘法和 softmax 的累加"],
+  },
+  bf16: {
+    plain: "模型的權重大多是很小的數字，不需要記到七位小數，但偶爾會有很大或很小的值。BF16 只保留兩三位有效數字，卻保有和 FP32 一樣大的範圍，記憶體減半，訓練也不容易出錯。",
+    uses: ["大多數 Hugging Face 模型發布時的精度（torch_dtype: bfloat16）", "A100、H100 上的訓練和推論"],
+  },
+  fp16: {
+    plain: "FP16 和 BF16 一樣佔 2 bytes，但把位元多分給了精度、少分給範圍。數字一大就爆掉、一小就變成 0，訓練時得小心處理，就像一把刻度很細但很短的尺。",
+    uses: ["V100、T4 等不支援 BF16 的 GPU", "較早期以 FP16 發布的模型"],
+  },
+  "int-dtype": {
+    plain: "把每個權重四捨五入到少數幾個等距的刻度，再記下一個比例尺。刻度越少越省空間，但誤差越大。INT4 只有 16 個刻度，模型卻能縮小到原本的四分之一左右。",
+    uses: ["GPTQ、AWQ 的 4-bit 權重", "LLM.int8()、SmoothQuant 的 8-bit 推論"],
+  },
+  fp4: {
+    plain: "同樣只有 16 種可能的值，FP4 把值集中在 0 附近，越大的地方越稀疏，比較符合權重「大多很小、少數很大」的分布。再搭配每組一個比例尺，就能用 4 bit 存權重。",
+    uses: ["gpt-oss 的 MXFP4 權重", "Blackwell GPU 上的 NVFP4 推論"],
+  },
+  safetensors: {
+    plain: "下載別人的模型時，最怕檔案裡藏著會自動執行的程式。safetensors 只存數字和一張目錄，打開時只是讀資料，也能只讀需要的那一部分，又安全又快。",
+    uses: ["Hugging Face 上大多數模型的權重檔", "這個網站讀取權重形狀的來源"],
+  },
+  "pytorch-pickle": {
+    plain: "PyTorch 最早的存檔方式是把整個 Python 物件「冷凍」起來，打開時再照著指令解凍。問題是這些指令可以做任何事，打開一個來路不明的模型檔，等於執行了別人的程式。",
+    uses: ["舊的 pytorch_model.bin", "訓練中途存的 checkpoint（.pt、.pth）"],
+  },
+  "gguf-format": {
+    plain: "在自己的電腦上跑模型時，最方便的是只要一個檔案就能用。GGUF 把模型的設定、詞表和量化好的權重全部打包在一起，下載一個檔案就能直接執行。",
+    uses: ["llama.cpp、Ollama、LM Studio", "Hugging Face 上的 GGUF 量化版本"],
+  },
+  onnx: {
+    plain: "訓練好的模型通常離不開原本的 Python 程式碼。ONNX 把模型的計算步驟和權重一起存下來，就像附上完整食譜的料理包，不同的廚房（執行環境）照著做都能得到一樣的結果。",
+    uses: ["ONNX Runtime、Windows 的 DirectML", "瀏覽器和手機上的模型推論"],
+  },
+  "trt-engine": {
+    plain: "同一個模型在不同 GPU 上，最快的算法不一樣。TensorRT 會先在你的 GPU 上試過各種做法，把最快的組合存起來，之後直接照著跑。代價是換一張不同的 GPU 就得重新試一次。",
+    uses: ["TensorRT-LLM 的線上服務", "NVIDIA Triton Inference Server"],
+  },
+  layernorm: {
+    plain: "每一層算出來的數字大小可能差很多，一路傳下去會越來越大或越來越小。LayerNorm 把每個 token 的數字重新整理成平均 0、大小一致，就像每次交稿前先統一格式，下一層才好處理。",
+    uses: ["GPT-2、BERT、Falcon、Phi-2", "很多影像 encoder（ViT、CLIP）"],
+  },
+  dyt: {
+    plain: "normalization 要先看過一整個向量才能算出平均和大小，比較麻煩。研究者發現它的效果很像把太大的數字壓扁，於是直接用一條 S 形曲線逐個處理，省掉統計的步驟。",
+    uses: ["Transformers without Normalization（2025）的研究模型"],
+  },
+  greedy: {
+    plain: "最簡單的挑字方法：每次都選模型認為最可能的那個字。結果穩定、可重現，但就像每次都點同一道菜，寫長文時容易一直重複。",
+    uses: ["temperature = 0 的 API 呼叫", "分類、抽取、程式碼生成"],
+  },
+  temperature: {
+    plain: "模型對每個候選字都有一個分數。temperature 決定要多相信最高分的字：調低時幾乎只選第一名，回答穩定；調高時其他候選也有機會，回答更有變化，但也更容易出錯。",
+    uses: ["幾乎所有聊天和 API 的取樣設定", "推理模型通常建議 0.6 左右"],
+  },
+  "top-k": {
+    plain: "抽籤之前先把機率很低的候選拿掉，只留前 k 名，避免偶爾抽到完全不合理的字。",
+    uses: ["Hugging Face generate 預設 k = 50", "Qwen、Gemma 建議設定裡常見 top-k = 20–64"],
+  },
+  "top-p": {
+    plain: "不固定留幾個候選，而是從最有可能的開始加，加到總機率夠高就停。模型很有把握時只留一兩個，不確定時留多一點。",
+    uses: ["OpenAI、Anthropic 等 API 的 top_p 參數", "多數開源模型建議的取樣設定"],
+  },
+  "min-p": {
+    plain: "以第一名為基準，只留下機率不比第一名差太多的候選。第一名很突出時只剩少數選擇，大家差不多時就保留很多選擇。",
+    uses: ["llama.cpp、vLLM、SGLang 的 min_p 參數", "創意寫作常搭配較高的 temperature"],
+  },
+  "rep-penalty": {
+    plain: "模型有時會一直重複同一句話。重複懲罰讓已經用過的字分數變低，模型就比較會換個說法。",
+    uses: ["OpenAI API 的 presence_penalty、frequency_penalty", "Hugging Face 的 repetition_penalty"],
+  },
+  "beam-search": {
+    plain: "每一步只選眼前最好的字，不一定能得到最好的整句話。beam search 同時保留幾種最有希望的寫法，一路比較到最後，再挑整句機率最高的。",
+    uses: ["機器翻譯、語音辨識", "T5、BART 等摘要模型"],
+  },
+  "moe-router": {
+    plain: "router 像是分診台，替每個 token 決定要掛哪幾科。打分方式不同，結果就不同：softmax 是各科搶同一份名額，sigmoid 則讓每一科各自評估適不適合。",
+    uses: ["Mixtral、Qwen3：softmax", "DeepSeek V3、Kimi K2、GLM-5、MiniMax M2：sigmoid", "DeepSeek V4：√softplus"],
+  },
+  "group-routing": {
+    plain: "expert 分散在很多台機器上，如果一個 token 要找的 expert 剛好分散在八台機器，就要傳八次。分組路由先挑出最相關的幾台機器，只在這些機器裡找 expert，減少來回傳送。",
+    uses: ["DeepSeek V2、V3（8 組選 4 組）"],
+  },
+  "shared-expert": {
+    plain: "每個專科醫師都得懂一些基本常識。與其讓每位都重複學，不如請一位全科醫師看所有病人，專科醫師就能更專心在自己的領域。shared expert 就是那位全科醫師。",
+    uses: ["DeepSeek V2、V3、Kimi K2、GLM-4.5、Llama 4", "Qwen2-MoE、Qwen3-Next、Qwen3.5（加上 gate）"],
+  },
+  "fine-grained-moe": {
+    plain: "八位全能的大專家，不如兩百多位各有專長的小專家：每次多找幾位一起處理，總工作量差不多，但能組合出的團隊多很多，分工也更細。",
+    uses: ["DeepSeek V3（256 選 8）、Qwen3（128 選 8）", "Kimi K2（384 選 8）、Kimi K3.1 Pro（896 選 16）"],
+  },
+  "moe-layout": {
+    plain: "模型最前面幾層處理的是很基礎的東西，每個 token 都差不多，分給不同 expert 意義不大，路由也不穩定。所以有些模型前幾層用一般的 FFN，後面才用 MoE。",
+    uses: ["DeepSeek V3、GLM-4.5：前 3 層 dense", "Llama 4 Maverick：MoE 和 dense 交錯"],
+  },
+  "latent-moe": {
+    plain: "每個 expert 都處理完整大小的向量，很佔空間也很佔傳輸頻寬。Latent MoE 先把向量壓小，讓 expert 在小空間裡工作，同樣的預算就能請更多 expert。",
+    uses: ["NVIDIA Nemotron 3 Super（512 選 22）"],
+  },
+  "aux-loss": {
+    plain: "如果 router 老是把工作丟給同幾個 expert，那幾個會忙不過來，其他的閒著也學不到東西。aux loss 在分配不平均時給模型扣分，逼它把工作分散。",
+    uses: ["Switch Transformer、Mixtral、gpt-oss", "Qwen3（global-batch 版本）"],
   },
 };

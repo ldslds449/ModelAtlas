@@ -7,20 +7,25 @@ import { COMPARISONS } from "./comparisons.js";
 
 export const SECTIONS = [
   { id: "arch", title: "模型結構", desc: "一個 token 進到模型之後經過哪些運算", cats: ["Attention 與序列混合", "位置編碼", "FFN 與 MoE", "Residual 與 Norm", "Embedding 與輸出", "多模態", "模型架構與生成方式"] },
-  { id: "infer", title: "推論與部署", desc: "怎麼把模型跑得又快又省", cats: ["推論與服務", "Speculative decoding", "量化"] },
+  { id: "infer", title: "推論與部署", desc: "怎麼把模型跑得又快又省", cats: ["推論與服務", "Speculative decoding", "量化", "精度與檔案格式"] },
   { id: "train", title: "訓練與微調", desc: "模型怎麼學會現在的能力", cats: ["訓練", "微調", "平行化"] },
 ];
 // 每個類別一個顏色（和計算圖方塊的顏色一致）
 export const CAT_COLOR = { "Attention 與序列混合": "attn", "位置編碼": "rope", "FFN 與 MoE": "mlp", "Residual 與 Norm": "norm",
   "Embedding 與輸出": "emb", "多模態": "sh", "模型架構與生成方式": "muted", "推論與服務": "ok", "Speculative decoding": "fg",
-  "平行化": "edge", "訓練": "accent", "微調": "err", "量化": "warn" };
+  "平行化": "edge", "訓練": "accent", "微調": "err", "量化": "warn", "精度與檔案格式": "mlp-2" };
 // 術語很多的類別再分小組（沒列到的放在「其他」）
 const SUB = {
   "Attention 與序列混合": [
     ["基本概念", ["attention", "global-attention", "kvcache", "cross-attention", "qknorm", "softcap", "gated-attn", "attention-sink"]],
     ["Head 與 KV 怎麼分配", ["mha", "gqa", "mqa", "mla", "gta", "gla-latent", "mfa", "tpa", "shared-kv", "moh", "duo-attn", "hybrid-heads", "diff-attn"]],
-    ["可見範圍與稀疏", ["sliding", "chunked-attn", "static-sparse", "nsa", "dsa", "moba", "qsa", "compressed-attn"]],
+    ["可見範圍與稀疏", ["sliding", "chunked-attn", "static-sparse", "nsa", "dsa", "msa", "moba", "qsa", "compressed-attn"]],
     ["Linear attention 與 SSM", ["linear-attn", "retnet", "lightning", "gated-linear-attn", "deltanet", "gdn", "kda", "mamba", "mamba2", "rwkv", "short-conv"]],
+  ],
+  "FFN 與 MoE": [
+    ["FFN", ["glu"]],
+    ["MoE 結構", ["moe", "fine-grained-moe", "shared-expert", "moe-layout", "latent-moe"]],
+    ["Router 與負載平衡", ["moe-router", "group-routing", "aux-loss", "aux-free-balance"]],
   ],
 };
 

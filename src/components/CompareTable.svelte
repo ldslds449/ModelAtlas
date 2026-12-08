@@ -40,7 +40,7 @@
   .cmp{display:flex;flex-direction:column;gap:10px;min-width:0}
   .ttl{margin:0;font-size:var(--fs-title);font-weight:500}
   .intro{margin:0;color:var(--muted);line-height:1.7}
-  .fig{max-width:560px}
+  .fig{max-width:760px}
   /* position:relative：KaTeX 的 .katex-mathml 是 absolute，不然會跑出捲動框、把整頁撐寬 */
   .scroll{position:relative;overflow:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);max-width:100%}
   .scroll:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
