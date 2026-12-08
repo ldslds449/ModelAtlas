@@ -34,6 +34,10 @@ export const INTRO = {
     plain: "模型每讀到一個新 token，就修正手邊的記錄。不同通道可以保留不同長度的歷史，讓部分訊號延續更久。",
     uses: ["Kimi K3.1 Pro 與 GLM-5.3-Flash 都使用 KDA 層。"],
   },
+  "ark": {
+    plain: "Softmax attention 要把前文每個 token 都存進 KV cache，文章越長越佔記憶體；linear attention 只留一份固定大小的摘要，省記憶體，卻記不清細節。但一篇文章裡真正需要原封不動找回的，往往只有人名、數字這類少數 token。Ark 像一個會分類的記錄員：每讀到一個 token，先判斷它值不值得原文抄下來，重要的放進 KV cache 讓 softmax 精確查找，其餘的寫進摘要。回答問題時同時翻原文和摘要，所以只存約一成的 token，仍然找得回關鍵細節。",
+    uses: ["CMU 與 NVIDIA 的 Ark 研究模型（400M–2B）", "取代「幾層 attention 配幾層 linear attention」的固定比例，每一層都是同一種 block", "長 context 推論時大幅縮小 KV cache"],
+  },
   "engram": {
     plain: "遇到熟悉的短語時，模型可以先查表拿到相關線索，再判斷這個線索對眼前句子有多重要。",
     uses: ["DeepSeek V4.1 在指定層使用 Engram。"],

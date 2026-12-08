@@ -34,6 +34,11 @@ export const TRADEOFFS = {
     pros: ["每個 query 最多讀 16 個區塊（2048 個 token），長 context 的 attention 計算量大幅下降。", "以區塊為單位讀取，比逐個 token 挑選更適合 GPU。"],
     cons: ["索引器的打分數仍和長度的平方成正比。", "KV cache 沒有變小；區塊裡只有少數 token 相關時，也要整塊讀取。"],
   },
+  "ark": {
+    vs: "層級的 hybrid（例如 GDN、GLA 1:4）",
+    pros: ["每一層都能精確查找，又只存約 10% 的 token；2B 模型 KV cache + 狀態比 GDN 1:4 少約 45%。", "不用手動決定幾層 attention 配幾層 linear attention，所有層都是同一種 block。", "64K context 時比 GLA hybrid 快 1.8×。"],
+    cons: ["router 判斷錯時，被壓進狀態的 token 就很難精確找回；最難的長文多 needle 題目仍輸 GDN hybrid。", "需要從頭訓練，還要額外的 router loss 和預算控制；KV cache 的比例只是訓練時的目標，推論時沒有硬上限。", "每個 KV group 留下的 token 不一樣，要用專用 kernel 把它們打包再算，還要另外跑 linear attention 的 chunkwise scan。"],
+  },
   "kda": {
     vs: "隨序列增長的 KV cache",
     pros: ["每層的歷史狀態大小固定。"],
