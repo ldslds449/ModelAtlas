@@ -1,5 +1,5 @@
 <script>
-  import { app, loadTraceIndex, openFromUrl, writeViewUrl, loadModel, DEFAULT_ID, loadPreset } from "./lib/app.svelte.js";
+  import { app, loadTraceIndex, openFromUrl, writeViewUrl, loadModel, loadPreset, goHome, goGraph, openGlossary } from "./lib/app.svelte.js";
   import { INFO } from "./lib/presets.js";
   import ModelPicker from "./components/ModelPicker.svelte";
   import Callout from "./components/Callout.svelte";
@@ -13,7 +13,8 @@
   import TraceView from "./components/TraceView.svelte";
   import TermPopover from "./components/TermPopover.svelte";
   import TermDrawer from "./components/TermDrawer.svelte";
-  import GlossaryOverview from "./components/GlossaryOverview.svelte";
+  import GlossaryPage from "./components/GlossaryPage.svelte";
+  import Home from "./components/Home.svelte";
 
   const noTrace = $derived(app.trace.status === "notlisted" || app.trace.status === "nofetch");
   const draft = $derived(app.spec?.draft);
@@ -41,7 +42,7 @@
 
   loadTraceIndex();
   // 網址決定模型和畫面設定（精度、分頁、context…）；上一頁 / 下一頁照網址重新打開
-  openFromUrl(DEFAULT_ID);
+  openFromUrl();
   $effect(() => { app.id; app.precision; app.tab; app.mem.ctx; app.mem.batch; app.mem.kvBits; app.configSrc; writeViewUrl(); });
 </script>
 
@@ -50,11 +51,15 @@
 <div class="wrap">
   <header>
     <div class="bar">
-      <h1>模型計算圖檢視器</h1>
-      <ModelPicker />
-      <button class="btn" type="button" onclick={() => (app.overview = true)}>術語總覽</button>
+      <h1><a href="./" onclick={e => { e.preventDefault(); goHome(); }}>ModelAtlas</a></h1>
+      <nav class="top" aria-label="主要頁面">
+        <button type="button" aria-current={app.page === "graph" ? "page" : undefined} onclick={goGraph}>模型計算圖</button>
+        <button type="button" aria-current={app.page === "glossary" ? "page" : undefined} onclick={() => openGlossary(app.page === "glossary" ? app.gSel : {})}>術語百科</button>
+      </nav>
+      {#if app.page === "graph"}<ModelPicker />{/if}
     </div>
-    <AuthPanel />
+    {#if app.page !== "glossary"}<AuthPanel />{/if}
+    {#if app.page === "graph"}
     {#each app.msgs as m}
       {#if m.kind === "info"}<div class="msg info">{m.text}</div>
       {:else}
@@ -70,9 +75,15 @@
       {/if}
     {/each}
     {#if !draft}<DataNotice />{/if}
+    {/if}
   </header>
 
   <!-- 主要內容：摘要卡 + 計算圖／權重／Trace（和側欄的重點） -->
+  {#if app.page === "home"}
+    <Home />
+  {:else if app.page === "glossary"}
+    <GlossaryPage />
+  {:else}
   <main class="content">
   {#if draft}
     <section class="draft">
@@ -103,17 +114,23 @@
   </div>
   {/if}
   </main>
+  {/if}
 </div>
 
 <TermPopover />
 <TermDrawer />
-<GlossaryOverview />
 
 <style>
   header{display:flex;flex-direction:column;gap:8px}
   .bar{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
   .bar > :global(.picker){flex:1 1 320px;max-width:640px}
-  .bar > .btn{margin-left:auto}
+  h1{margin:0;font-size:1.1rem;font-weight:600}
+  h1 a{color:inherit;text-decoration:none}
+  .top{display:flex;gap:2px;border:1px solid var(--line);border-radius:var(--r);padding:2px;background:var(--panel)}
+  .top button{all:unset;cursor:pointer;padding:4px 12px;border-radius:var(--r-sm);font-size:var(--fs-ui);color:var(--muted)}
+  .top button:hover{color:var(--fg)}
+  .top button[aria-current="page"]{background:var(--accent);color:var(--accent-fg)}
+  .top button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   @media (max-width:560px){ .bar > :global(.picker){order:3;flex-basis:100%;max-width:none} }
   .near{align-self:center;color:var(--muted);font-size:var(--fs-label);line-height:1.6}
   .nb{all:unset;cursor:pointer;color:var(--fg);font-family:var(--font-mono);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}

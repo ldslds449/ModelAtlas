@@ -48,10 +48,15 @@ class App {
   mem = $state({ ctx: null, batch: 1, kvBits: 16 });
   /** 內建模型切到「即時讀取 Hugging Face」前先試連線：null | "checking" | "fail" */
   hfCheck = $state(null);
-  /** 術語：hover 的 popover、drawer、總覽 */
+  /** 術語：hover 的 popover、drawer */
   hover = $state.raw(null);
   drawer = $state(null);
-  overview = $state(false);
+  /** 目前的頁面："home"（入口）| "graph"（模型計算圖）| "glossary"（術語百科） */
+  page = $state("home");
+  /** 術語百科選中的項目：{term} 或 {cmp}（比較表）；空物件 = 百科首頁 */
+  gSel = $state.raw({});
+  /** 從入口頁帶進術語百科的搜尋字 */
+  gq = $state("");
   focusReq = $state.raw(null);
   token = $state(read("hf_token") || "");
   /** 讀取時遇到 401 / 403：{what:"config"|"weights", status}；畫面上會出現授權說明和 token 輸入框 */
@@ -108,6 +113,8 @@ function applyConfig(cfg) {
   return msgs;
 }
 function reset(id) {
+  // 使用者換模型時切到計算圖頁；照網址打開時（fromHistory）由 openFromUrl 決定頁面
+  if (!fromHistory) app.page = "graph";
   app.id = id; app.open.clear(); app.mode = "default"; app.precision = null;
   app.header = null; app.needAuth = null; app.back = null; app.repo = null; app.weightSets = null; app.weightDir = ""; app.hfCheck = null;
 }
@@ -239,9 +246,11 @@ function setUrl(id, dir = "") {
     if (!u.protocol.startsWith("http")) return;
     const prev = u.searchParams.get("model");
     u.searchParams.set("model", id);
+    if (app.page === "graph") for (const k of ["page", "term", "cmp"]) u.searchParams.delete(k);
     if (dir) u.searchParams.set("dir", dir); else u.searchParams.delete("dir");
     if (app.configSrc === "hf" && PRESETS[id] && !dir) u.searchParams.set("src", "hf"); else u.searchParams.delete("src");
-    if (prev && prev !== id && !fromHistory) {
+    // 使用者換模型（包括從入口頁、術語百科第一次打開模型）時新增一筆歷史，上一頁才回得去；照網址打開時（fromHistory）只取代
+    if (prev !== id && !fromHistory) {
       // 精度是上一個模型的設定，換模型時不帶過去；context、batch、分頁照留
       u.searchParams.delete("prec");
       history.pushState(null, "", href(u));
@@ -263,17 +272,23 @@ export function writeViewUrl() {
 }
 
 /** 照網址打開模型並還原畫面設定：第一次載入和瀏覽器上一頁 / 下一頁共用。網址沒有指定模型時開 fallback */
-export function openFromUrl(fallback) {
+export function openFromUrl() {
   let q;
   try { q = new URL(location.href).searchParams; } catch (_) { q = new URLSearchParams(); }
   const id = q.get("model"), dir = q.get("dir");
   const int = k => { const n = parseInt(q.get(k), 10); return Number.isFinite(n) && n > 0 ? n : null; };
+  // 頁面：page=glossary 是術語百科（可以同時帶 model，給「只看目前模型」用）；有 model 是計算圖；都沒有是入口
+  app.page = q.get("page") === "glossary" ? "glossary" : id ? "graph" : "home";
+  app.gSel = q.get("term") ? { term: q.get("term") } : q.get("cmp") ? { cmp: q.get("cmp") } : {};
+  app.drawer = null;
   fromHistory = true;
   try {
+    // 同一個模型（例如在術語百科裡按上一頁）不重新讀取
+    const same = id && id === app.id && (dir ?? "") === (app.weightDir ?? "") && app.cfg;
     // 內建模型預設用內建資料（不連網）；指定了資料夾或 src=hf 才讀 Hugging Face
-    if (id && PRESETS[id] && !dir && q.get("src") !== "hf") loadPreset(id);
+    if (same) {}
+    else if (id && PRESETS[id] && !dir && q.get("src") !== "hf") loadPreset(id);
     else if (id) loadModel(id, dir);
-    else if (fallback) loadPreset(fallback);
   } finally { fromHistory = false; }
   // reset() 在 loadModel / loadPreset 一開始就同步跑完，這裡設定的值不會被蓋掉
   const prec = q.get("prec");
@@ -303,7 +318,8 @@ export async function focusGraph(re, vision = false) {
   if (!hit) return false;
   app.tab = "graph";
   for (const a of hit.anc) app.open.set(a, true);
-  app.drawer = null; app.overview = false;
+  app.drawer = null;
+  if (app.page !== "graph") goGraph();
   await tick();
   const el = document.querySelector(`[data-gid="${hit.id}"]`);
   if (el) {
@@ -314,4 +330,38 @@ export async function focusGraph(re, vision = false) {
 }
 export const canFind = (re, vision = false) => !!(re && findInGraph(app.graph, re, vision));
 
-export function openTerm(id) { app.hover = null; app.drawer = id; }
+/** 打開術語：在術語百科裡直接切過去，其他頁面用側邊抽屜 */
+export function openTerm(id) {
+  app.hover = null;
+  if (app.page === "glossary") openGlossary({ term: id }); else app.drawer = id;
+}
+
+/* ---------- 頁面切換（網址：沒有參數 = 入口、model= 計算圖、page=glossary 術語百科） ---------- */
+const VIEW_KEYS = ["prec", "tab", "ctx", "batch", "kv"];
+function pushParams(set, push = true) {
+  try {
+    const u = new URL(location.href);
+    if (!u.protocol.startsWith("http")) return;
+    for (const [k, v] of Object.entries(set)) { if (v == null || v === "") u.searchParams.delete(k); else u.searchParams.set(k, v); }
+    if (href(u) !== location.href) history[push ? "pushState" : "replaceState"](null, "", href(u));
+  } catch (_) {}
+}
+export function goHome() {
+  app.drawer = null; app.page = "home";
+  pushParams(Object.fromEntries(["page", "term", "cmp", "model", "dir", "file", "src", ...VIEW_KEYS].map(k => [k, null])));
+}
+/** 回到計算圖：已經有模型就直接顯示，沒有就開預設的內建模型 */
+export function goGraph() {
+  app.drawer = null;
+  if (!app.id || !app.cfg) { loadPreset(DEFAULT_ID); return; }
+  app.page = "graph";
+  pushParams({ page: null, term: null, cmp: null, model: app.id });
+  writeViewUrl();
+}
+/** 術語百科：sel = {term} 或 {cmp}；空物件是百科首頁 */
+export function openGlossary(sel = {}) {
+  app.drawer = null; app.hover = null;
+  const same = app.page === "glossary" && app.gSel.term === sel.term && app.gSel.cmp === sel.cmp;
+  app.page = "glossary"; app.gSel = sel;
+  if (!same) pushParams({ page: "glossary", term: sel.term ?? null, cmp: sel.cmp ?? null });
+}

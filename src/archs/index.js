@@ -38,13 +38,20 @@ import { renamePaths } from "../lib/graph/ir.js";
 export const ARCHS = [qwen4, qwenHybrid, gpt2, bert, lfm, nemotron, deepseek4, gemma4, t5, classicDecoder, step, mimo, kdaHybrid, minimax, inkling, draftReference, decoder];
 export const archOf = s => ARCHS.find(a => a.id === s.family) || decoder;
 
+/** 量化方法的簡稱（術語「這個模型用到」用）：gptq、awq、nf4、fp4、int8（bitsandbytes）、fp8、mxfp4、compressed-tensors…；沒有量化是 null */
+function quantKind(qc) {
+  if (!qc) return null;
+  const m = String(qc.quant_method || qc.quant_type || "").toLowerCase();
+  if (m === "bitsandbytes" || m === "bnb" || qc.load_in_4bit || qc.load_in_8bit) return qc.load_in_4bit || qc._load_in_4bit ? String(qc.bnb_4bit_quant_type || "nf4").toLowerCase() : "int8";
+  return m || null;
+}
 export function toSpec(cfg) {
   const { c, mt } = mergeText(cfg);
   const arch = (cfg.architectures || [])[0] || mt || "unknown";
   const A = ARCHS.find(a => a.match ? a.match(mt, c, cfg) : (a.modelTypes || []).includes(mt));
   const ctx = { mt, arch, warnings: [] };
   const s = A.spec(c, cfg, ctx);
-  Object.assign(s, { family: A.id, arch, mt, warnings: ctx.warnings, cfgType: cfg.model_type || mt });
+  Object.assign(s, { family: A.id, arch, mt, warnings: ctx.warnings, cfgType: cfg.model_type || mt, qm: quantKind(cfg.quantization_config || c.quantization_config || cfg.compression_config) });
   return withVision(s, cfg);
 }
 export function buildGraph(s) {

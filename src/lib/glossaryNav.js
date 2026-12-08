@@ -1,0 +1,71 @@
+/*
+ * 術語百科的導覽：大分區 → 類別 → 小分組，以及搜尋排序。
+ * 新增類別時：glossary.js 的 CATEGORIES、這裡的 SECTIONS 和 CAT_COLOR 都要加。
+ */
+import { TERMS, CATEGORIES } from "./glossary.js";
+import { COMPARISONS } from "./comparisons.js";
+
+export const SECTIONS = [
+  { id: "arch", title: "模型結構", desc: "一個 token 進到模型之後經過哪些運算", cats: ["Attention 與序列混合", "位置編碼", "FFN 與 MoE", "Residual 與 Norm", "Embedding 與輸出", "多模態", "模型架構與生成方式"] },
+  { id: "infer", title: "推論與部署", desc: "怎麼把模型跑得又快又省", cats: ["推論與服務", "Speculative decoding", "量化"] },
+  { id: "train", title: "訓練與微調", desc: "模型怎麼學會現在的能力", cats: ["訓練", "微調", "平行化"] },
+];
+// 每個類別一個顏色（和計算圖方塊的顏色一致）
+export const CAT_COLOR = { "Attention 與序列混合": "attn", "位置編碼": "rope", "FFN 與 MoE": "mlp", "Residual 與 Norm": "norm",
+  "Embedding 與輸出": "emb", "多模態": "sh", "模型架構與生成方式": "muted", "推論與服務": "ok", "Speculative decoding": "fg",
+  "平行化": "edge", "訓練": "accent", "微調": "err", "量化": "warn" };
+// 術語很多的類別再分小組（沒列到的放在「其他」）
+const SUB = {
+  "Attention 與序列混合": [
+    ["基本概念", ["attention", "global-attention", "kvcache", "cross-attention", "qknorm", "softcap", "gated-attn", "attention-sink"]],
+    ["Head 與 KV 怎麼分配", ["mha", "gqa", "mqa", "mla", "gta", "gla-latent", "mfa", "tpa", "shared-kv", "moh", "duo-attn", "hybrid-heads", "diff-attn"]],
+    ["可見範圍與稀疏", ["sliding", "chunked-attn", "static-sparse", "nsa", "dsa", "moba", "qsa", "compressed-attn"]],
+    ["Linear attention 與 SSM", ["linear-attn", "retnet", "lightning", "gated-linear-attn", "deltanet", "gdn", "kda", "mamba", "mamba2", "rwkv", "short-conv"]],
+  ],
+};
+
+for (const c of CATEGORIES) if (!CAT_COLOR[c] || !SECTIONS.some(s => s.cats.includes(c))) console.warn(`glossaryNav：類別「${c}」沒有放進 SECTIONS / CAT_COLOR`);
+
+/** 類別裡的術語，分成小組：[[小組名稱或 null, 術語[]], ...] */
+export function groupsOf(cat, list = TERMS) {
+  const terms = list.filter(t => t.cat === cat);
+  const sub = SUB[cat];
+  if (!sub) return [[null, terms]];
+  const used = new Set(sub.flatMap(([, ids]) => ids));
+  const out = sub.map(([name, ids]) => [name, ids.map(id => terms.find(t => t.id === id)).filter(Boolean)]);
+  const rest = terms.filter(t => !used.has(t.id));
+  if (rest.length) out.push(["其他", rest]);
+  return out.filter(([, l]) => l.length);
+}
+export const sectionOf = cat => SECTIONS.find(s => s.cats.includes(cat));
+/** 給標籤用的短名稱：縮寫夠短就用縮寫 */
+export const shortName = t => t.abbr && t.abbr.length <= 8 && /^[A-Za-z0-9-]+$/.test(t.abbr) ? t.abbr : t.name;
+
+const norm = s => String(s ?? "").toLowerCase().normalize("NFKC");
+/** 單一關鍵字對一個術語的分數：名稱 / 縮寫 / 別名完全相同 > 開頭相同 > 包含 > 摘要 > 內文 */
+function scoreTerm(t, k) {
+  const keys = [t.name, t.abbr, t.id, ...t.aliases].map(norm);
+  if (keys.some(x => x === k)) return 100;
+  if (keys.some(x => x.startsWith(k))) return 80;
+  if (keys.some(x => x.includes(k))) return 60;
+  if (norm(t.summary).includes(k)) return 35;
+  if (norm(t.cat).includes(k)) return 25;
+  if ([t.plain, t.what, ...(t.uses || [])].some(x => norm(x).includes(k))) return 15;
+  return 0;
+}
+/** 搜尋術語和比較表；多個關鍵字（空白分開）要全部符合。回傳 [{kind:"term"|"cmp", item, score}]，分數高的在前 */
+export function searchGlossary(q, list = TERMS) {
+  const ks = norm(q).trim().split(/\s+/).filter(Boolean);
+  if (!ks.length) return [];
+  const out = [];
+  for (const t of list) {
+    const sc = Math.min(...ks.map(k => scoreTerm(t, k)));
+    if (sc) out.push({ kind: "term", item: t, score: sc });
+  }
+  for (const c of COMPARISONS) {
+    const hay = [c.title, ...c.rows.map(r => r.term || r.name)].map(norm);
+    const sc = Math.min(...ks.map(k => hay[0].includes(k) ? 70 : hay.some(h => h.includes(k)) ? 30 : norm(c.intro).includes(k) ? 20 : 0));
+    if (sc) out.push({ kind: "cmp", item: c, score: sc });
+  }
+  return out.sort((a, b) => b.score - a.score || (a.kind === "cmp") - (b.kind === "cmp"));
+}

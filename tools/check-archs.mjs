@@ -26,7 +26,8 @@ import { toSpec, buildGraph, paramsOf, expectedTensors } from "../src/lib/model.
 import { compareTensors, isMtp } from "../src/lib/verify.js";
 import { validateGraph } from "../src/lib/graph/ir.js";
 import { quantInfo, logicalize } from "../src/lib/quant.js";
-import { TERMS } from "../src/lib/glossary.js";
+import { TERMS, TERM_BY_ID } from "../src/lib/glossary.js";
+import { COMPARISONS } from "../src/lib/comparisons.js";
 import { lintText, termTexts, plainWarnings } from "./glossary-style.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -150,6 +151,16 @@ function checkGlossary() {
     if (miss.length) bad.push(`${t.id}：缺 ${miss.join("、")}`);
     for (const [where, text] of termTexts(t)) for (const p of lintText(text)) bad.push(`${t.id}.${where}：${p}（用詞表見 tools/glossary-style.mjs）`);
     for (const d of [t.diagram || []].flat()) if (!diagrams.has(d)) bad.push(`${t.id}：diagram "${d}" 沒有在 Diagram.svelte 註冊`);
+  }
+  // 比較表：術語 id 要存在、每列的格數和欄位一樣多、用詞照用詞表
+  for (const c of COMPARISONS) {
+    for (const d of [c.diagram || []].flat()) if (!diagrams.has(d)) bad.push(`比較表 ${c.id}：diagram "${d}" 沒有在 Diagram.svelte 註冊`);
+    for (const r of c.rows) {
+      if (r.term && !TERM_BY_ID.has(r.term)) bad.push(`比較表 ${c.id}：沒有術語 ${r.term}`);
+      if (!r.term && !r.name) bad.push(`比較表 ${c.id}：有一列沒有 term 也沒有 name`);
+      if (r.cells.length !== c.cols.length) bad.push(`比較表 ${c.id}：${r.term || r.name} 有 ${r.cells.length} 格，欄位有 ${c.cols.length} 個`);
+    }
+    for (const text of [c.title, c.intro, ...c.cols, ...c.rows.flatMap(r => [r.name || "", ...r.cells])]) for (const p of lintText(text)) bad.push(`比較表 ${c.id}：${p}`);
   }
   const warns = TERMS.flatMap(t => plainWarnings(t).map(w => `${t.id}：${w}`));
   const noFig = TERMS.filter(t => !t.diagram).map(t => t.id);

@@ -14,7 +14,8 @@
 </figure>
 
 <style>
-  figure{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 10px 6px}
+  /* svg 是 overflow:visible（標籤可以稍微超出 viewBox），在 figure 的邊框裁掉，KaTeX 的 foreignObject 才不會把頁面撐寬 */
+  figure{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 10px 6px;overflow:clip;min-width:0}
   svg{display:block;width:100%;height:auto;max-height:220px;overflow:visible}
   .ttl{font-size:var(--fs-label);font-weight:500;color:var(--fg);margin-bottom:6px}
   figcaption{font-size:var(--fs-meta);color:var(--muted);margin-top:4px;text-align:center}

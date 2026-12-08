@@ -1,6 +1,6 @@
-<!-- 側邊抽屜：點術語後打開，內容和術語總覽共用 TermCard -->
+<!-- 側邊抽屜：點術語後打開，內容和術語百科共用 TermCard -->
 <script>
-  import { app } from "../lib/app.svelte.js";
+  import { app, openGlossary } from "../lib/app.svelte.js";
   import { TERM_BY_ID } from "../lib/glossary.js";
   import TermCard from "./TermCard.svelte";
 
@@ -16,7 +16,7 @@
   <div class="scrim" onclick={close} aria-hidden="true"></div>
   <div class="drawer" bind:this={panel} tabindex="-1" role="dialog" aria-modal="true" aria-label={term.name}>
     <div class="bar">
-      <button class="btn sm" type="button" onclick={() => { app.drawer = null; app.overview = true; }}>← 術語總覽</button>
+      <button class="btn sm" type="button" onclick={() => openGlossary({ term: app.drawer })}>在術語百科打開</button>
       <button class="btn ghost sm" type="button" onclick={close} aria-label="關閉"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
     </div>
     <TermCard {term} variant="full" headingLevel={2} />

@@ -29,6 +29,18 @@
   import WindowAttn from "./WindowAttn.svelte";
   import DeepStack from "./DeepStack.svelte";
   import Speculative from "./Speculative.svelte";
+  import HeadVariants from "./HeadVariants.svelte";
+  import SeqPatterns from "./SeqPatterns.svelte";
+  import GenSteps from "./GenSteps.svelte";
+  import Serving from "./Serving.svelte";
+  import Parallel from "./Parallel.svelte";
+  import Train from "./Train.svelte";
+  import Finetune from "./Finetune.svelte";
+  import QuantMore from "./QuantMore.svelte";
+  import AttnExtra from "./AttnExtra.svelte";
+  import Vlm from "./Vlm.svelte";
+  import KQuantBlock from "./KQuantBlock.svelte";
+  import KQuantMix from "./KQuantMix.svelte";
   import Quant from "./Quant.svelte";
   import Muon from "./Muon.svelte";
   import GdnMemory from "./GdnMemory.svelte";
@@ -55,9 +67,20 @@
     "softcap": Softcap, "gated-attn": GatedAttn, "qknorm": QkNorm, "partial-rope": PartialRope, "abspos": AbsPos, "rmsnorm": RmsNorm, "embedding": Embedding, "lmhead": LmHead, "tied": Tied, "mlm": Mlm, "projector": Projector, "window-attn": WindowAttn, "deepstack": DeepStack, "quant": Quant, "muon": Muon,
     "speculative": Speculative, "mtp-gemma4": Speculative, "mtp-qwen3-next": Speculative, "dflash": Speculative, "dflash2": Speculative, "dspark": Speculative, "eagle1": Speculative, "eagle2": Speculative, "eagle3": Speculative, "eagle31": Speculative, "eagle4": Speculative, "p-eagle": Speculative,
     "gdn-memory": GdnMemory, "gdn-rw": GdnRw, "gdn-delta": GdnDelta, "gdn-gate": GdnGate,
-    "attn-matrix": AttnMatrix, "gqa-cache": GqaCache, "kv-growth": KvGrowth, "receptive": Receptive, "moe-balance": MoeBalance, "residual-stream": ResidualStream, "attention-sink": SinkProb, "short-conv": ConvWindow, "nope": NopeLayers, "mxfp4": Mxfp4Block, "shared-kv": SharedKvLayers, "compressed-attn": CsaHca, "per-layer-embedding": PleTable, "mhc": MhcStreams, "mamba2": MambaState };
+    "attn-matrix": AttnMatrix, "gqa-cache": GqaCache, "kv-growth": KvGrowth, "receptive": Receptive, "moe-balance": MoeBalance, "residual-stream": ResidualStream, "attention-sink": SinkProb, "short-conv": ConvWindow, "nope": NopeLayers, "mxfp4": Mxfp4Block, "shared-kv": SharedKvLayers, "compressed-attn": CsaHca, "per-layer-embedding": PleTable, "mhc": MhcStreams, "mamba2": MambaState,
+    "kquant-block": KQuantBlock, "kquant-mix": KQuantMix,
+    "cross-attn": AttnExtra, "alibi": AttnExtra, "dsa-index": AttnExtra, "engram": AttnExtra,
+    "attn-compare": SeqPatterns, "pat-chunked": SeqPatterns, "pat-static": SeqPatterns, "pat-moba": SeqPatterns, "pat-nsa": SeqPatterns, "pat-retnet": SeqPatterns, "linear-order": SeqPatterns, "mamba-select": SeqPatterns, "rwkv-block": SeqPatterns,
+    "gen-ar": GenSteps, "gen-diffusion": GenSteps, "looped": GenSteps, "reasoning": GenSteps,
+    "prefill-decode": Serving, "ttft": Serving, "roofline": Serving, "continuous-batching": Serving, "chunked-prefill": Serving, "paged-attention": Serving, "prefix-caching": Serving, "pd-disagg": Serving, "flash-attention": Serving, "sampling": Serving, "kv-offload": Serving,
+    "par-dp": Parallel, "par-tp": Parallel, "par-pp": Parallel, "par-ep": Parallel, "par-cp": Parallel,
+    "ce-loss": Train, "fp-bits": Train, "adamw": Train, "lr-schedule": Train, "grad-ckpt": Train, "grad-accum": Train, "packing": Train, "sft-mask": Train, "rlhf": Train, "dpo": Train, "grpo": Train, "distill": Train, "scaling": Train, "qk-clip": Train, "aux-free": Train,
+    "lora": Finetune, "dora": Finetune, "alora": Finetune,
+    "gptq": QuantMore, "awq": QuantMore, "smoothquant": QuantMore, "int8-outlier": QuantMore, "nf4": QuantMore, "gguf-legacy": QuantMore, "iquant": QuantMore, "imatrix": QuantMore, "nvfp4": QuantMore, "qat": QuantMore,
+    "tokenizer": Vlm, "chat-template": Vlm, "rope-scaling": Vlm, "clip": Vlm, "dynamic-res": Vlm, "resampler": Vlm, "pixel-shuffle": Vlm, "early-fusion": Vlm, "audio": Vlm,
+    "head-share": HeadVariants, "head-gta": HeadVariants, "head-gla": HeadVariants, "head-mfa": HeadVariants, "head-tpa": HeadVariants, "head-moh": HeadVariants, "head-duo": HeadVariants, "head-hybrid": HeadVariants, "head-diff": HeadVariants, };
   let { name } = $props();
   const C = $derived(MAP[name]);
 </script>
 
-{#if C === Speculative}<Speculative {name} />{:else if C}<C />{/if}
+{#if C}<C {name} />{/if}

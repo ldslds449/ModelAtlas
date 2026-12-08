@@ -1,4 +1,4 @@
-<!-- 側欄：這個模型的重點整理。術語在文字裡直接標出來（hover / 點擊），完整解釋在術語總覽。 -->
+<!-- 側欄：這個模型的重點整理。術語在文字裡直接標出來（hover / 點擊），完整解釋在術語百科。 -->
 <script>
   import { app, openTerm } from "../lib/app.svelte.js";
   import { keyPoints, TOPICS } from "../lib/keypoints.js";

@@ -1,5 +1,5 @@
 <!--
-  術語卡片：popover、drawer、術語總覽共用。
+  術語卡片：popover、drawer、術語百科共用。
   variant = "brief"（popover：一句話 + 這個模型的幾個數字）或 "full"（全部內容 + 圖解）
 -->
 <script>

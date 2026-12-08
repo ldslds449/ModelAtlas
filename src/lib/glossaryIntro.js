@@ -242,4 +242,328 @@ export const INTRO = {
     plain: "訓練時，優化器決定每一步要怎麼調整權重。一般優化器算出的更新，常常集中在少數幾個方向，其他方向學得很慢。Muon 在套用更新前先把更新矩陣「正交化」，讓各個方向的調整幅度差不多，不會只往少數方向猛衝。實驗上可以用更少的步數訓練到一樣的效果。",
     uses: ["Kimi K2、Qwen3.8 / Qwen4 的 2D 權重", "embedding、LM head 等仍然用 AdamW"],
   },
+  mha: {
+    plain: "讀一句話時，我們同時在意很多種關係：誰做了什麼、代名詞指誰、前一個字是什麼。只用一組 attention 很難同時兼顧。Multi-Head Attention 像請好幾位讀者一起讀，每位只負責找一種關係，最後把大家的筆記合起來。每位讀者都有自己的一份筆記（K、V），所以最完整，也最佔記憶體。",
+    uses: ["GPT-2、BERT、T5、Llama 1 / Llama 2 7B 等早期模型", "OLMo、部分小模型仍用 MHA（KV head 數 = query head 數）"],
+  },
+  mqa: {
+    plain: "生成文字時，每產生一個字都要把所有讀者的筆記（KV cache）從記憶體搬出來看一次，讀者越多搬得越久。MQA 讓所有讀者共用同一份筆記，每個人只保留自己的提問方式（query），要搬的資料一下子少了好幾十倍，生成速度明顯變快，但大家只能從同一份筆記找資訊，細節可能變少。",
+    uses: ["PaLM、Falcon-7B、StarCoder", "Gemma 2B 等小模型"],
+  },
+  gta: {
+    plain: "GQA 已經讓幾個讀者共用一份筆記，但每份筆記還是分成「索引卡」（K）和「內容卡」（V）兩疊。GTA 發現兩疊可以大部分共用：同一張卡片既拿來比對、也拿來讀內容，只有記錄位置的那一小部分另外存。這樣每個 token 要存的資料又少了一半，生成時搬的資料也跟著變少。",
+    uses: ["Tri Dao 等人 2025 年的論文「Hardware-Efficient Attention for Fast Decoding」提出，目前主要是研究成果"],
+  },
+  "gla-latent": {
+    plain: "MLA 把所有 head 的 K、V 壓成一份很小的摘要（latent），很省記憶體；但大模型要分給好幾張 GPU 一起跑時，每張卡都得存一份完整的摘要，省下的空間又被抵銷了。Grouped Latent Attention 把摘要拆成幾份，每份只給一部分 head 用，不同的卡各存各的那份，總量不變但可以分開放。",
+    uses: ["和 GTA 同一篇論文提出，針對 MLA 在 tensor parallel 下的效率問題"],
+  },
+  mfa: {
+    plain: "KV cache 的大小只和 K、V 有幾個 head 有關，和 query 有幾個 head 無關。既然如此，何不讓 query 的 head 又多又寬，K、V 只留一份？MFA 就是這樣做：提問的人很多、每人問得很細，但大家查的是同一份筆記。為了不讓 query 的參數暴增，Q 的投影拆成兩個小矩陣相乘。",
+    uses: ["StepFun 的 Step-3 使用 MFA"],
+  },
+  tpa: {
+    plain: "每個 token 的 K 是一張「head 數 × 每個 head 的寬度」的表格，存起來很佔空間。但這張表格往往很有規律，可以用「一列數字 × 一欄數字」這種外積加起來近似，就像一張棋盤格可以用一排顏色和一列顏色描述。TPA 只存這幾排、幾列，KV cache 可以比 MHA 小一個數量級，又保留每個 token 不同的 head 組合。",
+    uses: ["論文「Tensor Product Attention Is All You Need」（T6 模型），目前主要是研究成果"],
+  },
+  moh: {
+    plain: "Multi-head attention 的每個 head 對每個 token 都要算，但不是每個 head 對每個 token 都有用。MoH 借用 MoE 的想法：加一個小型 router，看到 token 後決定這次請哪幾個 head 出場，再依它們的重要程度加權。少用一些 head 就少一些計算，品質還可能更好，因為不相關的 head 不會加進雜訊。",
+    uses: ["MoH-ViT、MoH-DiT、MoH-LLaMA3 等研究模型"],
+  },
+  "duo-attn": {
+    plain: "長文推論時，每個 head 都存完整的 KV cache 非常佔記憶體。但研究發現多數 head 其實只看最近幾句和開頭幾個 token，只有少數 head 真的會回頭翻遠處的內容。DuoAttention 先找出這些「會翻書」的 head，讓它們保留完整筆記，其他 head 只留開頭和最近的部分，記憶體大幅減少，答案幾乎不變。",
+    uses: ["MIT Han Lab 提出，可套在 Llama、Mistral 等現有模型上，不需要重新訓練模型權重"],
+  },
+  "hybrid-heads": {
+    plain: "Attention 能精確翻回任何一句話，但記憶體隨文章長度成長；SSM 只記一份固定大小的摘要，省記憶體但細節會流失。常見的混合模型是一層用 attention、一層用 SSM 輪流排。Hymba 改成在同一層裡並排放兩種 head，同一份輸入同時交給「精確查找」和「摘要記憶」處理，再把兩邊的結果合起來。",
+    uses: ["NVIDIA Hymba-1.5B"],
+  },
+  "diff-attn": {
+    plain: "Softmax 總會分一點注意力給每個 token，長文裡上千個無關的 token 每個分到一點點，加起來就蓋過了真正重要的那幾個。Differential Attention 像降噪耳機：同時算兩份注意力分布，第二份專門捕捉背景雜訊，再從第一份裡減掉，剩下的就集中在真正相關的 token 上。",
+    uses: ["Microsoft 的 Differential Transformer（DIFF Transformer）研究模型"],
+  },
+  "linear-attn": {
+    plain: "一般 attention 每產生一個 token，都要回頭和前面每個 token 比對一次，文章越長越慢，KV cache 也越來越大。Linear attention 換個做法：每讀一個 token，就把它的資訊累加到一本固定大小的筆記本裡，之後只要查這本筆記本就好，不用再翻原文。記憶體和每步的計算量都和長度無關，代價是筆記本塞滿後細節會變模糊。",
+    uses: ["「Transformers are RNNs」論文提出，是 RetNet、GLA、DeltaNet、Mamba-2、GDN 等設計的共同起點"],
+  },
+  retnet: {
+    plain: "Linear attention 的筆記本只會一直累加，舊內容永遠不會淡掉，越寫越亂。RetNet 規定每讀一個新 token，舊筆記的份量就乘上一個固定比例（例如 0.99），越早的內容影響越小，就像越久以前的事記得越模糊。不同 head 用不同的比例，有的記得久、有的只記近處。",
+    uses: ["Microsoft 的 RetNet 研究模型", "影響了後來 Lightning Attention、GLA 等設計"],
+  },
+  "gated-linear-attn": {
+    plain: "RetNet 的遺忘速度是固定的，不管讀到什麼都忘得一樣快。但讀到新章節時應該多忘一些，讀到關鍵資訊時應該記牢。Gated Linear Attention 讓模型看到每個 token 時自己決定「這次要保留多少舊記憶」，而且筆記本的每一欄可以忘得不一樣快，比固定衰減靈活得多。",
+    uses: ["GLA 研究模型；它的 gate 設計和 chunkwise kernel（flash-linear-attention）被後來的 GDN、KDA 等廣泛沿用"],
+  },
+  deltanet: {
+    plain: "Linear attention 的筆記本只能「加」不能「改」：同一件事先記「貓」、後來改成「狗」，查出來會是貓和狗混在一起。DeltaNet 寫入前先查一下目前記的是什麼，只把差異寫進去，舊的內容就被修正而不是疊加，像用修正帶改筆記。這讓固定大小的記憶能可靠地更新資訊。",
+    uses: ["DeltaNet 研究模型", "Gated DeltaNet（Qwen3-Next、Qwen3.5）、Kimi Delta Attention、RWKV-7 都建立在 delta rule 上"],
+  },
+  mamba: {
+    plain: "傳統的狀態空間模型像一台一直錄音的錄音機，不管聽到什麼都用同樣的方式記，重要的和不重要的混在一起。Mamba 讓模型每聽到一個 token 就決定「這個重要嗎？」：重要的就清掉舊內容好好記住，不重要的就略過。這種「選擇性」讓固定大小的記憶能保留真正有用的資訊。",
+    uses: ["Mamba、Falcon Mamba", "Jamba、Zamba 等 attention 與 Mamba 混合的模型"],
+  },
+  rwkv: {
+    plain: "RNN 生成很省記憶體，但訓練時只能一個 token 接一個 token 算，很慢；Transformer 訓練可以平行，生成時卻要存越來越大的 KV cache。RWKV 想兩者兼得：設計成訓練時能像 Transformer 一樣整段平行算，生成時又能像 RNN 一樣只保留一份固定大小的狀態。",
+    uses: ["RWKV 社群的 RWKV-4 到 RWKV-7（World、Goose 系列）模型", "部分模型以 RWKV 的 time-mix 取代 attention 做混合架構"],
+  },
+  "chunked-attn": {
+    plain: "長文裡每個 token 都看全部前文，記憶體和計算都吃不消。Chunked attention 把文章切成一頁一頁，每個 token 只看同一頁裡自己前面的字，換頁就重新開始。每頁的大小固定，所以記憶體有上限。為了不讓各頁完全隔絕，中間會穿插幾層可以看全文的 attention。",
+    uses: ["Llama 4 Scout / Maverick 的局部層（每段 8192 個 token），每 4 層插一層全域 attention"],
+  },
+  "static-sparse": {
+    plain: "完整 attention 要算每一對 token 的關係，長度變 2 倍、計算就變 4 倍。但多數關係都在附近，遠處只需要少數幾個「路標」。固定樣式的稀疏 attention 事先規定好每個 token 只看附近幾個字、幾個全域 token，再加一點固定間隔或隨機的連線，計算量就從平方變成接近線性。",
+    uses: ["Sparse Transformer（OpenAI）、GPT-3 的交替稀疏層", "Longformer、BigBird 等長文 encoder"],
+  },
+  nsa: {
+    plain: "要在很長的文章裡找資料，人會先看目錄，挑出可能相關的幾章細讀，同時記得剛剛讀到的那幾段。NSA 讓模型同時做這三件事：讀整本書的壓縮摘要、細讀挑出的重要區塊、看最近的段落，再由模型決定三者各參考多少。從訓練一開始就這樣學，模型能學會怎麼挑重點。",
+    uses: ["DeepSeek 2025 年的論文（ACL 2025 最佳論文），DeepSeek Sparse Attention 沿用了「先挑選再細讀」的想法"],
+  },
+  moba: {
+    plain: "長文裡每個 token 都看全部前文太貴，但固定的樣式又可能錯過重要的段落。MoBA 把前文切成區塊，每個 query 先快速評估每個區塊的大意，只挑最相關的幾個區塊來細讀，像 MoE 只挑幾個 expert 一樣。挑哪些區塊由內容決定，所以不同的問題會讀不同的段落。",
+    uses: ["Moonshot AI（Kimi）用於長文服務"],
+  },
+  autoregressive: {
+    plain: "寫文章時我們一個字一個字往下寫，下一個字要看前面已經寫了什麼。自回歸生成就是這樣：模型每次只預測下一個 token，把它接到後面，再預測下一個。這種方式簡單又自然，所有主流 LLM 都這樣生成；代價是一定得一步一步來，無法同時寫出好幾個字。",
+    uses: ["GPT、Llama、Qwen、Gemma、DeepSeek 等幾乎所有聊天模型"],
+  },
+  "diffusion-lm": {
+    plain: "自回歸模型一次只能寫一個字，而且寫了就不能回頭改。Diffusion 語言模型換個方式：先放一整排空格，每一輪讓模型同時猜所有空格，把最有把握的幾個先填上，其他的下一輪再猜，有點像玩填字遊戲。一輪可以填好幾個字，也能根據後文調整前面，生成可能更快。",
+    uses: ["LLaDA、Dream 7B 等開源模型", "Inception Labs 的 Mercury、Google 的 Gemini Diffusion"],
+  },
+  looped: {
+    plain: "遇到難題時，人會在腦中反覆思考同一件事好幾遍，而不是多長出幾個大腦。一般 Transformer 想算得更深就要更多層、更多參數。Looped Transformer 讓同一組層反覆執行好幾次，每次都在上一次的結果上再想一遍，參數量不變，難的問題可以多想幾圈。",
+    uses: ["Universal Transformer", "Huginn（recurrent depth，3.5B）、ByteDance 的 Ouro", "Mixture-of-Recursions 讓每個 token 決定要跑幾圈"],
+  },
+  "prefill-decode": {
+    plain: "和聊天機器人對話時，送出問題後要等一下才出現第一個字，之後字會一個接一個冒出來。這兩段其實是兩種不同的工作：先一次讀完整個問題（prefill），像考試時先看完題目；接著一個字一個字寫答案（decode）。前者很吃 GPU 的運算能力，後者主要卡在記憶體讀取的速度。",
+    uses: ["所有推論引擎（vLLM、SGLang、TensorRT-LLM、llama.cpp）都分開處理這兩個階段"],
+  },
+  ttft: {
+    plain: "使用者感受到的「快不快」其實有兩種：按下送出後多久開始出字，以及字冒出來的速度。前者叫 TTFT，長 prompt 時特別明顯；後者叫 TPOT，決定一段長回答要讀多久。服務端還在意每秒總共能產生多少 token（吞吐量），這三個指標常常互相拉扯。",
+    uses: ["推論服務的效能評測（vLLM benchmark、MLPerf Inference）", "API 服務的服務等級目標（SLO）"],
+  },
+  roofline: {
+    plain: "GPU 像一間有很多廚師的廚房，但食材要從遠處的倉庫搬來。如果每樣食材只用來做一道小菜，廚師大多時間在等食材（memory-bound）；如果一次搬來的食材能做很多道菜，廚師才會忙不過來（compute-bound）。生成文字時每一步只處理一個 token，正是前一種情況，所以速度主要看記憶體頻寬。",
+    uses: ["估算模型在某張 GPU 上的 decode 速度上限", "解釋為什麼量化、GQA、大 batch 能加快推論"],
+  },
+  "continuous-batching": {
+    plain: "一台 GPU 同時服務很多使用者時，如果一批請求要全部做完才能換下一批，先做完的人的位置就空著，後面的人還在排隊。Continuous batching 像迴轉壽司：每做完一個 token 就檢查一次，有人吃完就離座，排隊的人立刻坐上去，GPU 幾乎沒有閒置。",
+    uses: ["vLLM、SGLang、TensorRT-LLM、TGI 等推論引擎的預設排程方式"],
+  },
+  "paged-attention": {
+    plain: "替每個請求預先保留一大塊連續的記憶體放 KV cache，就像替每位客人保留整排座位，大部分座位都空著。PagedAttention 借用作業系統的分頁概念：KV cache 切成小格子，需要時才分配一格，格子不必相鄰，用一張對照表記錄位置。記憶體浪費從六成以上降到幾乎沒有，同時能服務的請求多出好幾倍。",
+    uses: ["vLLM 提出，之後 SGLang、TensorRT-LLM、TGI 等都採用類似的分頁式 KV cache"],
+  },
+  "flash-attention": {
+    plain: "Attention 要算每一對 token 的分數，一般做法會把這張巨大的分數表寫到 GPU 記憶體，再讀回來做下一步，大部分時間花在搬資料上。FlashAttention 把資料切成小塊，搬進 GPU 晶片上又小又快的記憶體一次算完，不把整張表寫出去。結果完全一樣，但更快、更省記憶體，長文訓練因此變得可行。",
+    uses: ["PyTorch 的 scaled_dot_product_attention、Hugging Face Transformers、vLLM、幾乎所有訓練框架"],
+  },
+  "chunked-prefill": {
+    plain: "一個很長的 prompt 進來時，GPU 要花好幾秒處理它，這段時間其他正在生成的使用者全部卡住，字突然停住不動。Chunked prefill 把長 prompt 切成好幾小段，每次只處理一段，中間穿插其他人的生成，大家都能持續前進，GPU 也被用得更充分。",
+    uses: ["vLLM、SGLang、TensorRT-LLM 預設開啟"],
+  },
+  "prefix-caching": {
+    plain: "很多請求開頭都一樣：同一段 system prompt、同一份文件、同一段對話歷史。每次都重新讀一遍這段開頭很浪費。Prefix caching 把讀過的開頭的 KV cache 存起來，下次遇到相同開頭就直接拿來用，只處理後面不同的部分，回應更快也更便宜。",
+    uses: ["vLLM 的 automatic prefix caching、SGLang 的 RadixAttention", "Claude、OpenAI、Gemini 等 API 的 prompt caching 計價"],
+  },
+  "pd-disagg": {
+    plain: "讀問題（prefill）需要大量運算，寫答案（decode）需要大量記憶體頻寬，兩種工作擠在同一張卡上會互相拖累：有人送來一篇長文，其他人的回答就卡住。Prefill / Decode 分離像餐廳把備料和出菜分給不同的廚房，各自用最適合的設備和人數，再把備好的料（KV cache）送過去。",
+    uses: ["DeepSeek、Kimi（Mooncake）的線上服務", "vLLM、SGLang、NVIDIA Dynamo 都有 PD 分離部署"],
+  },
+  sampling: {
+    plain: "模型最後算出的是「下一個字是什麼」的機率表，不是單一答案。每次都挑機率最高的字，回答會很死板、容易重複；完全照機率隨機挑，又可能挑到很怪的字。取樣策略就是在穩定和多樣之間調整：temperature 調整機率表有多集中，top-k、top-p 先剔除不太可能的選項再挑。",
+    uses: ["所有聊天 API 和推論引擎的 temperature、top_p、top_k、min_p 參數", "程式碼、數學題常用較低的 temperature；創作類用較高的"],
+  },
+  "kv-quant": {
+    plain: "長文推論時，KV cache 可能比模型權重本身還大，限制了能處理的長度和同時服務的人數。既然權重可以量化，KV cache 也可以：把每個數字從 16-bit 壓成 8-bit 甚至 4-bit，記憶體減半以上，每一步要讀的資料也變少，對結果的影響通常很小。",
+    uses: ["vLLM、SGLang、TensorRT-LLM 的 kv_cache_dtype=fp8 選項", "llama.cpp 的 -ctk / -ctv（q8_0、q4_0）"],
+  },
+  dp: {
+    plain: "訓練資料多到一張 GPU 要跑好幾年，最直接的辦法是讓很多張 GPU 各自讀不同的資料，算完再把學到的東西（梯度）平均起來。但每張卡都放一份完整的模型和訓練狀態太浪費，FSDP / ZeRO 讓每張卡只保管一部分，需要時再向其他卡借，模型再大也放得下。",
+    uses: ["PyTorch DDP、FSDP / FSDP2、DeepSpeed ZeRO", "幾乎所有大模型訓練的最外層平行方式"],
+  },
+  tp: {
+    plain: "一層的矩陣大到一張 GPU 放不下或算太慢時，可以把矩陣切成幾塊，讓幾張卡各算一塊，再把結果合起來，就像一張大拼圖分給幾個人同時拼。因為每一層都要交換結果，卡與卡之間要有很快的連線，所以通常只在同一台機器裡用。",
+    uses: ["Megatron-LM 提出", "vLLM / SGLang 的 --tensor-parallel-size，在單機 8 卡上跑 70B 以上的模型"],
+  },
+  pp: {
+    plain: "模型的層太多，一張卡放不下時，可以讓第一張卡負責前 20 層、第二張卡負責接下來 20 層，依此類推，像工廠的生產線。為了不讓後面的卡乾等，資料會切成很多小份連續送進去，讓每一站同時在處理不同的小份。",
+    uses: ["Megatron-LM、DeepSpeed、torchtitan", "DeepSeek-V3 的 DualPipe 排程", "跨機器部署超大模型時的推論"],
+  },
+  ep: {
+    plain: "MoE 模型有幾百個 expert，全部放在一張卡上放不下。Expert parallel 把 expert 分散到很多張卡上，每個 token 由 router 決定要找哪幾個 expert，就被送到那些 expert 所在的卡去處理，算完再送回來，像病人被轉診到不同科別的醫生那裡。",
+    uses: ["DeepSeek-V3 / R1、Qwen3-MoE、Kimi K2 的訓練與大規模推論", "vLLM、SGLang 的 --enable-expert-parallel、DeepEP 通訊函式庫"],
+  },
+  cp: {
+    plain: "要訓練能讀百萬個 token 的模型，光是一段序列的中間結果就放不進一張 GPU。Context parallel 把長序列切成幾段，分給幾張卡各處理一段；attention 需要看到全部的 K、V，就讓各卡像傳紙條一樣輪流把自己那段的 K、V 傳給下一張，傳完一圈每張卡都看過全部內容。",
+    uses: ["Llama 3 長文訓練、Megatron-LM 的 context parallel", "Ring Attention、DeepSpeed Ulysses"],
+  },
+  "ce-loss": {
+    plain: "要讓模型學會寫文字，得先有一個「它錯得多離譜」的分數。Cross-entropy 只看模型給正確答案多少機率：給 90% 就幾乎沒扣分，給 1% 就扣很多分。訓練就是不斷調整權重，讓這個分數越來越低。整段文字的每一個位置都能拿來考一次，所以一段文字就是成千上萬道練習題。",
+    uses: ["所有 LLM 的預訓練和 SFT", "評估模型時的 perplexity（困惑度）"],
+  },
+  "mixed-precision": {
+    plain: "每個數字用 32 位元存最準，但又慢又佔空間；全部改用 16 位元會快很多，但很小的更新可能被捨入成 0，訓練就停滯了。混合精度把兩者分工：大量的矩陣乘法用 16 位元快速算，真正累加權重更新的那份主副本留在 32 位元，速度和穩定兼得。",
+    uses: ["幾乎所有大模型訓練都用 BF16 混合精度", "DeepSeek-V3 用 FP8 做大部分矩陣乘法"],
+  },
+  adamw: {
+    plain: "訓練時每個參數該調多少，不能全部用同一個步伐：有些參數的梯度一向很大，同樣的步伐會讓它暴衝；有些梯度很小，同樣的步伐又幾乎不動。Adam 替每個參數記錄梯度平常的方向和大小，自動調整各自的步伐。AdamW 再把「讓權重不要變太大」的 weight decay 另外處理，效果更好。",
+    uses: ["幾乎所有 LLM 預訓練和微調的預設 optimizer", "Kimi K2、Qwen 部分模型改用或混用 Muon"],
+  },
+  "lr-schedule": {
+    plain: "學習率決定每一步更新走多遠。一開始權重是亂的，走太大步容易跌倒，所以先從小步慢慢加快（warmup）；接近終點時要細細調整，所以再把步伐慢慢縮小。不同的縮小方式（cosine、WSD）會影響最終品質，也影響能不能中途接著訓練。",
+    uses: ["Llama、Qwen 等用 warmup + cosine", "MiniCPM、DeepSeek 等用 WSD（warmup-stable-decay）或多段式下降"],
+  },
+  "grad-checkpoint": {
+    plain: "反向傳播需要前向時每一層的中間結果，長序列時這些結果比模型本身還佔記憶體。Gradient checkpointing 像只在幾個地方留書籤：前向時只記下每層的輸入，反向需要時再從書籤處重算一次。多花一些計算時間，換來大幅節省的記憶體，就能訓練更長的序列或更大的 batch。",
+    uses: ["Hugging Face Transformers 的 gradient_checkpointing_enable()", "Megatron-LM 的 selective / full recomputation"],
+  },
+  "grad-accum": {
+    plain: "大 batch 訓練比較穩定，但 GPU 記憶體一次放不下那麼多資料。梯度累積的做法是分幾次小份地算，每次把梯度先加起來，湊滿一整批之後才真正更新一次權重，效果和一次算大 batch 一樣，只是花比較多時間。",
+    uses: ["單卡或少量 GPU 微調時模擬大 batch", "大規模預訓練搭配 pipeline parallel 的 micro-batch"],
+  },
+  packing: {
+    plain: "訓練資料有的很短、有的很長，若每筆都補空白到同樣長度，大部分計算都浪費在空白上。Sequence packing 把好幾筆短資料接在一起，塞滿一條固定長度的序列，再用遮罩讓它們互不干擾，GPU 的每一次計算都用在真正的文字上。",
+    uses: ["預訓練幾乎都用 packing", "TRL、Axolotl、LLaMA-Factory 等微調工具的 packing 選項"],
+  },
+  sft: {
+    plain: "預訓練完的模型讀過大量文字，但只會「接著寫」，你問它問題，它可能接著寫出更多問題。SFT 用大量「問題 → 好回答」的範例繼續訓練，讓模型學會聽懂指令、用助理的口吻回答、知道什麼時候該停。這是把基礎模型變成聊天模型的第一步。",
+    uses: ["所有 Instruct / Chat 版本模型（Llama-3-Instruct、Qwen3 等）", "TRL 的 SFTTrainer、LLaMA-Factory、Axolotl"],
+  },
+  rlhf: {
+    plain: "「好的回答」很難寫成標準答案，但人很容易比較兩個回答哪個比較好。RLHF 先收集大量這樣的比較，訓練一個會打分數的 reward model，再讓語言模型不斷練習回答、由 reward model 評分，往高分的方向調整，同時不偏離原本的模型太遠。",
+    uses: ["InstructGPT、ChatGPT、Llama 2-Chat", "TRL 的 PPOTrainer、OpenRLHF"],
+  },
+  dpo: {
+    plain: "RLHF 要訓練 reward model、還要跑複雜的強化學習，流程又長又不穩定。DPO 發現可以直接拿「好回答 / 壞回答」的配對來訓練：讓模型提高好回答的機率、降低壞回答的機率，數學上等價於 RLHF 的目標，卻像 SFT 一樣簡單。",
+    uses: ["Zephyr、Tulu、Llama 3 後訓練的部分階段", "TRL 的 DPOTrainer"],
+  },
+  grpo: {
+    plain: "要讓模型學會解數學題，可以讓它對同一題答好幾次，對的給高分、錯的給低分。但分數高低要和什麼比？GRPO 直接拿同一題這幾次回答的平均分數當基準，比平均好的回答就鼓勵、比平均差的就抑制，不需要另外訓練一個估計分數的模型，又簡單又省資源。",
+    uses: ["DeepSeekMath、DeepSeek-R1 的推理能力訓練", "Qwen3 等推理模型的強化學習階段；TRL 的 GRPOTrainer、verl"],
+  },
+  distillation: {
+    plain: "老師批改作業時，除了說「答案是 A」，還會說「B 也有點道理，C 完全不對」，這比只給標準答案教得更多。知識蒸餾讓小模型（學生）模仿大模型（老師）的完整機率分布，或直接學老師寫出的解題過程，小模型因此學得更快、表現更接近大模型。",
+    uses: ["Gemma 2 / 3、Llama 3.2 小模型用大模型的 logits 蒸餾", "DeepSeek-R1-Distill 系列用 R1 產生的推理資料訓練"],
+  },
+  lora: {
+    plain: "微調一個 70B 的模型，要更新 700 億個參數，還要替每個參數存梯度和 optimizer 狀態，需要好幾張高階 GPU。LoRA 發現微調時權重的變化其實很「簡單」，可以用兩個很窄的矩陣相乘表示。於是原本的權重凍結不動，只訓練這兩個小矩陣，參數量不到 1%，一張卡就能微調。",
+    uses: ["Hugging Face PEFT、Unsloth、LLaMA-Factory 等微調工具的預設方法", "vLLM、SGLang 同時載入多個 LoRA adapter 服務不同客戶"],
+  },
+  qlora: {
+    plain: "LoRA 雖然只訓練一點點參數，原本的大模型還是得完整放在 GPU 上，70B 的模型光權重就要 140 GB。QLoRA 把這份凍結的權重壓成 4-bit 存放，用到時才還原，只有 LoRA 的小矩陣用正常精度訓練，記憶體需求降到約四分之一，一張消費級顯示卡就能微調不小的模型。",
+    uses: ["bitsandbytes + PEFT 的 4-bit 微調", "Unsloth、Axolotl 等工具的 QLoRA 模式"],
+  },
+  dora: {
+    plain: "一個權重向量可以拆成「多長」和「指向哪裡」兩件事。分析全量微調後發現，這兩者常常朝不同方向調整：有時方向大改但長度不變，有時相反。LoRA 很難分開控制它們。DoRA 把長度和方向拆開訓練，方向交給 LoRA，長度另外用一組小參數，效果更接近全量微調。",
+    uses: ["NVIDIA 提出；Hugging Face PEFT 以 use_dora=True 開啟"],
+  },
+  alora: {
+    plain: "對話進行到一半，想請一個專門的 adapter 檢查「剛才的回答有沒有幻覺」，一般 LoRA 會改變前面所有內容的計算，等於整段對話要重讀一遍。aLoRA 規定 adapter 只從某個觸發字串之後才生效，前面的內容和原始模型完全相同，已經算好的 KV cache 可以直接拿來用，切換 adapter 幾乎不用等。",
+    uses: ["IBM Granite 的 intrinsics（不確定度判斷、幻覺偵測、查詢改寫等）", "Hugging Face PEFT 和 vLLM 支援 aLoRA"],
+  },
+  gptq: {
+    plain: "把權重直接四捨五入成 4-bit，每個小誤差加起來就會讓輸出偏掉。GPTQ 像依序修改一份預算表：每改掉一欄造成的誤差，立刻由還沒改的欄位調整來彌補，讓整體輸出盡量和原本一樣。它只需要一小段校正文字，幾小時內就能量化很大的模型。",
+    uses: ["Hugging Face 上大量的 *-GPTQ 模型（TheBloke 等）", "GPTQModel、llm-compressor；vLLM、ExLlamaV2 的 Marlin / ExLlama kernel"],
+  },
+  awq: {
+    plain: "權重不是一樣重要：有些通道的輸入特別大，這些通道上的權重稍有誤差，輸出就差很多。AWQ 先用校正資料找出這些通道，把它們的權重放大後再量化（輸入同時縮小，結果不變），讓重要權重的相對誤差變小。所有權重仍是同一種 4-bit 格式，推論 kernel 很簡單。",
+    uses: ["Hugging Face 上的 *-AWQ 模型（Qwen 官方也有 AWQ 版本）", "AutoAWQ、llm-compressor；vLLM、SGLang、TGI 都能直接載入"],
+  },
+  "bnb-int8": {
+    plain: "大模型的 activation 在少數幾個通道會出現特別大的數字，如果整列一起壓成 8-bit，這幾個大數字會讓其他小數字的精度全部被犧牲。LLM.int8() 把這些少數通道挑出來用 16-bit 算，其餘的用 8-bit 算，最後再加起來，品質幾乎不變，記憶體約減半。",
+    uses: ["Hugging Face Transformers 的 load_in_8bit=True（bitsandbytes 函式庫）"],
+  },
+  nf4: {
+    plain: "4-bit 只有 16 個刻度可以用。權重大多集中在 0 附近，只有少數很大，如果 16 個刻度平均分布，0 附近擠滿的權重只分到幾個刻度。NF4 依照常態分布安排刻度：0 附近排得密、遠處排得疏，讓每個刻度被用到的機會差不多，同樣 4 bit 能保留更多資訊。",
+    uses: ["bitsandbytes 的 load_in_4bit（預設 nf4）", "QLoRA 微調"],
+  },
+  fp8: {
+    plain: "16-bit 已經是訓練和推論的標準，但記憶體和速度還想再省一半。8-bit 整數表示的範圍太小，容易被大數字撐爆；FP8 保留浮點數的指數部分，能同時表示很大和很小的數，再搭配每一小塊數字自己的 scale，新一代 GPU 能用兩倍速度直接計算，品質損失很小。",
+    uses: ["DeepSeek-V3 / R1、Qwen3 等官方 FP8 checkpoint", "vLLM、SGLang、TensorRT-LLM 在 H100 / B200 上的 FP8 推論"],
+  },
+  smoothquant: {
+    plain: "權重很好量化，activation 卻有幾個通道特別大，直接壓成 8-bit 會失真。SmoothQuant 的想法是「把難題分一半出去」：把 activation 那些大通道縮小，同時把對應的權重放大，輸出結果不變，但兩邊都變得容易量化，權重和 activation 都能用 INT8 計算。",
+    uses: ["TensorRT-LLM、llm-compressor 的 W8A8 INT8 量化", "在不支援 FP8 的 GPU（A100）上加速推論"],
+  },
+  "gguf-legacy": {
+    plain: "要在一般電腦的 CPU 上跑大模型，需要一種簡單又小的權重格式。llama.cpp 最早的做法很直接：每 32 個權重一組，記一個共同的縮放比例，每個權重只存 4 或 8 bit 的整數。格式簡單、還原很快，但同樣大小下誤差比後來的 K-quant 大。",
+    uses: ["llama.cpp、Ollama 的 Q8_0（幾乎無損）", "早期 GGML / GGUF 模型的 Q4_0、Q5_0"],
+  },
+  iquant: {
+    plain: "壓到 2–3 bit 時，每個權重只剩 4 到 8 個刻度，逐個四捨五入誤差太大。I-quant 換個方式：把 8 個權重當成一組，從事先準備好的「常見組合表」裡挑最接近的一組，只記下編號。就像描述顏色時直接說色票編號，比分別記紅綠藍三個數字更省空間。",
+    uses: ["unsloth、bartowski 等提供的 IQ2_XXS、IQ3_XXS、IQ4_XS 等 GGUF 檔", "在記憶體有限的電腦上跑很大的模型"],
+  },
+  imatrix: {
+    plain: "量化時，權重的誤差會乘上它的輸入才影響結果，輸入平常很大的那些位置，誤差特別要緊。imatrix 先讓模型讀一段校正文字，記錄每個位置的輸入平常有多大，量化時優先把這些位置的權重保留得準一點。位元數越低，這個資訊越重要。",
+    uses: ["llama.cpp 的 llama-imatrix 工具", "大多數 IQ 系列和低位元 K-quant 的 GGUF 檔都有用 imatrix"],
+  },
+  kquant: {
+    plain: "想在筆電上跑大模型，權重得壓到 4 bit 左右，但每個權重只有 16 種刻度可選，誤差會變大。K-quant 的做法像替每 32 個權重各配一把尺（scale），讓刻度貼合那一小段數值；尺本身也用很少的位元記，所以幾乎不增加檔案大小。比較怕誤差的權重則分到比較細的尺，檔名的 Q4_K_M 就是這種分配方式的名稱。",
+    uses: ["llama.cpp、Ollama、LM Studio 在本機跑模型用的 GGUF 檔", "Hugging Face 上 unsloth、bartowski 等提供的各種量化版本（Q2_K 到 Q8_0、IQ 系列）"],
+  },
+  tokenizer: {
+    plain: "模型只能處理數字，看不懂文字，所以第一步要把文字切成小段，再換成編號。切太細（一個字母一段）序列會很長，切太粗（一個詞一段）又會遇到沒見過的詞。BPE 從單一字元開始，把最常一起出現的組合合併成新的一段，常用的詞變成一段，罕見的詞拆成幾段，任何文字都切得出來。",
+    uses: ["GPT 系列的 tiktoken、Llama 3 / Qwen 的 BPE 詞表（128K–152K）", "Gemma、T5 的 SentencePiece"],
+  },
+  "chat-template": {
+    plain: "模型只看得到一長串 token，分不出哪句話是使用者說的、哪句是自己說的。Chat template 在每段話前後加上特殊標記，像劇本標上角色名稱。模型在訓練時學會這種格式，推論時就必須用一模一樣的標記，否則它可能不知道該在哪裡開始或停止回答。",
+    uses: ["每個 Instruct 模型的 tokenizer_config.json 都有自己的 template（ChatML、Llama 3、Gemma 格式）", "Hugging Face 的 apply_chat_template、vLLM 的 /v1/chat/completions"],
+  },
+  "rope-scaling": {
+    plain: "模型用 8K 長度的文字訓練，碰到 128K 的文件時，位置編號是它從沒見過的數字，表現會崩壞。RoPE scaling 的想法是把新的長位置「換算」回模型熟悉的範圍，就像把一張長地圖縮小印在原本的紙上。好的換算方式只縮小需要縮小的部分，讓近距離的細節仍然清楚。",
+    uses: ["Llama 3.1 的 llama3 rope_scaling（8K → 128K）", "Qwen2.5 / Qwen3 用 YaRN 延伸到 128K 以上", "Phi-3 的 LongRoPE"],
+  },
+  reasoning: {
+    plain: "遇到難的數學題，人不會直接說出答案，而是先在紙上推算、檢查、發現錯誤再修正。推理模型也是這樣：回答前先寫一段很長的思考過程，再給出最終答案。思考得越久，答對的機會通常越高，所以「推論時多花計算」本身就成了提升能力的方法。",
+    uses: ["OpenAI o1 / o3、DeepSeek-R1、Qwen3 的思考模式、Claude 的 extended thinking", "數學、程式、科學推理等需要多步驟的問題"],
+  },
+  "scaling-laws": {
+    plain: "訓練一個大模型要花幾千萬美元，不能用試錯的方式決定要多大、要讀多少資料。研究發現，模型的錯誤率會隨參數量和資料量以很規律的曲線下降，所以可以先訓練一系列小模型，畫出曲線，再預測大模型的結果，決定預算要怎麼分配在模型大小和資料量上。",
+    uses: ["決定模型大小與訓練 token 數（Chinchilla、Llama 3 技術報告）", "用小模型實驗挑選學習率、batch size 等超參數"],
+  },
+  "clip-siglip": {
+    plain: "要讓模型看懂圖片，需要一個能把圖片轉成「有意義的向量」的 encoder。人工標註太貴，但網路上有幾十億張附帶說明文字的圖片。CLIP 讓圖片和它的說明在向量空間裡靠近、和其他說明遠離，就學會了圖片的語意；之後 VLM 直接拿這個 encoder 當眼睛。",
+    uses: ["LLaVA 的 CLIP ViT-L、Gemma 3 / PaliGemma 的 SigLIP", "影像搜尋、零樣本影像分類"],
+  },
+  "dynamic-res": {
+    plain: "把每張圖都縮成固定大小的正方形，長條的網頁截圖會被壓扁，小字的文件會糊掉。動態解析度依照圖片原本的大小和比例決定切成多少塊，大圖切多一點、小圖切少一點，細節得以保留。代價是大圖會變成很多 token，算起來比較貴。",
+    uses: ["Qwen2-VL / Qwen2.5-VL / Qwen3-VL 的原生解析度", "LLaVA-NeXT、InternVL 的 AnyRes 切塊", "影片理解時按秒取樣影格"],
+  },
+  resampler: {
+    plain: "一張高解析度的圖可能有上千個 patch，全部送進語言模型很貴，而且數量還隨圖片大小變化。Resampler 準備固定幾個「提問者」，讓它們去整張圖裡各自找需要的資訊，最後只交出這幾個人的摘要，不管圖多大，語言模型看到的 token 數都一樣。",
+    uses: ["BLIP-2、InstructBLIP 的 Q-Former", "Flamingo、Idefics 的 Perceiver Resampler", "MiniCPM-V 的 resampler"],
+  },
+  "pixel-shuffle": {
+    plain: "影像 encoder 產生的 patch 太多，語言模型處理不了那麼多 token。最直接的辦法是把相鄰的幾個 patch 合成一個：2×2 個 patch 的向量接在一起，數量變成 1/4，每個向量變寬 4 倍，資訊沒有丟掉，只是換個方式排列，之後再由一個小網路壓縮。",
+    uses: ["InternVL、Idefics3、SmolVLM、Llama 4 的 pixel shuffle", "Qwen2-VL 系列的 2×2 patch merger"],
+  },
+  "early-fusion": {
+    plain: "常見的多模態模型是先分別訓練好一個語言模型和一個影像模型，再用轉接器接起來，像兩個專家透過翻譯溝通。Early fusion 從一開始就讓同一個模型同時讀文字和圖片，兩種資訊在每一層都深入交流，理解更整合，但需要大量圖文交錯的資料從頭訓練。",
+    uses: ["Meta 的 Chameleon（圖片也變成離散 token）", "Llama 4 的原生多模態預訓練"],
+  },
+  "audio-encoder": {
+    plain: "聲音每秒有上萬個取樣點，直接送進語言模型太長，也看不出語意。Audio encoder 先把聲音轉成一張「時間 × 頻率」的頻譜圖，像樂譜一樣顯示每個時刻有哪些音高，再用 Transformer 把它壓縮成每秒幾十個向量，語言模型就能像讀圖片一樣讀聲音。",
+    uses: ["OpenAI Whisper 的 encoder", "Qwen2-Audio、Qwen2.5-Omni / Qwen3-Omni、Voxtral 的音訊輸入"],
+  },
+  nvfp4: {
+    plain: "4-bit 浮點數只有 16 個可表示的值，必須搭配 scale 才能涵蓋實際的數值範圍。scale 越精細、每組越小，誤差越小。NVFP4 讓每 16 個數字共用一個有小數的 FP8 scale，比 MXFP4 每 32 個共用一個只能是 2 的次方的 scale 更貼合數值，新 GPU 還能直接用它做矩陣乘法。",
+    uses: ["NVIDIA Blackwell（B200、GB200、RTX 50 系列）的 FP4 tensor core", "TensorRT-LLM、vLLM 的 NVFP4 checkpoint（NVIDIA ModelOpt 產生）"],
+  },
+  qat: {
+    plain: "訓練好再量化，就像衣服做好才改尺寸，總會有不合身的地方。QAT 在訓練時就讓模型「穿著量化後的衣服」練習：前向計算用的是量化後的權重，模型自己學會在這種限制下仍然表現良好，量化後幾乎看不出品質差異。",
+    uses: ["Gemma 3 的 QAT 版本（INT4）", "gpt-oss 的 MXFP4、Kimi K2 Thinking 的 INT4 權重"],
+  },
+  "qk-clip": {
+    plain: "大規模訓練時，某些 attention head 的分數可能越來越大，最後 softmax 只剩一個位置有機率，訓練突然崩潰，浪費掉大量的計算。QK-Clip 像一個安全閥：每一步檢查每個 head 的最大分數，超過門檻就把這個 head 的 query、key 權重縮小一點，問題 head 被修正，其他 head 不受影響。",
+    uses: ["Kimi K2 的 MuonClip optimizer（Muon + QK-Clip），15.5T token 預訓練沒有 loss 尖峰"],
+  },
+  "aux-free-balance": {
+    plain: "MoE 的 router 很容易一直把工作交給少數幾個 expert，其他 expert 閒著學不到東西。過去的做法是加一個懲罰項，但懲罰也會干擾模型學習主要的任務。新的做法像調整排隊的優先順序：太忙的 expert 被選中的門檻提高一點、太閒的降低一點，不必加任何懲罰。",
+    uses: ["DeepSeek-V3 / R1、Kimi K2、GLM-4.5 等 MoE 模型（checkpoint 裡的 e_score_correction_bias）"],
+  },
+  "kv-offload": {
+    plain: "GPU 記憶體很貴也很小，存不了多少 KV cache，算過的開頭很快就被擠掉，下次又得重算。KV offloading 把暫時用不到的 KV cache 搬到便宜很多的 CPU 記憶體甚至硬碟，就像把不常用的書收到書庫，需要時再拿回來，總比重新寫一遍快。",
+    uses: ["vLLM 的 KV offloading、LMCache", "Kimi 的 Mooncake、NVIDIA Dynamo 的 KV block manager"],
+  },
 };
