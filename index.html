@@ -12,7 +12,7 @@
 <style>
   body{margin:0}
   /* JS 還在下載時顯示的畫面（main.js 掛載前會清掉） */
-  #boot{min-height:100vh;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;padding:16px;box-sizing:border-box;font:15px/1.5 "IBM Plex Sans TC","IBM Plex Sans",system-ui,sans-serif;color:#625e57;background:#f6f5f1}
+  #boot{min-height:100vh;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;padding:16px;box-sizing:border-box;font-family:"IBM Plex Sans","IBM Plex Sans TC",system-ui,sans-serif;font-size:15px;line-height:1.5;color:#625e57;background:#f6f5f1}
   @media (prefers-color-scheme:dark){#boot{color:#a49e94;background:#151412}}
 </style>
 <meta name="description" content="輸入 Hugging Face 模型名稱，畫出 Transformer 的計算圖、權重 tensor 和實際 forward trace。">
