@@ -100,6 +100,7 @@ export function quantizable(name, shape, q) {
 const AUX = [
   [/\.(qzeros|scales|g_idx)$/, n => n.replace(/\.(qzeros|scales|g_idx)$/, ".weight")],
   [/\.weight_(scale|scale_inv|zero_point|g_idx|shape|global_scale)$/, n => n.replace(/_(scale|scale_inv|zero_point|g_idx|shape|global_scale)$/, "")],
+  [/\.experts\.(gate_up_proj|down_proj)_scale_inv$/, n => n.replace(/_scale_inv$/, "")],   // Qwen3-VL-MoE FP8 的疊合 experts
   [/\.experts\.(w13|w2)_weight_(scale|amax|outer_scale_denominator)$/, n => n.replace(/_(scale|amax|outer_scale_denominator)$/, "")],
   [/\.(scale|qscale_weight)$/, n => n.replace(/\.(scale|qscale_weight)$/, ".weight")],
   [/\.(input_scale|input_global_scale|output_scale|activation_scale|k_scale|v_scale|SCB|weight_format|input_zero_point)$/, n => n.replace(/\.[^.]+$/, ".weight")],

@@ -73,7 +73,8 @@ export default {
         I: Array.isArray(c.moe_intermediate_size) ? c.moe_intermediate_size[0] : c.moe_intermediate_size ?? c.intermediate_size,
         sharedI: llama4 ? c.intermediate_size : c.shared_expert_intermediate_size ?? (c.num_shared_expert?.[0] ?? c.n_shared_experts ?? 0) * (c.moe_intermediate_size && !Array.isArray(c.moe_intermediate_size) ? c.moe_intermediate_size : c.intermediate_size),
         sharedN: llama4 ? 1 : c.n_shared_experts ?? c.num_shared_expert?.[0] ?? (c.shared_expert_intermediate_size ? 1 : 0),
-        stacked: llama4, transposeExperts: llama4,
+        // Qwen3-VL-MoE 的 checkpoint 把 experts 疊成 gate_up_proj [E, H, 2I]、down_proj [E, I, H]（safetensors header 確認，235B / FP8 也一樣）
+        stacked: llama4 || cfg.model_type === "qwen3_vl_moe", inOutExperts: llama4 || cfg.model_type === "qwen3_vl_moe", transposeExperts: llama4,
         correctionBias: (mt === "minimax_m2" && c.use_routing_bias !== false) || cfg.model_type === "kimi_k25",
         correctionPath: cfg.model_type === "kimi_k25" ? ".gate.e_score_correction_bias" : null,
         sharedName: v.mla || mt === "glm4_moe" ? ".shared_experts" : null,

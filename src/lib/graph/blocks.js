@@ -205,9 +205,9 @@ export function moeGrp(s,x,P){
     par([
       {label:"ROUTED",c:m.stacked ? [
         m.transposeExperts && op("× router 權重", {kind:"ew",shape:[B,T,m.k,H]}),
-        op("gate_up_proj", {kind:"mm",shape:[B,T,m.k,2*m.I],w:[[base+".experts.gate_up_proj",m.transposeExperts?[m.E,H,2*m.I]:[m.E,2*m.I,H]]]}),
+        op("gate_up_proj", {kind:"mm",shape:[B,T,m.k,2*m.I],w:[[base+".experts.gate_up_proj",m.inOutExperts?[m.E,H,2*m.I]:[m.E,2*m.I,H]]]}),
         op("SwiGLU", {kind:"ew",shape:[B,T,m.k,m.I]}),
-        op("down_proj", {kind:"mm",shape:[B,T,m.k,H],w:[[base+".experts.down_proj",m.transposeExperts?[m.E,m.I,H]:[m.E,H,m.I]]]}),
+        op("down_proj", {kind:"mm",shape:[B,T,m.k,H],w:[[base+".experts.down_proj",m.inOutExperts?[m.E,m.I,H]:[m.E,H,m.I]]]}),
       ] : [gatedMlp(s,x,base+".experts.{e}",m.I,m.expertNames || nm,"Expert",{repeat:m.E,rvar:"e",noFuse:true})]},
       m.sharedI && {label:"SHARED",c:[gatedMlp(s,x,base+(m.sharedName || ".shared_expert"),m.sharedI,null,"Shared Expert",{noFuse:true}),
         m.sharedGate && lin("shared_expert_gate",base+".shared_expert_gate",H,1,x,false),
