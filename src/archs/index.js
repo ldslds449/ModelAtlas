@@ -24,6 +24,7 @@ import decoder from "./decoder.js";
 import lfm from "./lfm.js";
 import nemotron from "./nemotron.js";
 import deepseek4 from "./deepseek4.js";
+import hyv4 from "./hyv4.js";
 import gemma4 from "./gemma4.js";
 import t5 from "./t5.js";
 import classicDecoder from "./classicDecoder.js";
@@ -36,7 +37,7 @@ import draftReference from "./draftReference.js";
 import { mistralWeights } from "./mistralWeights.js";
 import { renamePaths } from "../lib/graph/ir.js";
 
-export const ARCHS = [qwen4, qwenHybrid, gpt2, bert, lfm, nemotron, deepseek4, gemma4, t5, classicDecoder, step, mimo, kdaHybrid, minimax, inkling, draftReference, decoder];
+export const ARCHS = [qwen4, qwenHybrid, gpt2, bert, lfm, nemotron, deepseek4, hyv4, gemma4, t5, classicDecoder, step, mimo, kdaHybrid, minimax, inkling, draftReference, decoder];
 export const archOf = s => ARCHS.find(a => a.id === s.family) || decoder;
 
 /** 量化方法的簡稱（術語「這個模型用到」用）：gptq、awq、nf4、fp4、int8（bitsandbytes）、fp8、mxfp4、compressed-tensors…；沒有量化是 null */

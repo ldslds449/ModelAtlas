@@ -17,9 +17,10 @@ import pixtral from "./pixtral.js";
 import mimoVision from "./mimo.js";
 import hybridVision from "./hybridVision.js";
 import deepseek41Vision from "./deepseek41.js";
+import hyv4Vision from "./hyv4.js";
 import { LM_PREFIX } from "./shared.js";
 
-export const ENCODERS = [mllama, llama4, gemmaUnified, gemma4, pixtral, mimoVision, hybridVision, deepseek41Vision, museMinimax, inkling, qwenVl, vit];
+export const ENCODERS = [mllama, llama4, gemmaUnified, gemma4, pixtral, mimoVision, hybridVision, deepseek41Vision, hyv4Vision, museMinimax, inkling, qwenVl, vit];
 
 export function withVision(s, cfg) {
   if (!cfg.vision_config) return s;

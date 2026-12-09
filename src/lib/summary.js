@@ -8,9 +8,9 @@ export const PCATS = [
   ["ffn","FFN / MoE","mlp"],
   ["vision","視覺編碼器 + projector","rope"],
   ["other","Norm 與其他","norm"]];
-const isVision = name => /(^|\.)(visual|vision|vision_tower|vision_model|vision_encoder|vision_embedder|embed_vision|multi_modal_projector|mm_projector|patch_merger|patch_merge_mlp|vision_language_adapter|vision_adapter|vision_projection|aligner)\.|^pre_mm_projector_norm\.|^image_(start|end|newline)$/.test(name);
+const isVision = name => /(^|\.)(visual|vision|vision_tower|vision_model|vision_encoder|vision_embedder|embed_vision|multi_modal_projector|mm_projector|patch_merger|patch_merge_mlp|vision_language_adapter|vision_adapter|vision_projection|aligner|vit)\.|^pre_mm_projector_norm\.|^image_(start|end|newline)$/.test(name);
 const isExpert = name => /\.experts\.|^model\.layers\.\d+\.moe\.(gate_proj|up_proj|down_proj)\.weight$/.test(name) && !/shared/.test(name);
-const isLookup = name => /ngram_embedding|\.engram\.embed\.weight$/.test(name);
+const isLookup = name => /ngram_embedding|\.engram\.embed\.weight$|\.engram_layer\.multi_head_embedding\./.test(name);
 export function pcat(name){
   if (isVision(name)) return "vision";
   const parts = name.split("."), mod = parts.slice(0,-1).join(".");
@@ -110,7 +110,7 @@ export function dimsOf(s){
  * MTP 有兩種存法：mtp.*，或像 DeepSeek-V3 那樣接在語言模型最後一層後面（model.layers.{num_hidden_layers}.*）。
  */
 export function isExtraTensor(name, s, { vision = !s?.vis } = {}) {
-  if (isMtp(name)) return true;
+  if (isMtp(name) || /^model\.dfly_layers\./.test(name)) return true;   // MTP、HY4 的 DFly2 草稿器
   if (isVision(name)) return vision;
   const m = !/visual|vision/.test(name) && /(?:^|\.)(?:model|language_model)\.layers\.(\d+)\./.exec(name);
   return !!(m && s?.L && +m[1] >= s.L);

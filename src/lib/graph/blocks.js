@@ -136,7 +136,7 @@ export function gptOssMoe(s, x, P) {
 export function mlaGrp(s, x, path, options = {}) {
   const [B,T,H] = x, {nh} = s, {qRank,kvRank,nope,rotary,value} = s.mla;
   const q = [B,nh,T,nope+rotary], v = [B,nh,T,value], rope = [B,1,T,rotary];
-  const scores = [B,nh,T,options.dsa ? `min(T,${options.dsa.topk})` : T];
+  const scores = [B,nh,T,options.keys ?? (options.dsa ? `min(T,${options.dsa.topk})` : T)];
   const qLow = [B,T,qRank], kvLow = [B,T,kvRank], qWidth = nh*(nope+rotary), kvWidth = nh*(nope+value);
   return grp("Multi-head Latent Attention", {kind:"attn",shape:x,sub:`KV latent ${kvRank} · RoPE key ${rotary}`}, [
     par([
@@ -161,13 +161,14 @@ export function mlaGrp(s, x, path, options = {}) {
         op("Split K / V · 加上 RoPE key", {kind:"sh",shape:q}),
       ]},
     ]),
-    options.dsa && sparseIndexer(s, x, path + ".indexer", options.dsa),
+    options.indexer ?? (options.dsa && sparseIndexer(s, x, path + ".indexer", options.dsa)),
     op("Q · Kᵀ", {kind:"mm",shape:scores}),
-    op("縮放 + causal mask", {kind:"ew",shape:scores}),
+    op(options.mask ?? "縮放 + causal mask", {kind:"ew",shape:scores}),
+    options.sink && op("Append attention sink", {kind:"sm",shape:scores,sub:"每個 head 一個可學習的 logit",w:[[path+options.sink,[nh]]]}),
     op("softmax", {kind:"sm",shape:scores}),
     op("· V", {kind:"mm",shape:v}),
-    options.outputGate && op("× sigmoid(g_proj)", { kind: "ew", shape: v,
-      w: [[path + ".g_proj.weight", [nh * value, H]]] }),
+    options.outputGate && op(options.gateLabel ?? "× sigmoid(g_proj)", { kind: "ew", shape: v, sub: options.gateSub,
+      w: [[path + "." + (options.gateName ?? "g_proj") + ".weight", [nh * value, H]]] }),
     op("合併 attention heads", {kind:"sh",shape:[B,T,nh*value]}),
     lin("o_proj",path+".o_proj",nh*value,H,[B,T,nh*value],s.oBias),
   ]);
@@ -243,8 +244,11 @@ export function lmHead(s, x, { path = "lm_head.weight", note = "" } = {}) {
  */
 export function layerStack(types, makeLayer, { special = new Set(), prefix = "model.layers", x = null } = {}) {
   const Ln = types.length;
-  let P = 0;
-  for (let p = 1; p <= 8 && !P; p++) if (types.every((v, j) => j + p >= Ln || v === types[j + p])) P = p;
+  // 週期：先找整串都重複的；找不到時允許前面最多 4 層不規則（例如前兩層的結構不同），
+  // 但後面那段要是真的交錯（週期 ≥ 2）；後面全部同一種時照原本的方式畫成一列「× n」
+  const periodFrom = a => { for (let p = 1; p <= 8; p++) if (Ln - a >= 2 * p && types.every((v, j) => j < a || j + p >= Ln || v === types[j + p])) return p; return 0; };
+  let P = periodFrom(0), A = 0;
+  for (let a = 1; a <= 4 && !P; a++) { const p = periodFrom(a); if (p > 1) { P = p; A = a; } }
   const runsOf = (a, b) => {
     const rs = [];
     for (let i = a; i < b; i++) { const last = rs[rs.length - 1];
@@ -255,10 +259,10 @@ export function layerStack(types, makeLayer, { special = new Set(), prefix = "mo
   // 層號：單層直接寫數字；多層用 {i}，起點不是 0 時寫成 {L起點+i}（expectedTensors 會算成起點 + i）
   const draw = r => makeLayer(r.type, r.start, r.count, r.count > 1 ? (r.start ? `{L${r.start}+i}` : "{i}") : String(r.start));
   const drawRel = r => makeLayer(r.type, r.start, r.count, r.count > 1 ? "{i}" : String(r.start));   // Layer Block 裡：之後由 fixIdx 換算
-  if (P === 1 && !special.size) return [makeLayer(types[0], 0, Ln, "{i}")];
+  if (P === 1 && !A && !special.size) return [makeLayer(types[0], 0, Ln, "{i}")];
   if (!P) return runsOf(0, Ln).map(draw);
-  const out = [];
-  let i = 0;
+  const out = runsOf(0, A).map(draw);
+  let i = A;
   const plain = k => { if (k + P > Ln) return false; for (let j = k; j < k + P; j++) if (special.has(j)) return false; return true; };
   while (i < Ln) {
     if (i + P > Ln) { out.push(...runsOf(i, Ln).map(draw)); break; }   // 最後不滿一個週期
