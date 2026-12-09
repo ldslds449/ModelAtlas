@@ -9,7 +9,7 @@ export const PCATS = [
   ["vision","視覺編碼器 + projector","rope"],
   ["other","Norm 與其他","norm"]];
 const isVision = name => /(^|\.)(visual|vision|vision_tower|vision_model|vision_encoder|vision_embedder|embed_vision|multi_modal_projector|mm_projector|patch_merger|patch_merge_mlp|vision_language_adapter|vision_adapter|vision_projection|aligner|vit)\.|^pre_mm_projector_norm\.|^image_(start|end|newline)$/.test(name);
-const isExpert = name => /\.experts\.|^model\.layers\.\d+\.moe\.(gate_proj|up_proj|down_proj)\.weight$/.test(name) && !/shared/.test(name);
+const isExpert = name => /\.experts\.|^model\.layers\.\d+\.moe\.(gate_proj|up_proj|down_proj)\.weight$|^layers\.\d+\.feed_forward\.(up_proj|down_proj|expert_output_norm\.scale)$/.test(name) && !/shared/.test(name);
 const isLookup = name => /ngram_embedding|\.engram\.embed\.weight$|\.engram_layer\.multi_head_embedding\./.test(name);
 export function pcat(name){
   if (isVision(name)) return "vision";
@@ -127,7 +127,7 @@ export function moeStats(s, list) {
     if (isExtraTensor(t.name, s, { vision: true }) || /^(audio_encoder|speech_embeddings)\.|(^|\.)audio_tower\./.test(t.name)) { total -= n; continue; }
     if (isExpert(t.name)) experts += n;
     else if (/share[d]?_expert/.test(t.name)) shared += n;
-    else if (/\.(gate|router)\.weight$|block_sparse_moe\.gate/.test(t.name)) router += n;
+    else if (/\.(gate|router)\.weight$|block_sparse_moe\.gate|\.gate_kernel$/.test(t.name)) router += n;
     if (isLookup(t.name)) lookup += n;
   }
   const perExpert = experts / (m.E * nMoe || 1);

@@ -87,7 +87,7 @@ export function q4Attn(s,P,x){
   return grp(q?"Qwen Sparse Attention":"Gated Attention",{kind:"attn",shape:x,sub:`${nh} Q / ${nkv} KV heads · head_dim ${hd}${q?` · 每個 query 最多看 ${q.budget} token`:""}`},[
     par(branches),
     op(q?"Q · Kᵀ（只算選中的 token）":"Q · Kᵀ",{kind:"mm",shape:[B,nh,T,K],sub:q?`K ≤ ${q.budget} + ${q.ratio}`:"attention scores"}),
-    op(`÷ √${hd} + causal mask`,{kind:"ew",shape:[B,nh,T,K]}),
+    op(s.bidirectional?`÷ √${hd} + padding mask`:`÷ √${hd} + causal mask`,{kind:"ew",shape:[B,nh,T,K],sub:s.bidirectional?"雙向：每個 token 都看整個 prompt（GDN 層仍是 causal）":undefined}),
     op("softmax",{kind:"sm",shape:[B,nh,T,K]}),
     op("· V",{kind:"mm",shape:[B,nh,T,hd]}),
     op("transpose + reshape",{kind:"sh",shape:[B,T,nh*hd]}),

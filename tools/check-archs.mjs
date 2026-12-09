@@ -68,6 +68,13 @@ async function hf(id) {
     const n = Number(new DataView(await (await get(f, { Range: "bytes=0-7" })).arrayBuffer()).getBigUint64(0, true));
     tensors.push(...normHeader(JSON.parse(await (await get(f, { Range: `bytes=8-${7 + n}` })).text())));
   }
+  // 另外存的 head：Cloudflare Clef 的 joint_head.safetensors（名稱沒有前綴）、vllm-sr/d3 的 readout.safetensors（模板命名為 readout.*）
+  for (const [f, pre] of [["joint_head.safetensors", ""], ["readout.safetensors", "readout."]]) {
+    try {
+      const n = Number(new DataView(await (await get(f, { Range: "bytes=0-7" })).arrayBuffer()).getBigUint64(0, true));
+      tensors.push(...normHeader(JSON.parse(await (await get(f, { Range: `bytes=8-${7 + n}` })).text())).map(t => ({ ...t, name: pre + t.name })));
+    } catch (_) {}
+  }
   return { cfg, tensors };
 }
 
@@ -107,7 +114,7 @@ function check(id, cfg, header, expect = null) {
     if (unused) info.push(C.dim(`header 另有 ${unused} 個模型不使用的權重（${s.unused.join("、")}），不列入比對`));
     const { miss, extra, bad } = compareTensors(exp, L);
     const hp = L.filter(t => !isMtp(t.name)).reduce((a, t) => a + prod(t.shape), 0), d = Math.abs(hp - total) / hp;
-    info.push(`header：${header.length} 個 tensor → ${L.length} 個邏輯權重${q ? `（${q.label}）` : ""}，${fmt(hp)} 參數`);
+    info.push(`header：${header.length} 個 tensor → ${L.length} 個邏輯權重${q ? `（${q.label}）` : ""}，${fmt(hp)} 參數（${hp}，可填 expect.params）`);
     (d < 0.005 ? info : errs).push(`header 參數和模板差 ${(d * 100).toFixed(2)}%`);
     if (bad.length) errs.push(`${bad.length} 個權重 shape 不同，例如 ${bad.slice(0, 3).map(t => `${t.name} 模板 ${t.exp} / 實際 ${t.real}`).join("；")}`);
     const nm = [miss.length && `模板有、header 沒有 ${miss.length} 個（例如 ${miss.slice(0, 2).map(t => t.name).join("、")}）`,
@@ -125,7 +132,10 @@ function check(id, cfg, header, expect = null) {
 }
 
 if (opt.hf) {
-  try { const { cfg, tensors } = await hf(opt.hf); check(opt.hf, cfg, tensors); }
+  // models/ 已有這個模型時用模型檔的 config（可能補了 joint_head_config、decision_config 等 config.json 沒有的欄位）和 expect
+  const local = loadModels().INFO[opt.hf];
+  if (local) console.log(C.dim(`（使用 models/ 裡 ${opt.hf} 的 config 和 expect）`));
+  try { const { cfg, tensors } = await hf(opt.hf); check(opt.hf, local?.config || cfg, tensors, local?.expect || null); }
   catch (e) { console.error(C.bad(`讀不到 ${opt.hf}：${e.message}`)); process.exit(2); }
 } else if (opt.config) {
   const j = JSON.parse(fs.readFileSync(opt.config, "utf8"));

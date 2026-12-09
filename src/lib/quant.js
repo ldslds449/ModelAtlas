@@ -88,7 +88,7 @@ const NEVER = /(embed|lm_head|wte\.|wpe\.|position|patch_embed|norm|ngram|\.gate
 const routedExpert = name => /\.experts\.\d+\./.test(name);
 export function quantizable(name, shape, q) {
   if (!q || !shape || shape.length < 2) return false;
-  if (q.method === "mxfp4") return /\.experts\.(gate_up_proj|down_proj)$/.test(name);
+  if (q.method === "mxfp4") return /\.experts\.(gate_up_proj|down_proj)$|^layers\.\d+\.feed_forward\.(up_proj|down_proj)$/.test(name);   // gpt-oss、Ergo
   if (q.method === "modelopt" && q.short === "NVFP4" && name.startsWith("model.llm."))
     return /\.experts\.(w13|w2)_weight$/.test(name);
   if (NEVER.test(name)) return false;
@@ -100,7 +100,7 @@ export function quantizable(name, shape, q) {
 const AUX = [
   [/\.(qzeros|scales|g_idx)$/, n => n.replace(/\.(qzeros|scales|g_idx)$/, ".weight")],
   [/\.weight_(scale|scale_inv|zero_point|g_idx|shape|global_scale)$/, n => n.replace(/_(scale|scale_inv|zero_point|g_idx|shape|global_scale)$/, "")],
-  [/\.experts\.(gate_up_proj|down_proj)_scale_inv$/, n => n.replace(/_scale_inv$/, "")],   // Qwen3-VL-MoE FP8 的疊合 experts
+  [/\.experts\.(gate_up_proj|down_proj)_(scale_inv|activation_scale)$/, n => n.replace(/_(scale_inv|activation_scale)$/, "")],   // Qwen3-VL-MoE、Mistral-Small-4 FP8 的疊合 experts
   [/\.experts\.(w13|w2)_weight_(scale|amax|outer_scale_denominator)$/, n => n.replace(/_(scale|amax|outer_scale_denominator)$/, "")],
   [/\.(scale|qscale_weight)$/, n => n.replace(/\.(scale|qscale_weight)$/, ".weight")],
   [/\.(input_scale|input_global_scale|output_scale|activation_scale|k_scale|v_scale|SCB|weight_format|input_zero_point)$/, n => n.replace(/\.[^.]+$/, ".weight")],
@@ -110,6 +110,7 @@ const AUX = [
   [/^decoder\.block\.0\.layer\.1\.EncDecAttention\.relative_attention_bias\.weight$/, n => n.replace(/\.relative_attention_bias\.weight$/, ".k.weight")],
   [/\.weight\.(absmax|quant_map|nested_absmax|nested_quant_map|quant_state\..*)$/, n => n.replace(/\.weight\..*$/, ".weight")],
   [/_scales$/, n => n.replace(/_scales$/, "")],
+  [/^layers\.\d+\.feed_forward\.(up_proj|down_proj)_scale$/, n => n.replace(/_scale$/, "")],   // Ergo MXFP4 experts 的 E8M0 scale
 ];
 /* 打包過的權重 → 邏輯名稱與還原的 shape */
 function unpack(t, q) {
@@ -120,6 +121,8 @@ function unpack(t, q) {
   }
   if (/\.weight_packed$/.test(n)) return { name: n.replace(/_packed$/, ""), shape: [sh[0], sh[1] * (t.dtype === "U8" ? 2 : 32 / b)] };
   if (q?.short === "NVFP4" && t.dtype === "U8" && /\.experts\.(w13|w2)_weight$/.test(n))
+    return { name: n, shape: [...sh.slice(0, -1), 2 * sh.at(-1)] };
+  if (q?.method === "mxfp4" && t.dtype === "U8" && /^layers\.\d+\.feed_forward\.(up_proj|down_proj)$/.test(n))   // Ergo：[E, out, in/2]
     return { name: n, shape: [...sh.slice(0, -1), 2 * sh.at(-1)] };
   if (/_blocks$/.test(n)) return { name: n.replace(/_blocks$/, ""), shape: [...sh.slice(0, -2), sh[sh.length - 2] * sh[sh.length - 1] * 2] };
   if (q?.method === "bitsandbytes" && /\.weight$/.test(n) && t.dtype === "U8" && sh.length === 2 && sh[1] === 1) return { name: n, shape: [sh[0] * 2] };

@@ -18,7 +18,7 @@ import mimoVision from "./mimo.js";
 import hybridVision from "./hybridVision.js";
 import deepseek41Vision from "./deepseek41.js";
 import hyv4Vision from "./hyv4.js";
-import { LM_PREFIX } from "./shared.js";
+import { LM_PREFIX, mistral3NewNames } from "./shared.js";
 
 export const ENCODERS = [mllama, llama4, gemmaUnified, gemma4, pixtral, mimoVision, hybridVision, deepseek41Vision, hyv4Vision, museMinimax, inkling, qwenVl, vit];
 
@@ -26,7 +26,7 @@ export function withVision(s, cfg) {
   if (!cfg.vision_config) return s;
   const mt = String(cfg.model_type || "").toLowerCase();
   const vc = withDefaults({ model_type: mt, ...cfg.vision_config });
-  s.lmPrefix = LM_PREFIX[mt];
+  s.lmPrefix = mistral3NewNames(cfg) ? "model.language_model." : LM_PREFIX[mt];
   const E = ENCODERS.find(e => e.match(vc, cfg));
   if (!E) { s.warnings.push(`看不懂這個模型的 vision_config（${vc.model_type || "沒有 model_type"}），圖只畫語言模型。`); return s; }
   const v = E.spec(vc, cfg, s, mt);

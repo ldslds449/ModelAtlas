@@ -10,3 +10,8 @@ LM_PREFIX.glm5_next = "model.language_model.";
 LM_PREFIX.kimi_k31 = "language_model.model.";
 LM_PREFIX.kimi_k25 = "language_model.model.";
 LM_PREFIX.minimax_m3_vl = "language_model.model.";
+/* Mistral3 的 checkpoint 從 Transformers 5.6 起改存成 model.language_model.* / model.vision_tower.*（Ministral-3 等、Mistral-Small-4（5.3）還是舊名稱） */
+export function mistral3NewNames(cfg) {
+  const [maj, min] = String(cfg.transformers_version || "0").split(".").map(Number);
+  return cfg.model_type === "mistral3" && (maj > 5 || (maj === 5 && min >= 6));
+}

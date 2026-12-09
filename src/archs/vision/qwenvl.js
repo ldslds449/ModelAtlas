@@ -8,7 +8,9 @@ export default {
   spec(vc, cfg, s, mt) {
     const H = s.H;
     const variant = mt==="qwen2_vl" ? "v2" : mt==="qwen2_5_vl" ? "v25" : "v3";
-    const omni = /^qwen3_omni/.test(mt);   // Qwen3-Omni thinker：權重在 thinker. 底下，merger 沿用 ln_q / mlp.0 / mlp.2 的命名
+    const omni = /^qwen3_omni/.test(mt);
+    // 只存 base model（architectures 是 Qwen3_5Model，例如 vllm-sr/d3）：權重名稱沒有 model. 前綴，也沒有 lm_head
+    const base = /Model$/.test(cfg.architectures?.[0] || "");   // Qwen3-Omni thinker：權重在 thinker. 底下，merger 沿用 ln_q / mlp.0 / mlp.2 的命名
     const D = variant==="v2" ? (vc.embed_dim??1280) : vc.hidden_size;
     const v = {kind:"qwen", variant, D, depth:vc.depth, nh:vc.num_heads, hd:D/vc.num_heads,
       I: variant==="v2" ? D*(vc.mlp_ratio??4) : vc.intermediate_size,
@@ -18,10 +20,10 @@ export default {
       posEmb: variant==="v3" ? (vc.num_position_embeddings ?? (omni && vc.apply_vit_abs_pos_embed !== false && vc.image_size ? (vc.image_size / vc.patch_size) ** 2 : 0)) : 0,
       window: variant==="v25" ? vc.window_size : null, fullatt: vc.fullatt_block_indexes||[],
       deepstack: /^qwen3_vl|^qwen3_omni/.test(mt) ? (vc.deepstack_visual_indexes||[]) : [],
-      prefix: omni ? "thinker.visual." : variant==="v3" ? "model.visual." : "visual.", omni,
+      prefix: omni ? "thinker.visual." : variant==="v3" && !base ? "model.visual." : "visual.", omni,
       audio: omni ? cfg.audio_config : null,
       name: omni ? "Qwen3-Omni ViT" : {v2:"Qwen2-VL ViT",v25:"Qwen2.5-VL ViT",v3:/^qwen4/.test(mt)?"Qwen4 ViT":/^qwen3_5/.test(mt)?"Qwen3.5 ViT":"Qwen3-VL ViT"}[variant]};
-    s.lmPrefix = omni ? "thinker.model." : variant==="v3" ? "model.language_model." : null;
+    s.lmPrefix = omni ? "thinker.model." : base ? "language_model." : variant==="v3" ? "model.language_model." : null;
     if (omni) s.lmHead = "thinker.lm_head.weight";
     return v;
   },

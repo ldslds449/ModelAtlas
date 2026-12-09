@@ -25,7 +25,7 @@ export const VARIANTS = {
   gemma: { gemma: true }, gemma2: { gemma: true, sandwich: true, slidingPattern: 2 }, gemma3: { gemma: true, sandwich: true, qkNorm: true, slidingPattern: 6 },
   phi3: { fused: true }, starcoder2: { norm: "layer" }, stablelm: { norm: "layer" }, ministral3: {},
   deepseek_v2: { mla: true }, deepseek_v3: { mla: true }, kimi_k2: { mla: true },
-  glm_moe_dsa: { mla: true, dsa: true }, mistral_large4_text: { mla: true, dsa: true },
+  glm_moe_dsa: { mla: true, dsa: true }, mistral_large4_text: { mla: true, dsa: true }, mistral4: { mla: true },
   deepseek_v32: { mla: true, dsa: true }, olmo3: { qkNorm: true },
   hunyuan_v1_dense: { qkNorm: true }, hunyuan_v1_moe: { qkNorm: true },
   gpt_oss: {}, glm4_moe: {}, minimax_m2: { qkNorm: true, moeNames: "mixtral" }, llama4_text: {},
@@ -74,7 +74,8 @@ export default {
         sharedI: llama4 ? c.intermediate_size : c.shared_expert_intermediate_size ?? (c.num_shared_expert?.[0] ?? c.n_shared_experts ?? 0) * (c.moe_intermediate_size && !Array.isArray(c.moe_intermediate_size) ? c.moe_intermediate_size : c.intermediate_size),
         sharedN: llama4 ? 1 : c.n_shared_experts ?? c.num_shared_expert?.[0] ?? (c.shared_expert_intermediate_size ? 1 : 0),
         // Qwen3-VL-MoE 的 checkpoint 把 experts 疊成 gate_up_proj [E, H, 2I]、down_proj [E, I, H]（safetensors header 確認，235B / FP8 也一樣）
-        stacked: llama4 || cfg.model_type === "qwen3_vl_moe", inOutExperts: llama4 || cfg.model_type === "qwen3_vl_moe", transposeExperts: llama4,
+        // Mistral-Small-4 的 checkpoint 也是疊起來存，但是 [out, in] 的順序：gate_up_proj [E, 2I, H]、down_proj [E, H, I]
+        stacked: llama4 || cfg.model_type === "qwen3_vl_moe" || mt === "mistral4", inOutExperts: llama4 || cfg.model_type === "qwen3_vl_moe", transposeExperts: llama4,
         correctionBias: (mt === "minimax_m2" && c.use_routing_bias !== false) || cfg.model_type === "kimi_k25",
         correctionPath: cfg.model_type === "kimi_k25" ? ".gate.e_score_correction_bias" : null,
         sharedName: v.mla || mt === "glm4_moe" ? ".shared_experts" : null,

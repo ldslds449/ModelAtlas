@@ -33,12 +33,13 @@ import mimo from "./mimo.js";
 import kdaHybrid from "./kdaHybrid.js";
 import minimax from "./minimax.js";
 import inkling from "./inkling.js";
+import ergo from "./ergo.js";
 import draftReference from "./draftReference.js";
 import { mistralWeights } from "./mistralWeights.js";
 import { renamePaths, op } from "../lib/graph/ir.js";
 import { jointSchemaHead } from "../lib/graph/blocks.js";
 
-export const ARCHS = [qwen4, qwenHybrid, gpt2, bert, lfm, nemotron, deepseek4, hyv4, gemma4, t5, classicDecoder, step, mimo, kdaHybrid, minimax, inkling, draftReference, decoder];
+export const ARCHS = [qwen4, qwenHybrid, gpt2, bert, lfm, nemotron, deepseek4, hyv4, gemma4, t5, classicDecoder, step, mimo, kdaHybrid, minimax, inkling, ergo, draftReference, decoder];
 export const archOf = s => ARCHS.find(a => a.id === s.family) || decoder;
 
 /** 量化方法的簡稱（術語「這個模型用到」用）：gptq、awq、nf4、fp4、int8（bitsandbytes）、fp8、mxfp4、compressed-tensors…；沒有量化是 null */
@@ -65,6 +66,14 @@ export function toSpec(cfg) {
   // Cloudflare Clef：joint_head_config.json（模型檔把它放進 config）→ 用 Joint Schema Head 取代 LM Head
   if (cfg.joint_head_config) s.joint = { ...cfg.joint_head_config };
   if (cfg.unused) s.unused = cfg.unused;
+  // vllm-sr d3：decision_config.json（模型檔把它放進 config）→ 不生成文字，最後一個 token 接 255 類的 readout
+  if (cfg.decision_config) {
+    const d = cfg.decision_config;
+    s.decision = { codes: d.codes?.length ?? 255, pooling: d.pooling || "last", temperature: d.temperature ?? 1, dtype: d.readout_dtype || "float32",
+      bidirectional: d.attention_mode === "noncausal_full_attention" };
+    s.bidirectional = s.decision.bidirectional;
+    s.mtp = 0;   // checkpoint 沒有 MTP 權重
+  }
   return withVision(s, cfg);
 }
 /** 把 LM Head 和 logits 換成 Joint Schema Head（lm_head.weight 保留，用來查選項詞向量） */
@@ -76,6 +85,17 @@ function swapJointHead(g, s) {
   g.c.splice(i, end - i, jointSchemaHead(s, x, s.joint, { lmPath }),
     op("每個選項一個 logit", { kind: "io", shape: ["B", "O"], sub: "同一題的選項各自做 softmax → 機率" }));
 }
+/** 把 LM Head 和 logits 換成 d3 的 code readout（readout.safetensors 的 weight，模板命名為 readout.weight） */
+function swapReadout(g, s) {
+  const i = g.c.findIndex(n => n.label === "LM Head");
+  if (i < 0) return;
+  const d = s.decision, end = g.c[i + 1]?.label === "logits" ? i + 2 : i + 1;
+  g.c.splice(i, end - i,
+    op("取最後一個 token", { kind: "sh", shape: ["B", s.H], sub: "prompt 的最後一個位置（pooling = last）" }),
+    op("Code Readout", { kind: "emb", shape: ["B", d.codes], sub: `Linear ${s.H} → ${d.codes}${d.dtype === "float32" ? " · FP32" : ""} · 每個答案代碼一列`, w: [["readout.weight", [d.codes, s.H]]] }),
+    op(d.temperature === 1 ? "softmax" : `÷ ${d.temperature} → softmax`, { kind: "sm", shape: ["B", d.codes], sub: "沒用到的代碼先遮成 −∞" }),
+    op("每個選項一個機率", { kind: "io", shape: ["B", d.codes], sub: "一次 forward 回答一題，不生成文字" }));
+}
 export function buildGraph(s) {
   const g = archOf(s).build(s);
   if (s.lmPrefix) renamePaths(g, p => {
@@ -84,6 +104,7 @@ export function buildGraph(s) {
     return p === "lm_head.weight" && s.lmPrefix.startsWith("language_model.") ? "language_model.lm_head.weight" : p;
   });
   if (s.joint) swapJointHead(g, s);
+  if (s.decision) swapReadout(g, s);
   if (s.vis) addVision(g, s);
   if (s.mt === "mistral_large4_text") renamePaths(g, mistralWeights);
   return g;

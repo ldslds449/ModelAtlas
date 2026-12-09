@@ -124,6 +124,11 @@ export const TRADEOFFS = {
     pros: ["一次 forward 回答所有問題，不用逐字生成，延遲和成本固定。", "輸出一定是合法選項，而且直接得到每個選項的機率，可以當信心度、設門檻。", "問題之間互相參考，多題的答案比較一致。"],
     cons: ["只能做選擇題，不能產生自由文字或解釋理由。", "head 要另外訓練，權重放在 Transformers 之外的檔案，推論框架要特別支援。", "選項很多（例如上千個類別）時，每個選項都要寫進 prompt，輸入會變長。"],
   },
+  "code-readout": {
+    vs: "讓語言模型生成答案再解析；Joint Schema Head",
+    pros: ["一次 forward 就有答案和每個選項的機率，延遲固定，可以直接當信心度設門檻。", "head 只有一個 255 × hidden 的矩陣，幾乎不增加參數；選項寫在 prompt 裡，換選項不用重新訓練。", "雙向 full attention 讓前面的文字也能參考後面的選項。"],
+    cons: ["一次只能答一題，多題要多次 forward（Joint Schema Head 可以一次答完、題目互相參考）。", "最多 255 個選項，每個選項都要寫進 prompt。", "雙向 attention 讓 prompt 不能用一般的 KV cache 逐段延伸，也不能接著生成文字。"],
+  },
   lmhead: {
     pros: ["一次就替詞表裡所有 token 打分，取樣、beam search 都直接用", "和 embedding 共用權重時不增加參數"],
     cons: ["詞表很大時是一個很寬的矩陣乘法，在小模型裡佔不少計算和記憶體", "訓練時 logits 的大小是 序列長度 × 詞表，很吃 activation 記憶體"],

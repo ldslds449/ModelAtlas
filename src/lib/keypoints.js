@@ -36,6 +36,12 @@ export function keyPoints(s, graph, cfg = null, tensors = null){
     P.infer.unshift(k("use", `不生成文字：LM Head 換成 Joint Schema Head（width ${j.width}，${j.routing_layers} 層 Evidence Routing + ${j.layers} 層 Field Decoder），一次 forward 替每一題的每個選項打分數，同一題的選項做 softmax 得到機率。`),
       k("cost", `每個輸入 token 約 2 × ${fmtP(active)} ≈ ${gf} GFLOPs，只算一次（prefill），沒有逐字 decode；head 只處理問題和選項，計算量很小。`));
     P.train.unshift(k("obj", "Joint Schema Head 輸出每題選項的 logit，訓練目標應是每題的 cross-entropy（model card 沒寫訓練細節）；先驗分數（選項詞和問題直接比對）和 head 的分數由可學習的 gate 混合。"));
+  } else if (s.decision) {
+    const d = s.decision;
+    P.infer.unshift(k("use", `不生成文字：LM Head 換成 ${d.codes} 個答案代碼的 Code Readout，選項寫在 prompt 裡、各掛一個代碼，最後一個 token 讀出每個代碼的分數，只在這題用到的代碼之間做 softmax。`),
+      k("cost", `每個輸入 token 約 2 × ${fmtP(active)} ≈ ${gf} GFLOPs，只算一次（prefill），沒有逐字 decode；一次 forward 回答一題。`));
+    if (d.bidirectional) P.infer.push(k("arch", "Full attention 層改成雙向（每個位置都看整段 prompt），Gated DeltaNet 層維持 causal。"));
+    P.train.unshift(k("obj", "Readout 輸出答案代碼的 logit，訓練目標應是正確代碼的 cross-entropy（model card 沒寫訓練細節）。"));
   } else P.infer.unshift(k("cost", s.family === "bert" ? `每個輸入 token 約 2 × ${fmtP(active)} ≈ ${gf} GFLOPs，另加 attention 兩兩比對的計算（和長度平方成正比）。`
     : `每產生 1 個 token 約 2 × ${fmtP(active)} ≈ ${gf} GFLOPs${ms ? "（只算啟用的 expert）" : ""}，另加 attention 對前文的計算（隨 context 變長）。`));
   const q = quantInfo(cfg), sp = splitQuantizable(list, q);

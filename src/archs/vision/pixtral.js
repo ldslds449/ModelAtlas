@@ -1,5 +1,6 @@
 import { grp, op, res } from "../../lib/graph/ir.js";
 import { actName, attnGrp, gatedMlp, lin, normGrp } from "../../lib/graph/blocks.js";
+import { mistral3NewNames } from "./shared.js";
 
 export default {
   id: "pixtral",
@@ -10,7 +11,7 @@ export default {
       eps: s.eps, norm: "rms", act: vc.hidden_act, ropeTheta: vc.rope_parameters?.rope_theta ?? vc.rope_theta,
       ropeSub: "依影像的高度和寬度旋轉", patch: vc.patch_size, channels: vc.num_channels,
       merge: cfg.spatial_merge_size, projBias: cfg.multimodal_projector_bias, projAct: cfg.projector_hidden_act,
-      stem: cfg.model_type === "mistral_large4" ? "model." : "" };
+      stem: cfg.model_type === "mistral_large4" || mistral3NewNames(cfg) ? "model." : "" };
   },
   build(s) {
     const v = s.vis, p = v.stem + "vision_tower", l = p + ".transformer.layers.{i}";
