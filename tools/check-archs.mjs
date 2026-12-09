@@ -160,6 +160,12 @@ function checkGlossary() {
       if (!r.term && !r.name) bad.push(`比較表 ${c.id}：有一列沒有 term 也沒有 name`);
       if (r.cells.length !== c.cols.length) bad.push(`比較表 ${c.id}：${r.term || r.name} 有 ${r.cells.length} 格，欄位有 ${c.cols.length} 個`);
     }
+    for (const st of c.evolution?.steps || []) {
+      if (st.term && !TERM_BY_ID.has(st.term)) bad.push(`比較表 ${c.id} 的演進：沒有術語 ${st.term}`);
+      if (!st.term && !st.name) bad.push(`比較表 ${c.id} 的演進：有一步沒有 term 也沒有 name`);
+      for (const p of lintText([st.name || "", st.why].join(" "))) bad.push(`比較表 ${c.id} 的演進：${p}`);
+    }
+    for (const p of lintText(c.evolution?.now || "")) bad.push(`比較表 ${c.id} 的演進：${p}`);
     for (const text of [c.title, c.intro, ...c.cols, ...c.rows.flatMap(r => [r.name || "", ...r.cells])]) for (const p of lintText(text)) bad.push(`比較表 ${c.id}：${p}`);
   }
   const warns = TERMS.flatMap(t => plainWarnings(t).map(w => `${t.id}：${w}`));

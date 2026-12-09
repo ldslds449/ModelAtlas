@@ -146,6 +146,10 @@ export const INTRO = {
     plain: "網路疊得很深時，資訊要一層一層往下傳，傳到後面很容易變形或消失，訓練時的修正訊號也很難傳回前面，深的模型因此很難訓練。Residual connection 讓每一層不是把輸入整個換掉，而是把「這層算出的修改量」加回原本的輸入，像在原稿上做批註。就算某層學得不好，原本的資訊還是會直接傳下去。",
     uses: ["所有 Transformer 和大部分深度網路（ResNet 起源）", "讓上百層的模型可以穩定訓練"],
   },
+  normalization: {
+    plain: "模型每經過一層，每個 token 的那串數字（hidden 向量）就會被加上一些東西，越往後越大，而且有的 token 大、有的小。後面的運算對大小很敏感：同一組分數放大 10 倍，softmax 就從「有輕重」變成「只看一個」。Normalization 就像每次開會前先把音量統一，再交給下一層處理：先把向量除以它自己的大小，再乘上學到的倍率，讓每一層拿到的輸入都在穩定的範圍。",
+    uses: ["每個 attention 和 FFN 之前（Pre-LN）、最後的 final norm", "attention 裡的 QK-Norm、linear attention 輸出的 gated norm", "影像 encoder（ViT、SigLIP）和 BERT 類的 encoder"],
+  },
   prepost: {
     plain: "Norm（正規化）能把數值整理到穩定的範圍，但它放在哪裡，會大大影響很深的模型好不好訓練。Post-LN 是先把這層的結果加回去再整理；Pre-LN 是先整理輸入、交給這層算、最後原封不動地加回去。Pre-LN 讓原本的資訊可以不被打擾地一路傳下去，所以深的模型比較穩。",
     uses: ["Post-LN：原始 Transformer、BERT", "Pre-LN：GPT-2 之後幾乎所有語言模型", "Sandwich（前後都有）：Gemma 2 / 3"],

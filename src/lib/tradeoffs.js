@@ -186,6 +186,11 @@ export const TRADEOFFS = {
     pros: ["總參數（知識容量）很大，但每個 token 的計算只跟 k 個 expert 有關", "同樣訓練算力下，品質通常比同計算量的 dense 模型好"],
     cons: ["所有 expert 都要放進記憶體，部署需要的 GPU 記憶體看的是總參數", "需要負載平衡（aux loss 或 bias），不然 token 會擠到少數 expert", "多卡時要 all-to-all 通訊；小 batch 推論時每個 expert 分到的 token 少，效率差", "微調比 dense 難，容易 router 崩掉"],
   },
+  normalization: {
+    vs: "不做 normalization",
+    pros: ["每層的輸入範圍固定，深層模型才訓練得動", "對整體縮放不變，可以用較大的 learning rate，對初始化不敏感", "residual stream 可以自由累積，每個 block 只讀方向"],
+    cons: ["每層多一次跨整個 hidden 的 reduce；decode 時是受記憶體頻寬限制的小運算，要和前後運算融合才不拖慢", "向量原本的大小被丟掉，下一層只能靠 $\\gamma$ 和 residual 知道「有多強」", "少數維度特別大（massive activation）時，norm 的結果會被這幾維主導，也讓量化更難"],
+  },
   prepost: {
     vs: "Post-LN",
     pros: ["Pre-LN：residual 路徑乾淨，深層也好訓練，不太需要 warmup"],

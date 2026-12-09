@@ -151,6 +151,9 @@ export default {
    | 優缺點 `{vs, pros, cons}` | `src/lib/tradeoffs.js` | 和誰比（`vs`）、好處、代價。每個術語都要有，不只是「有得選」的設計 |
    | `uses`（用途 / 常見在哪裡） | `src/lib/glossaryIntro.js` | 實際用在哪些模型、哪些情境 |
 
+   同一類有好幾種做法的術語（各種 norm、各種 attention…）再加 `traits`：「做法的特點」清單，一點寫成「標籤：說明」，同類術語用一樣的標籤（例如 norm 都寫統計、不變性、參數），讀者才能對照。
+   比較表（`src/lib/comparisons.js`）的演進寫在 `src/lib/evolution.js`：每一步寫「問題 → 做法」、年份，目前主流的標 `main`，最後用 `now` 一句話講現況。新增比較表時一起補。
+
    卡片上的順序就是讀者的閱讀順序：**為什麼需要它 → 公式和設計 → 優缺點 → 用途 → 這個模型的參數**。寫作原則：
    - **以完全不懂的人為準**：第一次出現的名詞要先白話解釋（例如「hidden 向量 = 模型內部代表一個 token 的一串數字」），不要假設讀者知道 attention、softmax。
    - 一句話一個重點，用具體數字舉例（「8 個 query head 共用 2 個 KV head」比「減少 KV head 數」好懂）。

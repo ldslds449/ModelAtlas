@@ -4,6 +4,8 @@
  *  - applies(s)：目前的模型有沒有用到（決定總覽裡的「這個模型」標記和 params 要不要算）
  *  - params(s, ctx)：用目前模型的 config 算出的實際數值（ctx 提供 pOf、graph）
  *  - find / vision：「在圖上看」要找的節點 label
+ *  - traits：選填，「做法的特點」清單，一點一個特點，寫成「標籤：說明」（標籤會加粗）；同類的術語用同樣的標籤方便對照
+ *  - what 可以用空一行（\n\n）分段
  *  - diagram：src/components/diagrams/ 裡的圖解；一個術語可以有多張，寫成陣列（依閱讀順序，最後一張放「合起來」的總覽）
  *  - 數學式：summary、what、formula、notes 和優缺點都可以用 LaTeX，$...$ 行內、$$...$$ 獨立一行（KaTeX，見 lib/math.js）。
  *    反斜線多的式子用 String.raw`...` 寫；formula 一行整個是 $...$ 時用大一點的 display 排版，後面隔兩個以上空白可以接說明。
@@ -163,6 +165,10 @@ export const TERMS = [
     applies: s => !!s.qkNorm || isQ4(s), find: /q_norm/,
     params: s => [["norm 維度", s.hd]],
     notes: [],
+    traits: ["位置：在 attention 裡面，q、k 投影之後、RoPE 之前；只 norm q 和 k，不碰 v 和 residual stream",
+      "範圍：Qwen3、Gemma 3 對每個 head 的 $d_{head}$ 維各自做，所有 head 共用一組 $\\gamma$；OLMo 2 對整個 q（或 k）投影一起做",
+      "效果：$|q|$、$|k|$ 固定後，內積 $q^\\top k$ 有上限，attention 分數不會無限變大、softmax 不會飽和",
+      "溫度：分數的上限改由 $\\gamma$ 決定，等於讓模型自己學 attention 的溫度"],
     related: ["rmsnorm"],
   },
 
@@ -319,6 +325,22 @@ export const TERMS = [
     related: ["prepost", "gr"],
   },
   {
+    id: "normalization", name: "Normalization", abbr: "", cat: "Residual 與 Norm", diagram: ["norm-softmax", "norm-stream"],
+    aliases: ["Normalization", "normalization"],
+    summary: "在每個 attention / FFN 之前，把每個 token 的 hidden 向量拉回固定的大小，讓每一層拿到的輸入範圍穩定。",
+    what: "Transformer 裡有三個地方對「數字有多大」很敏感：softmax 的分數放大 10 倍，機率就從有輕重變成幾乎全給一個 token（梯度也跟著消失）；SiLU / GELU 這類激活函數在不同的大小區間行為不同；矩陣乘法的輸出會跟著輸入一起放大，一層一層疊上去就可能爆掉或消失。偏偏 residual stream 是每層一直「加」上去的，越後面的層值越大，而且不同 token、不同維度的大小可能差上百倍。\n\nNormalization 的做法是：對每個 token 自己的 hidden 向量（$d$ 個數）算一個「大小」（標準差或均方根），整個向量除以它，讓輸出的大小固定，再乘上可學習的增益 $\\gamma$ 讓模型自己決定每一維該多大。這帶來三個效果：（1）前向：每個 block 看到的輸入範圍固定，softmax 和激活函數維持在好用的區間；（2）反向：輸入整體放大幾倍，輸出不變，梯度不會跟著權重的大小暴衝，可以用較大的 learning rate、對初始化不敏感；（3）分工：residual stream 可以自由地累積資訊，每個 block 只從中讀「方向」（內容），大小交給 $\\gamma$。\n\n為什麼對「每個 token 的 hidden 維度」算，而不是像影像模型的 BatchNorm 對整個 batch 算？因為序列長度不一，生成時一次只有一個 token，batch 的統計量不可靠；只看自己的 hidden 向量，訓練和推論的算法完全一樣。各種 norm 的差別只在「算哪些統計、有哪些可學習的參數、放在哪裡」，見下面的比較表。",
+    formula: [String.raw`$\hat x=\dfrac{x}{\mathrm{scale}(x)}\odot\gamma$    $\mathrm{scale}$：標準差（LayerNorm）或均方根（RMSNorm）`, String.raw`$\mathrm{Norm}(c\,x)=\mathrm{Norm}(x),\ c>0$    整體放大幾倍，輸出都一樣`, String.raw`$h\leftarrow h+F(\mathrm{Norm}(h))$    Pre-LN：block 讀的是 norm 後的 $h$，加回去的是原本的 $h$`],
+    applies: () => true, find: /RMSNorm|LayerNorm/,
+    params: s => [["類型", s.norm === "layer" ? "LayerNorm" : "RMSNorm"], ["對幾維正規化", s.H], ["ε", fmtEps(s.eps)]],
+    traits: ["正規化的範圍：每個 token 自己的 hidden 向量，不看其他 token、不看 batch，所以 decode 一次一個 token 也能算",
+      "輸出：大小固定（RMS ≈ 1 或標準差 = 1），再由每一維的 $\\gamma$ 決定實際大小",
+      "不變性：輸入整體乘上正數，輸出不變；這是梯度穩定、可以用大 learning rate 的原因",
+      "位置：多數模型每層兩個（attention 前、FFN 前），最後再一個 final norm 才進 LM Head；有些模型還在 attention 裡做 QK-Norm",
+      "精度：大多在 FP32 裡算平方和再轉回 BF16，避免溢位和捨入誤差"],
+    notes: ["BatchNorm（2015）是影像 CNN 的做法：對 batch 裡同一個通道算平均和變異數。LayerNorm（2016）為了 RNN 改成對每個樣本自己的維度算，Transformer 從第一版就沿用這個方向。"],
+    related: ["layernorm", "rmsnorm", "prepost", "qknorm", "residual"],
+  },
+  {
     id: "prepost", name: "Pre-LN / Post-LN", abbr: "", cat: "Residual 與 Norm", diagram: "prepost",
     aliases: ["Norm 位置", "Pre-LN", "Post-LN", "pre-norm", "post-LN", "Sandwich norm", "sandwich norm", "sandwich"],
     summary: "Norm 放在 sub-block 前面（Pre-LN）還是加完 residual 之後（Post-LN）。",
@@ -327,6 +349,11 @@ export const TERMS = [
     applies: () => true, find: /^LayerNorm|post-attn|RMSNorm/,
     params: s => [["這個模型", s.family === "bert" ? "Post-LN" : isQ4(s) ? "GR（取代 pre-norm）" : s.sandwich ? "Sandwich" : "Pre-LN"]],
     notes: [],
+    traits: ["Post-LN：residual 主路徑每層被 norm 一次，輸出大小固定；但梯度要穿過每一層的 norm，前面的層容易學不動，一開始要用 warmup 慢慢加大 learning rate",
+      "Pre-LN：主路徑只有加法，梯度可以直接傳回第一層；代價是 residual 越加越大，後面的層加進去的東西相對變小，所以最後要補一個 final norm",
+      "Sandwich：block 的輸出加回去之前再 norm 一次，每層能加進 residual 的量有上限，混合精度時比較不會溢位",
+      "輸出端 Norm（OLMo 2）：只 norm block 的輸出，不 norm 輸入，residual 的成長被壓住",
+      "DeepNorm：維持 Post-LN，但先把 residual 乘上 $\\alpha>1$、把 block 的初始化縮小，讓每層的更新量很小"],
     related: ["residual", "rmsnorm"],
   },
   {
@@ -338,6 +365,12 @@ export const TERMS = [
     applies: () => true, find: /RMSNorm|LayerNorm/,
     params: s => [["類型", s.norm === "layer" ? "LayerNorm" : (s.gemma || s.zeroCentered || isQ4(s)) ? "RMSNorm（× (1 + w)）" : "RMSNorm"], ["ε", fmtEps(s.eps)]],
     notes: [],
+    traits: ["統計：只算一次 $\\mathrm{mean}(x^2)$，不用先求平均再減，kernel 少一次 reduce",
+      "不變性：只對「整體縮放」不變；整個向量加一個常數時輸出會變（不做中心化）",
+      "幾何意義：把向量的長度拉到 $\\sqrt d$（RMS = 1），只保留方向，再由 $\\gamma$ 逐維調整",
+      "參數：只有 $\\gamma$（$d$ 個），沒有 $\\beta$；用 RMSNorm 的模型通常線性層也不加 bias",
+      "實作：常和前面的 residual add 融合成一個 kernel（fused add + RMSNorm），在 FP32 裡算再轉回 BF16",
+      "Zero-centered（$1+w$）：存的是 $w=\\gamma-1$，初始為 0；weight decay 把 $w$ 拉向 0 時，增益回到 1，而不是被壓向 0"],
     related: ["prepost", "qknorm"],
   },
   {
@@ -347,6 +380,11 @@ export const TERMS = [
     what: "對每個 token 各自計算：先求 hidden 向量所有維度的平均和標準差，減掉平均、除以標準差，讓向量的平均為 0、變異數為 1，最後乘上可學習的 $\\gamma$ 並加上 $\\beta$。它讓每一層的輸入保持在穩定的範圍，深層網路才訓練得起來。後來的研究發現「減平均」這一步對效果幫助不大，所以 Llama 之後的模型大多改用只縮放的 RMSNorm。",
     formula: [String.raw`$\mathrm{LN}(x)=\gamma\odot\frac{x-\mu}{\sqrt{\sigma^2+\epsilon}}+\beta$`],
     applies: s => s.norm === "layer", find: /^LayerNorm/,
+    traits: ["統計：平均 $\\mu$ 和變異數 $\\sigma^2$ 兩個，要先求平均再算變異數",
+      "不變性：輸入整體加一個常數、或整體乘上正數，輸出都不變（平移和縮放都不變）",
+      "輸出：加上 $\\beta$ 之前，平均 0、變異數 1；$\\beta$ 讓模型可以學到非零的偏移",
+      "參數：$\\gamma$ 和 $\\beta$ 各 $d$ 個，共 $2d$；搭配的線性層通常有 bias",
+      "現況：BERT、GPT-2 和影像 encoder（ViT、CLIP、SigLIP）仍在用，新的 decoder 大多改成 RMSNorm"],
     related: ["rmsnorm", "prepost", "dyt"],
   },
   {
@@ -356,6 +394,10 @@ export const TERMS = [
     what: "研究發現訓練好的 LayerNorm 的輸入輸出關係很像一條 tanh 曲線：大部分的值幾乎線性通過，少數極端的值被壓扁。DyT 直接用逐元素的 $\\tanh(\\alpha x)$ 做這件事，$\\alpha$ 是可學習的純量，後面一樣接 $\\gamma$、$\\beta$。因為不需要跨維度的統計，計算更簡單，論文中在影像和語言模型上的效果和 LayerNorm、RMSNorm 相近。目前仍是研究階段，主流的大型 LLM 還沒有採用。",
     formula: [String.raw`$\mathrm{DyT}(x)=\gamma\odot\tanh(\alpha x)+\beta$`],
     applies: () => false, find: null,
+    traits: ["沒有統計：逐元素計算，不需要看整個向量，不同維度、不同 token 彼此獨立",
+      "不保證大小：不會把向量拉到固定長度，只把極端的值壓到 $\\pm\\gamma$ 之內，大部分的值落在 tanh 的線性區照原樣通過",
+      "參數：每層一個純量 $\\alpha$，加上 $\\gamma$、$\\beta$ 各 $d$ 個",
+      "調參：$\\alpha$ 的初始值很重要，語言模型要依寬度調整，attention 前和 FFN 前也可能不同"],
     related: ["layernorm", "rmsnorm"],
   },
   {

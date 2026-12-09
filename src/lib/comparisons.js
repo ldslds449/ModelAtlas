@@ -3,8 +3,11 @@
  *   id、title、cat（放在哪個類別）、intro（一兩句說明要比什麼）、diagram（選填，表格上方的圖）
  *   cols：欄位標題（第一欄是名稱，不用寫）
  *   rows：{ term（術語 id，可以點過去；沒有對應的術語就省略）, name（沒有 term 時顯示的名稱）, cells：和 cols 一樣長 }
+ *   演進（evolution）寫在 lib/evolution.js，依 id 自動接上。
  * 文字可以用 $...$ 寫 LaTeX；用詞照 tools/glossary-style.mjs（npm run check 會檢查）。
  */
+import { EVO } from "./evolution.js";
+
 export const COMPARISONS = [
   {
     id: "attn-range", title: "Attention 的可見範圍：Full、Sliding、Sparse、Linear…", cat: "Attention 與序列混合", diagram: "cmp-attn-range",
@@ -285,6 +288,8 @@ export const COMPARISONS = [
     ],
   },
 ];
+
+for (const c of COMPARISONS) if (EVO[c.id]) c.evolution = EVO[c.id];
 
 export const COMPARISON_BY_ID = new Map(COMPARISONS.map(c => [c.id, c]));
 /** 術語出現在哪些比較表 */

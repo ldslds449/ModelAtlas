@@ -53,7 +53,7 @@ export function termTexts(t) {
     else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${where}[${i}]`));
     else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(x, `${where}.${k}`);
   };
-  for (const k of ["name", "summary", "plain", "what", "formula", "notes", "uses", "tradeoff"]) if (t[k] != null) walk(t[k], k);
+  for (const k of ["name", "summary", "plain", "what", "formula", "traits", "notes", "uses", "tradeoff"]) if (t[k] != null) walk(t[k], k);
   return out;
 }
 

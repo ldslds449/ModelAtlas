@@ -30,9 +30,20 @@
     {#if term.diagram}<div class="figs">{#each [term.diagram].flat() as d (d)}<Diagram name={d} />{/each}</div>{/if}
     <section class="part">
       <h4>做法</h4>
-      <p><MathText text={term.what} /></p>
+      {#each term.what.split(/\n{2,}/) as para}<p><MathText text={para} /></p>{/each}
     </section>
     <Formula lines={term.formula} />
+    {#if term.traits?.length}
+      <section class="part">
+        <h4>做法的特點</h4>
+        <ul class="traits">
+          {#each term.traits as x}
+            {@const m = x.match(/^([^：$]{1,14})：(.*)$/s)}
+            <li>{#if m}<b>{m[1]}</b>　<MathText text={m[2]} />{:else}<MathText text={x} />{/if}</li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
   {/if}
 
 
@@ -128,4 +139,6 @@
   .hint{font-size:var(--fs-label);color:var(--muted)}
   section{display:flex;flex-direction:column;gap:4px}
   .plain{line-height:1.75;font-size:var(--fs-ui)}
+  .traits{gap:6px}
+  .traits b{font-weight:500;color:var(--fg)}
 </style>

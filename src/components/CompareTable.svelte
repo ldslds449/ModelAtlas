@@ -5,6 +5,7 @@
   import { shortName } from "../lib/glossaryNav.js";
   import MathText from "./MathText.svelte";
   import Diagram from "./diagrams/Diagram.svelte";
+  import Evolution from "./Evolution.svelte";
 
   let { table, headingLevel = 2, figure = true } = $props();
   const rows = $derived(table.rows.map(r => {
@@ -17,6 +18,7 @@
   <svelte:element this={"h" + headingLevel} class="ttl">{table.title}</svelte:element>
   <p class="intro"><MathText text={table.intro} /></p>
   {#if figure && table.diagram}<div class="fig"><Diagram name={table.diagram} /></div>{/if}
+  {#if table.evolution}<Evolution evo={table.evolution} headingLevel={headingLevel + 1} />{/if}
   <div class="scroll" role="region" aria-label={table.title} tabindex="0">
     <table>
       <thead><tr><th scope="col" class="corner"></th>{#each table.cols as c}<th scope="col">{c}</th>{/each}</tr></thead>

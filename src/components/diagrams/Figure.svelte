@@ -9,16 +9,18 @@
   function backdrop(e) { if (e.target === dlg) dlg.close(); }
 </script>
 
+{#snippet icon()}<span class="zi" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5" /><path d="M10.4 10.4 14 14M7 5v4M5 7h4" /></svg></span>{/snippet}
+
 {#snippet art()}
   <defs><marker id="dga" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--edge)" /></marker></defs>
   {@render children()}
 {/snippet}
 
 <figure>
-  {#if title}<div class="ttl">{title}</div>{/if}
-  <button type="button" class="zoom" onclick={show} aria-label={"放大圖解" + (title ? "：" + title : "")} title="點一下放大">
+  {#if title}<div class="head"><div class="ttl">{title}</div><button type="button" class="zb" tabindex="-1" aria-hidden="true" onclick={show}>{@render icon()}</button></div>{/if}
+  <button type="button" class="zoom" class:solo={!title} onclick={show} aria-label={"放大圖解" + (title ? "：" + title : "")} title="點一下放大">
     <svg {viewBox} class:tall role="img" aria-label={aria}>{@render art()}</svg>
-    <span class="zi" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5" /><path d="M10.4 10.4 14 14M7 5v4M5 7h4" /></svg></span>
+    {#if !title}{@render icon()}{/if}
   </button>
   {#if caption}<figcaption><MathText text={caption} /></figcaption>{/if}
 </figure>
@@ -39,8 +41,14 @@
   figure{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 10px 6px;overflow:clip;min-width:0}
   .zoom{all:unset;display:block;position:relative;width:100%;cursor:zoom-in;border-radius:4px}
   .zoom:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-  .zi{position:absolute;top:0;right:0;width:22px;height:22px;display:grid;place-items:center;border-radius:4px;background:var(--panel);border:1px solid var(--line);opacity:.55;transition:opacity .12s}
-  .zoom:hover .zi,.zoom:focus-visible .zi{opacity:1}
+  /* 放大圖示：有標題時放在標題列右邊；沒有標題時疊在圖的右上角，滑過或聚焦才出現，不擋住圖 */
+  .head{display:flex;align-items:flex-start;gap:8px;margin-bottom:6px}
+  .head .ttl{margin:0;flex:1;min-width:0}
+  .zb{all:unset;flex:none;cursor:zoom-in}
+  .zi{flex:none;width:22px;height:22px;display:grid;place-items:center;border-radius:4px;background:var(--panel);border:1px solid var(--line);opacity:.6;transition:opacity .12s}
+  figure:hover .zi{opacity:1}
+  .solo .zi{position:absolute;top:0;right:0;opacity:0}
+  .solo:hover .zi,.solo:focus-visible .zi{opacity:1}
   .zi svg{width:14px;height:14px;fill:none;stroke:var(--muted);stroke-width:1.5;stroke-linecap:round}
   figure > .zoom > svg{display:block;width:100%;height:auto;max-height:220px;overflow:visible}
   /* 比較表的總覽圖有好幾排面板，不限制高度 */
