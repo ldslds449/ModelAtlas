@@ -287,3 +287,57 @@ function fixIdx(per, base, prefix) {
     visit(node); return node;
   };
 }
+
+/**
+ * Joint Schema Head（Cloudflare Clef）：取代 LM Head，對「一組問題的每個選項」各輸出一個 logit。
+ *   j = joint_head_config：{hidden_size, width, routing_layers, layers, heads, feedforward}
+ *   權重來自另一個檔案 joint_head.safetensors，名稱沒有前綴；lm_head.weight 只拿來查選項詞的向量
+ * Q = 問題數，O = 所有問題的選項總數。
+ */
+export function jointSchemaHead(s, x, j, { lmPath = null } = {}) {
+  const [B, T] = x, { width: W, feedforward: F, heads, routing_layers: R, layers: N } = j, H = s.H;
+  const ln = (label, path, shape) => normGrp({ norm: "layer", eps: 1e-5 }, label, path, shape);
+  const mha = (label, path, shape, sub) => op(label, { kind: "attn", shape, sub: `${heads} heads · ${sub}`,
+    w: [[path + ".in_proj_weight", [3 * W, W]], [path + ".in_proj_bias", [3 * W]], [path + ".out_proj.weight", [W, W]], [path + ".out_proj.bias", [W]]] });
+  const ffn = (path, a, b, shape) => [lin("Linear", `${path}${a}`, W, F, shape, true), op("GELU", { kind: "ew", shape: [...shape.slice(0, -1), F] }), lin("Linear", `${path}${b}`, F, W, [...shape.slice(0, -1), F], true)];
+  const O = [B, "O", W], Q = [B, "Q", W], mem = [B, T, W];
+  return grp("Joint Schema Head", { kind: "layer", shape: [B, "O"], sub: `width ${W} · ${R} 層證據路由 + ${N} 層問題 decoder` }, [
+    ln("LayerNorm", "hidden_norm", x),
+    par([
+      { label: "記憶：整段輸入", c: [lin("memory_projection", "memory_projection", H, W, x, false)] },
+      { label: "選項", c: [
+        op("選項文字的 hidden 取平均", { kind: "ew", shape: [B, "O", H], sub: "每個選項一個向量" }),
+        op("選項詞向量", { kind: "emb", shape: [B, "O", H], sub: `查 LM Head 權重的那幾列，取平均${lmPath ? "" : "（與 embedding 共用）"}`, w: lmPath ? [[lmPath, [s.V, H]]] : [] }),
+        op("三個投影相加", { kind: "mm", shape: O, sub: `選項 hidden + 選項詞 + 所屬問題，各 ${H} → ${W}`,
+          w: [["option_context_projection.weight", [W, H]], ["option_lexical_projection.weight", [W, H]], ["option_question_projection.weight", [W, H]]] }),
+      ] },
+      { label: "問題", c: [op("問題文字的 hidden 取平均", { kind: "ew", shape: [B, "Q", H], sub: "每個問題一個向量" })] },
+    ]),
+    grp("Evidence Routing", { kind: "layer", shape: O, repeat: R, rvar: "j", sub: "每個選項到輸入裡找證據" }, [
+      res(ln("LayerNorm", "evidence_layers.{j}.query_norm", O), ln("LayerNorm", "evidence_layers.{j}.memory_norm", mem),
+        mha("Cross-Attention", "evidence_layers.{j}.attention", O, "選項 → 記憶")),
+      res(ln("LayerNorm", "evidence_layers.{j}.feedforward_norm", O), ffn("evidence_layers.{j}.feedforward", ".0", ".3", O)),
+    ]),
+    op("問題欄位", { kind: "mm", shape: Q, sub: "問題投影 + 選項摘要（依問題加權）+ 最後一個 token + 題型",
+      w: [["question_projection.weight", [W, H]], ["option_summary_norm.weight", [W]], ["option_summary_norm.bias", [W]],
+        ["global_projection.weight", [W, H]], ["type_embedding.weight", [3, W]]] }),
+    grp("Field Decoder Layer", { kind: "layer", shape: Q, repeat: N, rvar: "k", sub: "問題彼此對照，再回頭讀輸入" }, [
+      res(ln("LayerNorm", "layers.{k}.norm1", Q), mha("Self-Attention（MHA）", "layers.{k}.self_attn", Q, "問題之間")),
+      res(ln("LayerNorm", "layers.{k}.norm2", Q), mha("Cross-Attention", "layers.{k}.multihead_attn", Q, "問題 → 記憶")),
+      res(ln("LayerNorm", "layers.{k}.norm3", Q), ffn("layers.{k}.linear", "1", "2", Q)),
+    ]),
+    par([
+      { label: "問題", c: [ln("LayerNorm", "field_norm", Q)] },
+      { label: "選項", c: [ln("LayerNorm", "option_norm", O)] },
+    ]),
+    par([
+      { label: "joint 分數", c: [
+        op("cosine × scale", { kind: "ew", shape: [B, "O"], sub: "問題欄位和選項的 cosine", w: [["joint_logit_scale", []]] }),
+        op("residual scorer", { kind: "mlp", shape: [B, "O"], sub: `[f, o, f⊙o, |f−o|] ${4 * W} → ${W} → GELU → 1`,
+          w: [["residual_scorer.0.weight", [W, 4 * W]], ["residual_scorer.0.bias", [W]], ["residual_scorer.3.weight", [1, W]], ["residual_scorer.3.bias", [1]]] }),
+      ] },
+      { label: "先驗分數", c: [op("選項詞 · 問題 cosine × scale", { kind: "ew", shape: [B, "O"], sub: "不經過 head 的 transformer", w: [["prior_logit_scale", []]] })] },
+    ]),
+    op("先驗 + σ(gate) × joint", { kind: "ew", shape: [B, "O"], w: [["residual_gate", []]] }),
+  ]);
+}

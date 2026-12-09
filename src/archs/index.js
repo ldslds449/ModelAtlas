@@ -35,7 +35,8 @@ import minimax from "./minimax.js";
 import inkling from "./inkling.js";
 import draftReference from "./draftReference.js";
 import { mistralWeights } from "./mistralWeights.js";
-import { renamePaths } from "../lib/graph/ir.js";
+import { renamePaths, op } from "../lib/graph/ir.js";
+import { jointSchemaHead } from "../lib/graph/blocks.js";
 
 export const ARCHS = [qwen4, qwenHybrid, gpt2, bert, lfm, nemotron, deepseek4, hyv4, gemma4, t5, classicDecoder, step, mimo, kdaHybrid, minimax, inkling, draftReference, decoder];
 export const archOf = s => ARCHS.find(a => a.id === s.family) || decoder;
@@ -54,7 +55,18 @@ export function toSpec(cfg) {
   const ctx = { mt, arch, warnings: [] };
   const s = A.spec(c, cfg, ctx);
   Object.assign(s, { family: A.id, arch, mt, warnings: ctx.warnings, cfgType: cfg.model_type || mt, dtype: configDtype(cfg), qm: quantKind(cfg.quantization_config || c.quantization_config || cfg.compression_config) });
+  // Cloudflare Clef：joint_head_config.json（模型檔把它放進 config）→ 用 Joint Schema Head 取代 LM Head
+  if (cfg.joint_head_config) s.joint = { ...cfg.joint_head_config };
   return withVision(s, cfg);
+}
+/** 把 LM Head 和 logits 換成 Joint Schema Head（lm_head.weight 保留，用來查選項詞向量） */
+function swapJointHead(g, s) {
+  const i = g.c.findIndex(n => n.label === "LM Head");
+  if (i < 0) return;
+  const x = ["B", "T", s.H], lmPath = g.c[i].w?.[0]?.[0] || null;   // 共用 embedding 時不另外算權重
+  const end = g.c[i + 1]?.label === "logits" ? i + 2 : i + 1;
+  g.c.splice(i, end - i, jointSchemaHead(s, x, s.joint, { lmPath }),
+    op("每個選項一個 logit", { kind: "io", shape: ["B", "O"], sub: "同一題的選項各自做 softmax → 機率" }));
 }
 export function buildGraph(s) {
   const g = archOf(s).build(s);
@@ -62,6 +74,7 @@ export function buildGraph(s) {
     if (p.startsWith("model.")) return s.lmPrefix + p.slice(6);
     return p === "lm_head.weight" && s.lmPrefix.startsWith("language_model.") ? "language_model.lm_head.weight" : p;
   });
+  if (s.joint) swapJointHead(g, s);
   if (s.vis) addVision(g, s);
   if (s.mt === "mistral_large4_text") renamePaths(g, mistralWeights);
   return g;

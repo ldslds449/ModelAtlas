@@ -51,6 +51,7 @@ export const FAMILIES = [
   { id: "starcoder", title: "StarCoder" },
   { id: "step", title: "StepFun" },
   { id: "mimo", title: "MiMo" },
+  { id: "clef", title: "Cloudflare Clef" },
   { id: "draft", title: "草稿模型" },
 ];
 const FAMILY_IDS = new Set(FAMILIES.map(g => g.id));
