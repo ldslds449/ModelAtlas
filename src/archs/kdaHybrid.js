@@ -68,7 +68,7 @@ export default {
       mla: { qRank: c.q_lora_rank, kvRank: c.kv_lora_rank, nope: c.qk_nope_head_dim,
         rotary: c.qk_rope_head_dim, value: c.v_head_dim },
       delta: { heads: d.num_heads, dim: d.head_dim, kernel: d.short_conv_kernel_size, fullGate: d.use_full_rank_gate },
-      dsa: { heads: ix.index_num_heads ?? ix.index_n_heads, width: ix.index_head_dim, topk: ix.index_topk, pool: c.index_kpool },
+      dsa: { heads: ix.index_num_heads ?? ix.index_n_heads, width: ix.index_head_dim, topk: ix.index_topk, pool: c.index_kpool, tail: c.index_kpool_always_select_tail ?? true },
       moe: { E: c.n_routed_experts ?? c.num_experts, I: c.moe_intermediate_size,
         k: c.num_experts_per_tok ?? c.num_experts_per_token,
         sharedI: (c.n_shared_experts ?? c.num_shared_experts) * c.moe_intermediate_size,

@@ -49,7 +49,7 @@ export function quantInfo(cfg) {
   } else if (m === "mxfp4") {
     q.bits = 4; q.short = "MXFP4"; q.label = "MXFP4 · block 32"; q.bpw = 4 + 8 / 32;
     q.rows.push(["方法", "MXFP4（OCP microscaling）"], ["權重", "FP4 E2M1，每 32 個共用一個 E8M0 scale"]);
-  } else if (m === "modelopt" && qc.quant_algo === "NVFP4") {
+  } else if ((m === "modelopt" && qc.quant_algo === "NVFP4") || (m === "modelopt_fp4" && /NVFP4/.test(qc.quant_algo || ""))) {   // modelopt_fp4：LiLiCorr 草稿（W4A16_NVFP4）
     q.bits = 4; q.short = "NVFP4"; q.label = "ModelOpt NVFP4 · block 16"; q.bpw = 4 + 8 / 16;
     q.rows.push(["方法", "ModelOpt NVFP4"], ["權重", "FP4 E2M1，每 16 個共用一個 FP8 scale"]);
   } else if (m === "compressed-tensors" || qc.config_groups) {
@@ -92,14 +92,14 @@ export function quantizable(name, shape, q) {
   if (q.method === "modelopt" && q.short === "NVFP4" && name.startsWith("model.llm."))
     return /\.experts\.(w13|w2)_weight$/.test(name);
   if (NEVER.test(name)) return false;
-  if (q.skip.some(s => name.includes(s.replace(/^re:/, "").replace(/\.\*$/, "")))) return false;
+  if (q.skip.some(s => name.includes(s.replace(/^re:/, "").replace(/\.\*$/, "").replace(/^\*|\*$/g, "")))) return false;
   return true;
 }
 
 /* safetensors 裡的「附屬」tensor：scale、zero point、索引…，歸給同一個模組的權重 */
 const AUX = [
   [/\.(qzeros|scales|g_idx)$/, n => n.replace(/\.(qzeros|scales|g_idx)$/, ".weight")],
-  [/\.weight_(scale|scale_inv|zero_point|g_idx|shape|global_scale)$/, n => n.replace(/_(scale|scale_inv|zero_point|g_idx|shape|global_scale)$/, "")],
+  [/\.weight_(scale|scale_2|scale_inv|zero_point|g_idx|shape|global_scale)$/, n => n.replace(/_(scale|scale_2|scale_inv|zero_point|g_idx|shape|global_scale)$/, "")],
   [/\.experts\.(gate_up_proj|down_proj)_(scale_inv|activation_scale)$/, n => n.replace(/_(scale_inv|activation_scale)$/, "")],   // Qwen3-VL-MoE、Mistral-Small-4 FP8 的疊合 experts
   [/\.experts\.(w13|w2)_weight_(scale|amax|outer_scale_denominator)$/, n => n.replace(/_(scale|amax|outer_scale_denominator)$/, "")],
   [/\.(scale|qscale_weight)$/, n => n.replace(/\.(scale|qscale_weight)$/, ".weight")],
@@ -137,9 +137,10 @@ function unpack(t, q) {
 export function logicalize(tensors, q, expected = new Map(), tied = false) {
   const out = new Map(), aux = [];
   const storedNames = new Set(tensors.map(t => t.name));
-  const draftLayers = new Set(tensors.map(t => /^(model\.layers\.\d+)\.eh_proj\.weight$/.exec(t.name)?.[1]).filter(Boolean));
+  // MTP 層（有 eh_proj 的那一層）加上 mtp. 前綴，不算進主模型；GLM-5.3-Flash 這類多模態模型在 model.language_model. 底下
+  const draftLayers = new Set(tensors.map(t => /^(model\.(?:language_model\.)?layers\.\d+)\.eh_proj\.weight$/.exec(t.name)?.[1]).filter(Boolean));
   for (const tensor of tensors) {
-    const layer = /^(model\.layers\.\d+)\./.exec(tensor.name)?.[1];
+    const layer = /^(model\.(?:language_model\.)?layers\.\d+)\./.exec(tensor.name)?.[1];
     const t = draftLayers.has(layer) ? { ...tensor, name: "mtp." + tensor.name } : tensor;
     const a = !expected.has(t.name) && AUX.find(([re, owner]) => re.test(t.name)
       && (!/\.(scale|qscale_weight)$/.test(t.name) || storedNames.has(owner(t.name))));

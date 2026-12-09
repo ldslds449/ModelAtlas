@@ -1,0 +1,12 @@
+{
+  "id": "ModelAtlas/LiLiCorr",
+  "family": "draft",
+  "order": 5.5,
+  "sources": [
+    "https://arxiv.org/abs/2608.20530"
+  ],
+  "config": {
+    "model_type": "draft_reference",
+    "draft_method": "lilicorr"
+  }
+}

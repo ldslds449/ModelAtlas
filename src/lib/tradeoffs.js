@@ -129,6 +129,11 @@ export const TRADEOFFS = {
     pros: ["一次 forward 就有答案和每個選項的機率，延遲固定，可以直接當信心度設門檻。", "head 只有一個 255 × hidden 的矩陣，幾乎不增加參數；選項寫在 prompt 裡，換選項不用重新訓練。", "雙向 full attention 讓前面的文字也能參考後面的選項。"],
     cons: ["一次只能答一題，多題要多次 forward（Joint Schema Head 可以一次答完、題目互相參考）。", "最多 255 個選項，每個選項都要寫進 prompt。", "雙向 attention 讓 prompt 不能用一般的 KV cache 逐段延伸，也不能接著生成文字。"],
   },
+  "kpool-indexer": {
+    vs: "DeepSeek Sparse Attention 的逐 token lightning indexer",
+    pros: ["索引 key 的記憶體和打分計算都變成 1/P，context 越長省越多。", "learned gate 讓組裡重要的 token 在 pooled key 裡佔比較大，比直接平均保留更多資訊。", "未滿的尾巴直接選入，最近的 token 不會漏掉。"],
+    cons: ["以組為單位選擇：一組只要有一個重要 token，其他 P−1 個也一起佔掉預算。", "重要 token 剛好落在組的邊界、被平均稀釋時，可能整組都沒被選到。", "要另外維護「還沒湊滿的尾巴」和壓縮後的 key，推論框架的實作比較複雜。"],
+  },
   lmhead: {
     pros: ["一次就替詞表裡所有 token 打分，取樣、beam search 都直接用", "和 embedding 共用權重時不增加參數"],
     cons: ["詞表很大時是一個很寬的矩陣乘法，在小模型裡佔不少計算和記憶體", "訓練時 logits 的大小是 序列長度 × 詞表，很吃 activation 記憶體"],
@@ -274,6 +279,11 @@ export const TRADEOFFS = {
     vs: "固定驗證長度的平行草稿",
     pros: ["逐步修正補回候選相依性，信心排程可減少無效驗證。"],
     cons: ["修正頭有序列延遲，排程效果也取決於信心估計。"],
+  },
+  "lilicorr": {
+    vs: "DFlash（各位置直接取 top-1）；DFlash 2 的低秩路徑選擇器",
+    pros: ["接受長度比原本的 DFlash 多 7%～19%，head 只佔每個區塊約 3% 的延遲。", "配對分數一次批次算完，不用列舉指數多種組合，只剩便宜的 greedy 要逐步做。"],
+    cons: ["只看相鄰位置的配對，更遠的前後依賴要靠骨幹和 greedy 路徑間接處理。", "要和骨幹一起訓練，推論框架也要支援 LiLiCorr head。"],
   },
   "eagle1": {
     vs: "獨立小語言模型",

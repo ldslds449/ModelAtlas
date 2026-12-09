@@ -34,12 +34,13 @@ import kdaHybrid from "./kdaHybrid.js";
 import minimax from "./minimax.js";
 import inkling from "./inkling.js";
 import ergo from "./ergo.js";
+import draft from "./draft.js";
 import draftReference from "./draftReference.js";
 import { mistralWeights } from "./mistralWeights.js";
 import { renamePaths, op } from "../lib/graph/ir.js";
 import { jointSchemaHead } from "../lib/graph/blocks.js";
 
-export const ARCHS = [qwen4, qwenHybrid, gpt2, bert, lfm, nemotron, deepseek4, hyv4, gemma4, t5, classicDecoder, step, mimo, kdaHybrid, minimax, inkling, ergo, draftReference, decoder];
+export const ARCHS = [draft, qwen4, qwenHybrid, gpt2, bert, lfm, nemotron, deepseek4, hyv4, gemma4, t5, classicDecoder, step, mimo, kdaHybrid, minimax, inkling, ergo, draftReference, decoder];
 export const archOf = s => ARCHS.find(a => a.id === s.family) || decoder;
 
 /** 量化方法的簡稱（術語「這個模型用到」用）：gptq、awq、nf4、fp4、int8（bitsandbytes）、fp8、mxfp4、compressed-tensors…；沒有量化是 null */

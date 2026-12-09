@@ -174,11 +174,13 @@ export function mlaGrp(s, x, path, options = {}) {
   ]);
 }
 
-function sparseIndexer(s, x, path, { heads, width, topk, reuse, inputNorm, pool }) {
+function sparseIndexer(s, x, path, { heads, width, topk, reuse, inputNorm, pool, tail }) {
   const [B,T,H] = x, qWidth = inputNorm ? H : s.mla.qRank;
   const top = [B,T,`min(T,${topk})`], norm = { norm: "layer", eps: 1e-6 };
   if (reuse) return op("沿用較早層的 token 索引", { kind: "sh", shape: top });
-  return grp("Sparse Attention Indexer", { kind: "attn", shape: top }, [
+  const G = pool ? `T/${pool}` : T;
+  return grp(pool ? "Block-pooled Lightning Indexer" : "Sparse Attention Indexer", { kind: "attn", shape: top,
+    sub: pool ? `${heads} heads × ${width} 維 · 每 ${pool} 個 token 併成 1 個 key · 選 ${topk / pool} 組 = ${topk} token` : `${heads} heads × ${width} 維 · 選 ${topk} token` }, [
     par([
       { label: "Q", c: [inputNorm && normGrp(norm, "Query LayerNorm", path + ".q_input_norm", x),
         lin("wq_b", path + ".wq_b", qWidth, heads * width, [B,T,qWidth], false),
@@ -186,12 +188,15 @@ function sparseIndexer(s, x, path, { heads, width, topk, reuse, inputNorm, pool 
           w: [[path + ".softmax_scaling.scale", [heads]], [path + ".softmax_scaling.bias", [heads]]] })] },
       { label: "K", c: [lin("wk", path + ".wk", H, width, x, false),
         normGrp(norm, "Key LayerNorm", path + ".k_norm", [B,T,width])] },
+      pool && { label: "Pool gate", c: [op("index_kpool_compress_gate", { kind: "mm", shape: [B,T,width], sub: `Linear ${H} → ${width}：每個 token 每一維的權重`,
+        w: [[path + ".index_kpool_compress_gate", [width,H]]] })] },
       { label: "權重", c: [lin("weights_proj", path + ".weights_proj", H, heads, x, false)] },
-    ]),
-    pool && op("分組壓縮索引 key", { kind: "mm", shape: [B,`T/${pool}`,width],
-      w: [[path + ".index_kpool_compress_ape", [pool,width]], [path + ".index_kpool_compress_gate", [width,H]]] }),
-    op("計算索引分數並沿 head 加權相加", { kind: "mm", shape: [B,T,pool ? `T/${pool}` : T] }),
-    op("選出 causal top-k token", { kind: "sh", shape: top }),
+    ].filter(Boolean)),
+    pool && op(`每 ${pool} 個 token 加權平均成 1 個 key`, { kind: "ew", shape: [B,G,width],
+      sub: `組內 softmax(gate + 組內位置 bias)，逐維加權`, w: [[path + ".index_kpool_compress_ape", [pool,width]]] }),
+    op(pool ? "Σ_h w_h · ReLU(q_h · k̄)" : "計算索引分數並沿 head 加權相加", { kind: "mm", shape: [B,T,G], sub: pool ? "每個 query 對每一組打分" : undefined }),
+    op(pool ? `選 top-${topk / pool} 組 → 展開成 ${topk} 個 token` : "選出 causal top-k token", { kind: "sh", shape: top,
+      sub: pool && tail ? `還沒湊滿 ${pool} 個的最後一組不打分，直接加選（最多再多 ${pool - 1} 個）` : undefined }),
   ]);
 }
 

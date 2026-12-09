@@ -6,6 +6,10 @@
   "sources": [
     "https://huggingface.co/zai-org/GLM-5.3-Flash/blob/46a050bec13002ad29ee795c16e61cf4fa3c4a9c/config.json"
   ],
+  "expect": {
+    "params": 313890438974,
+    "from": "header"
+  },
   "config": {
     "architectures": [
       "Glm5NextForConditionalGeneration"
@@ -20,7 +24,7 @@
         154829
       ],
       "first_k_dense_replace": 3,
-      "hc_eps": 0.000001,
+      "hc_eps": 1e-06,
       "hc_mult": 4,
       "hc_sinkhorn_iters": 20,
       "head_dim": 0,
@@ -254,7 +258,7 @@
       "qk_head_dim": 256,
       "qk_nope_head_dim": 256,
       "qk_rope_head_dim": 0,
-      "rms_norm_eps": 0.00001,
+      "rms_norm_eps": 1e-05,
       "routed_scaling_factor": 2.5,
       "router_aux_loss_coef": 0.001,
       "scoring_func": "sigmoid",
@@ -281,7 +285,7 @@
       "out_hidden_size": 4096,
       "patch_size": 14,
       "projection_intermediate_size": 10240,
-      "rms_norm_eps": 0.00001,
+      "rms_norm_eps": 1e-05,
       "spatial_merge_size": 2,
       "swiglu_limit": 10,
       "temporal_patch_size": 2

@@ -117,7 +117,7 @@ export function modelErrors(m, file) {
   if (!FAMILY_IDS.has(m.family)) e.push(`family 要是 ${[...FAMILY_IDS].join(" / ")}（新系列先加到 FAMILIES），現在是「${m.family}」`);
   if (m.modalities != null && !(Array.isArray(m.modalities) && m.modalities.every(x => x in MODALITY))) e.push(`modalities 要是 ${Object.keys(MODALITY).join(" / ")} 的陣列`);
   if (!m.config || typeof m.config !== "object") e.push("沒有 config");
-  else if (!m.config.model_type) e.push("config 沒有 model_type");
+  else if (!m.config.model_type && !m.config.speculators_config) e.push("config 沒有 model_type");   // speculators 格式的草稿模型只有 architectures
   if (m.trace != null && typeof m.trace !== "boolean") e.push("trace 要是 true / false");
   if (m.expect && !(Number.isInteger(m.expect.params) && m.expect.params > 0)) e.push("expect.params 要是正整數");
   if (m.sources && !Array.isArray(m.sources)) e.push("sources 要是陣列");

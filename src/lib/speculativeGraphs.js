@@ -68,6 +68,18 @@ export const speculativeGraphs = {
     ],
     links: [[[0,0],[1,0]],[[0,0]],[[0,0],[0,1]],[[0,0],[1,0]],[[0,0]]],
   },
+  "lilicorr": {
+    title: "LiLiCorr",
+    caption: "DFlash 骨幹一次給出每個位置的候選。LiLiCorr head 把所有位置的 top-K 候選一起處理，替每個候選算出 in / out 向量；前一個位置的 out 和下一個位置的 in 越像，兩個候選越搭，再用 greedy 走出最連貫的一條。",
+    rows: [
+      ["目標模型多層 hidden","已知 token ＋遮罩位置"],
+      ["DFlash 骨幹（動態卷積 + 區塊內雙向 attention）"],
+      ["LM head → 各位置 top-K 候選"],
+      ["LiLiCorr head：候選一起過 2 層 transformer → in / out 向量"],
+      ["相鄰位置 cos(out, in) 配對 → greedy 路徑"],
+      ["目標模型驗證這條路徑"],
+    ],
+  },
   "eagle1": {
     title: "EAGLE-1",
     caption: "草稿器預測下一個特徵。每個分支都將已選 token 的 embedding 和對應特徵送進後續草稿步驟。",
