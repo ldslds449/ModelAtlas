@@ -109,8 +109,10 @@ export function dimsOf(s){
  * 不算進主模型的權重：視覺編碼器（純文字模型才排除）和 MTP。
  * MTP 有兩種存法：mtp.*，或像 DeepSeek-V3 那樣接在語言模型最後一層後面（model.layers.{num_hidden_layers}.*）。
  */
+/** checkpoint 裡有、但模型用不到的權重（例如 Clef-Omni 留著 Qwen3-Omni 的 talker、code2wav） */
+export const isUnusedTensor = (name, s) => !!s?.unused?.some(p => name.startsWith(p));
 export function isExtraTensor(name, s, { vision = !s?.vis } = {}) {
-  if (isMtp(name) || /^model\.dfly_layers\./.test(name)) return true;   // MTP、HY4 的 DFly2 草稿器
+  if (isMtp(name) || /^model\.dfly_layers\./.test(name) || isUnusedTensor(name, s)) return true;   // MTP、HY4 的 DFly2 草稿器、不使用的權重
   if (isVision(name)) return vision;
   const m = !/visual|vision/.test(name) && /(?:^|\.)(?:model|language_model)\.layers\.(\d+)\./.exec(name);
   return !!(m && s?.L && +m[1] >= s.L);
@@ -122,7 +124,7 @@ export function moeStats(s, list) {
   let experts = 0, shared = 0, router = 0, total = 0, lookup = 0;
   for (const t of list) {
     const n = prod(t.shape); total += n;
-    if (isExtraTensor(t.name, s, { vision: true }) || /^(audio_encoder|speech_embeddings)\./.test(t.name)) { total -= n; continue; }
+    if (isExtraTensor(t.name, s, { vision: true }) || /^(audio_encoder|speech_embeddings)\.|(^|\.)audio_tower\./.test(t.name)) { total -= n; continue; }
     if (isExpert(t.name)) experts += n;
     else if (/share[d]?_expert/.test(t.name)) shared += n;
     else if (/\.(gate|router)\.weight$|block_sparse_moe\.gate/.test(t.name)) router += n;

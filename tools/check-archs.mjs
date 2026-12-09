@@ -24,6 +24,7 @@ import { fileURLToPath } from "node:url";
 import { loadModels } from "./models.mjs";
 import { toSpec, buildGraph, paramsOf, expectedTensors } from "../src/lib/model.js";
 import { compareTensors, isMtp } from "../src/lib/verify.js";
+import { isUnusedTensor } from "../src/lib/summary.js";
 import { validateGraph } from "../src/lib/graph/ir.js";
 import { quantInfo, logicalize } from "../src/lib/quant.js";
 import { TERMS, TERM_BY_ID } from "../src/lib/glossary.js";
@@ -101,7 +102,9 @@ function check(id, cfg, header, expect = null) {
 
   if (header) {
     const q = quantInfo(cfg);
-    const L = logicalize(header, q, new Map(exp.map(t => [t.name, t.shape])), s.tie);
+    const all = logicalize(header, q, new Map(exp.map(t => [t.name, t.shape])), s.tie);
+    const L = all.filter(t => !isUnusedTensor(t.name, s)), unused = all.length - L.length;
+    if (unused) info.push(C.dim(`header 另有 ${unused} 個模型不使用的權重（${s.unused.join("、")}），不列入比對`));
     const { miss, extra, bad } = compareTensors(exp, L);
     const hp = L.filter(t => !isMtp(t.name)).reduce((a, t) => a + prod(t.shape), 0), d = Math.abs(hp - total) / hp;
     info.push(`header：${header.length} 個 tensor → ${L.length} 個邏輯權重${q ? `（${q.label}）` : ""}，${fmt(hp)} 參數`);

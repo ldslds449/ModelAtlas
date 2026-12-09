@@ -18,7 +18,7 @@ CFG_DEFAULTS.qwen2_vl_vision = CFG_DEFAULTS.qwen2_vl;
 CFG_DEFAULTS.qwen2_5_vl_vision = CFG_DEFAULTS.qwen2_5_vl;
 export const withDefaults = c => c ? {...(CFG_DEFAULTS[c.model_type]||{}), ...c} : c;
 /* 多模態模型裡的語言模型 → 對應的純文字模板 */
-export const TEXT_TYPE = {qwen2_vl:"qwen2",qwen2_vl_text:"qwen2",qwen2_5_vl:"qwen2",qwen2_5_vl_text:"qwen2",qwen3_vl:"qwen3",qwen3_vl_text:"qwen3",qwen3_vl_moe:"qwen3_moe",qwen3_vl_moe_text:"qwen3_moe",gemma3_text:"gemma3",mistral3:"mistral",llava:"llama"};
+export const TEXT_TYPE = {qwen2_vl:"qwen2",qwen2_vl_text:"qwen2",qwen2_5_vl:"qwen2",qwen2_5_vl_text:"qwen2",qwen3_vl:"qwen3",qwen3_vl_text:"qwen3",qwen3_vl_moe:"qwen3_moe",qwen3_vl_moe_text:"qwen3_moe",qwen3_omni_moe_text:"qwen3_moe",gemma3_text:"gemma3",mistral3:"mistral",llava:"llama"};
 
 /** 多模態模型：把 text_config 合併到最外層，回傳 {c, mt}（mt 已轉成純文字模板的 model_type） */
 export function mergeText(cfg) {

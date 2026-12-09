@@ -1793,9 +1793,10 @@ export const TERMS = [
     id: "audio-encoder", name: "Audio Encoder", abbr: "Whisper-style", cat: "多模態", diagram: "audio",
     aliases: ["Audio Encoder", "audio encoder", "Mel spectrogram", "梅爾頻譜", "Whisper"],
     summary: "把聲音轉成梅爾頻譜（像一張時間 × 頻率的圖），再用 Transformer encoder 轉成語言模型能讀的向量。",
-    what: "聲音每秒有 16000 個取樣點，直接送進模型太長。先每 10 毫秒算一次各頻段的能量，得到 80 或 128 個頻段的梅爾頻譜；再用兩層卷積把時間解析度降一半，送進 Whisper 式的 Transformer encoder。輸出大約每秒 25–50 個向量，通常再合併或池化，經過 projector 後放進語言模型的序列中，和圖片佔位 token 的做法相同。Qwen2-Audio、Qwen2.5-Omni 等都是這個架構。",
+    what: "聲音每秒有 16000 個取樣點，直接送進模型太長。先每 10 毫秒算一次各頻段的能量，得到 80 或 128 個頻段的梅爾頻譜；再用兩層卷積把時間解析度降一半，送進 Whisper 式的 Transformer encoder。輸出大約每秒 25–50 個向量；Qwen3-Omni 改用三層 stride 2 的卷積，時間縮成 1/8，約每秒 12.5 個向量，序列更短。輸出向量通常再合併或池化，經過 projector 後放進語言模型的序列中，和圖片佔位 token 的做法相同。Qwen2-Audio、Qwen2.5-Omni 等都是這個架構。",
     formula: ["波形（16 kHz）→ 梅爾頻譜（每 10 ms 一格）→ Conv ×2 → Transformer encoder → projector"],
-    applies: s => !!s.vis?.audio, find: null,
+    applies: s => !!s.vis?.audio, find: /^Audio Encoder Layer$/,
+    params: s => { const a = s.vis.audio; return a.d_model ? [["梅爾頻段", a.num_mel_bins], ["下採樣", `3 層 Conv2d（stride 2），${a.downsample_hidden_size} channels，時間縮成 1/8`], ["encoder", `${a.encoder_layers} 層 · hidden ${a.d_model} · ${a.encoder_attention_heads} heads`], ["attention 視窗", `${a.n_window_infer} 幀`], ["輸出維度", a.output_dim]] : [["encoder", `${a.num_hidden_layers} 層 · hidden ${a.hidden_size}`]]; },
     related: ["vit", "projector", "early-fusion"],
   },
   {
@@ -1981,7 +1982,7 @@ export function applies(t, s) { if (!s) return false; try { return !!t.applies(s
 const NODE_TERMS = [
   [/^Lightning Attention$/, ["lightning"]],
   [/^(?:Vision )?Cross-Attention$/, ["cross-attention"]], [/ALiBi/, ["alibi"]],
-  [/^Joint Schema Head$|^Evidence Routing$|^Field Decoder Layer$/, ["joint-schema-head"]],
+  [/^Joint Schema Head$|^Evidence Routing$|^Field Decoder Layer$/, ["joint-schema-head"]], [/^Audio Encoder Layer$/, ["audio-encoder"]],
   [/^Sparse Attention Indexer$/, ["dsa"]], [/^Kimi Delta Attention$/, ["kda"]], [/^Engram$/, ["engram"]],
   [/^Multi-head Latent Attention$/, ["mla"]],
   [/^Hybrid Sparse Attention$|^KV Compressor$|^Compressed Sparse Indexer$/, ["compressed-attn"]],

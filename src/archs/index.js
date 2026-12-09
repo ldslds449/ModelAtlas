@@ -48,7 +48,14 @@ function quantKind(qc) {
   if (m === "bitsandbytes" || m === "bnb" || qc.load_in_4bit || qc.load_in_8bit) return qc.load_in_4bit || qc._load_in_4bit ? String(qc.bnb_4bit_quant_type || "nf4").toLowerCase() : "int8";
   return m || null;
 }
+/** Qwen3-Omni：只畫 thinker（文字 + 視覺 + 音訊），talker 和 code2wav（語音輸出）不畫 */
+function flattenThinker(cfg) {
+  if (!cfg.thinker_config) return cfg;
+  const { thinker_config: t, talker_config, code2wav_config, ...top } = cfg;
+  return { ...t, ...top, model_type: cfg.model_type, unused: talker_config || code2wav_config || cfg.enable_audio_output ? ["talker.", "code2wav."] : null };
+}
 export function toSpec(cfg) {
+  cfg = flattenThinker(cfg);
   const { c, mt } = mergeText(cfg);
   const arch = (cfg.architectures || [])[0] || mt || "unknown";
   const A = ARCHS.find(a => a.match ? a.match(mt, c, cfg) : (a.modelTypes || []).includes(mt));
@@ -57,6 +64,7 @@ export function toSpec(cfg) {
   Object.assign(s, { family: A.id, arch, mt, warnings: ctx.warnings, cfgType: cfg.model_type || mt, dtype: configDtype(cfg), qm: quantKind(cfg.quantization_config || c.quantization_config || cfg.compression_config) });
   // Cloudflare Clef：joint_head_config.json（模型檔把它放進 config）→ 用 Joint Schema Head 取代 LM Head
   if (cfg.joint_head_config) s.joint = { ...cfg.joint_head_config };
+  if (cfg.unused) s.unused = cfg.unused;
   return withVision(s, cfg);
 }
 /** 把 LM Head 和 logits 換成 Joint Schema Head（lm_head.weight 保留，用來查選項詞向量） */
@@ -72,6 +80,7 @@ export function buildGraph(s) {
   const g = archOf(s).build(s);
   if (s.lmPrefix) renamePaths(g, p => {
     if (p.startsWith("model.")) return s.lmPrefix + p.slice(6);
+    if (p === "lm_head.weight" && s.lmHead) return s.lmHead;
     return p === "lm_head.weight" && s.lmPrefix.startsWith("language_model.") ? "language_model.lm_head.weight" : p;
   });
   if (s.joint) swapJointHead(g, s);

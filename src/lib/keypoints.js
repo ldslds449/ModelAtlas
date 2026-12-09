@@ -46,6 +46,8 @@ export function keyPoints(s, graph, cfg = null, tensors = null){
   if (v){
     if (v.kind==="qwen") P.infer.push(k("vis", `視覺：${v.name}，${v.depth} 層、hidden ${v.D}；動態解析度，每 ${v.ms}×${v.ms} 個 ${v.p}px patch 合併成 1 個 token（一張 448×448 的圖 ≈ ${Math.round((448/v.p)**2/(v.ms*v.ms))} 個 token）。`));
     else P.infer.push(k("vis", `視覺：${v.name}，${v.depth} 層、hidden ${v.D}；固定 ${v.S}×${v.S}，每張圖 ${v.proj==="gemma3"?v.mmTokens:v.N} 個 token。`));
+    const au = v.audio;
+    if (au?.d_model) P.infer.push(k("vis", `音訊：Whisper 式 encoder ${au.encoder_layers} 層、hidden ${au.d_model}；3 層 stride 2 的卷積把時間縮成 1/8，每秒約 12.5 個 token（1 分鐘的聲音 ≈ 750 個）。`));
   }
 
   // 訓練：記憶體估算
