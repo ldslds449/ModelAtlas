@@ -238,7 +238,7 @@ export const COMPARISONS = [
     ],
   },
   {
-    id: "sampling-methods", title: "取樣方法：greedy、temperature、top-k、top-p、min-p…", cat: "推論與服務", diagram: "cmp-sampling",
+    id: "sampling-methods", title: "取樣方法：greedy、temperature、top-k、top-p、min-p、DRY、structured outputs…", cat: "推論與服務", diagram: "cmp-sampling",
     intro: "模型每一步輸出所有 token 的機率，取樣方法決定怎麼從中挑出下一個 token。這些設定只改最後的機率分布，不影響模型本身，通常會組合使用（例如 temperature + top-p）。",
     cols: ["怎麼挑", "候選數", "參數", "適合", "常見設定"],
     rows: [
@@ -248,6 +248,12 @@ export const COMPARISONS = [
       { term: "top-p", cells: ["留下累積機率到 $p$ 的最小集合", "隨分布變化", "$p$", "最常用的設定", "0.9–0.95"] },
       { term: "min-p", cells: ["只留機率 ≥ 最高者 × $p$ 的 token", "隨最高機率變化", "$p$", "高 temperature 時仍保持通順", "0.05–0.1"] },
       { term: "rep-penalty", cells: ["降低出現過的 token 的 logit", "全部（只改分布）", "倍率或扣分", "減少重複", "repetition 1.05–1.2"] },
+      { term: "typical-p", cells: ["留下意外程度最接近平均的 token", "隨分布變化", "$\\tau$（typical_p）", "長文避免平淡、重複", "0.2–0.95"] },
+      { term: "top-n-sigma", cells: ["只留 logit ≥ 最高分 − $n\\sigma$ 的 token", "隨 logits 變化，不受 temperature 影響", "$n$", "高 temperature 的推理", "$n$ = 1"] },
+      { term: "xtc", cells: ["有時剔除幾個最熱門的，只留其中最不熱門的一個", "少掉幾個熱門的", "門檻、觸發機率", "創作，避開老套用語", "門檻 0.1、機率 0.5"] },
+      { term: "dry", cells: ["壓低會延續前文重複片段的 token", "全部（只改分布）", "倍率、底數、允許長度", "長篇角色扮演、小說", "0.8 / 1.75 / 2"] },
+      { term: "mirostat", cells: ["依回饋調整門檻，讓意外程度接近目標", "每步變化", "目標 $\\tau$、學習率 $\\eta$", "長文維持穩定的風格", "$\\tau$ = 5、$\\eta$ = 0.1"] },
+      { term: "constrained-decoding", cells: ["遮掉不符合格式的 token", "只剩格式允許的", "JSON schema、文法", "工具呼叫、結構化輸出", "JSON schema"] },
       { term: "beam-search", cells: ["同時保留 $B$ 條機率最高的序列", "每步 $B$ 條", "$B$", "翻譯、摘要等短輸出", "$B$ = 4–5"] },
     ],
   },

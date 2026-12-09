@@ -631,7 +631,7 @@ export const INTRO = {
     uses: ["Transformers without Normalization（2025）的研究模型"],
   },
   greedy: {
-    plain: "最簡單的挑字方法：每次都選模型認為最可能的那個字。結果穩定、可重現，但就像每次都點同一道菜，寫長文時容易一直重複。",
+    plain: "模型每一步都會算出所有候選字的機率，最簡單的挑法就是每次都選最可能的那個字。這樣結果穩定、同樣的問題一定得到同樣的答案，但就像每次都點同一道菜，寫長文時容易一直重複同一句話，也不一定得到整體最好的句子。",
     uses: ["temperature = 0 的 API 呼叫", "分類、抽取、程式碼生成"],
   },
   temperature: {
@@ -639,20 +639,44 @@ export const INTRO = {
     uses: ["幾乎所有聊天和 API 的取樣設定", "推理模型通常建議 0.6 左右"],
   },
   "top-k": {
-    plain: "抽籤之前先把機率很低的候選拿掉，只留前 k 名，避免偶爾抽到完全不合理的字。",
+    plain: "照機率隨機挑字時，十幾萬個候選裡總有一些完全不合理的字，偶爾就會被抽中。top-k 像抽籤前先只留前 k 名，把排在後面的全部拿掉，避免抽到離譜的字。缺點是名額固定：模型很有把握時，前 k 名裡也可能混進不合理的字。",
     uses: ["Hugging Face generate 預設 k = 50", "Qwen、Gemma 建議設定裡常見 top-k = 20–64"],
   },
   "top-p": {
-    plain: "不固定留幾個候選，而是從最有可能的開始加，加到總機率夠高就停。模型很有把握時只留一兩個，不確定時留多一點。",
+    plain: "top-k 不管模型有沒有把握都留固定的名額。top-p 改成從最可能的開始往下加，加到總機率夠高（例如 90%）就停：模型很有把握時，可能一兩個就夠了；不確定時，就多留一些。候選數量會自己跟著情況調整，所以是最常見的設定。",
     uses: ["OpenAI、Anthropic 等 API 的 top_p 參數", "多數開源模型建議的取樣設定"],
   },
   "min-p": {
-    plain: "以第一名為基準，只留下機率不比第一名差太多的候選。第一名很突出時只剩少數選擇，大家差不多時就保留很多選擇。",
+    plain: "把 temperature 調高想讓回答更有變化時，top-p 會放進很多不通順的字。min-p 以第一名為基準，只留下機率不比第一名差太多的候選，例如至少要有第一名的十分之一。第一名很突出時只剩少數選擇，大家差不多時就保留很多選擇。",
     uses: ["llama.cpp、vLLM、SGLang 的 min_p 參數", "創意寫作常搭配較高的 temperature"],
   },
   "rep-penalty": {
-    plain: "模型有時會一直重複同一句話。重複懲罰讓已經用過的字分數變低，模型就比較會換個說法。",
+    plain: "模型有時會陷進迴圈，一直重複同一個詞或同一句話。重複懲罰像寫作文時提醒自己「這個詞剛才用過了」：把前文已經出現過的字分數調低，模型就比較會換個說法。懲罰太重也有副作用，人名、程式碼的變數名稱本來就該重複。",
     uses: ["OpenAI API 的 presence_penalty、frequency_penalty", "Hugging Face 的 repetition_penalty"],
+  },
+  "typical-p": {
+    plain: "人寫文章時，很少每個字都用最理所當然的那個，也很少用完全意想不到的字，大多落在「有點意外但合理」的範圍。如果每次都挑最可能的字，文章會很平淡、一直重複。typical sampling 照這個觀察挑字：只留下意外程度接近這一步平均值的候選，太理所當然的和太離譜的都拿掉。",
+    uses: ["Hugging Face generate 的 typical_p 參數", "llama.cpp、text-generation-webui 的 typical_p"],
+  },
+  "top-n-sigma": {
+    plain: "想讓回答多一點變化時會把 temperature 調高，但調高之後，原本機率很低的大量雜訊候選也一起被放大，top-p 一不小心就放進一堆怪字。top-nσ 觀察到真正合理的候選分數會明顯高出一截，於是用「比第一名低幾個標準差」當門檻，像考試只錄取和榜首差距不大的人，不管分數怎麼等比例調整，錄取名單都一樣。",
+    uses: ["llama.cpp 的 top-n-sigma", "推理模型在較高 temperature 下取樣"],
+  },
+  xtc: {
+    plain: "寫小說時，模型最愛用的往往是最老套的說法，例如「她的眼神閃過一絲……」。其他方法都在剔除機率低的怪字，XTC 反過來，偶爾把幾個最熱門的選擇拿掉，只留下其中最不熱門的一個，就像請作者別用第一個想到的詞，換個也合理但沒那麼常見的寫法。",
+    uses: ["text-generation-webui、llama.cpp、KoboldCpp 的 xtc_threshold、xtc_probability", "小說、角色扮演等創作"],
+  },
+  dry: {
+    plain: "長對話裡模型有時會整段打轉，每隔幾句就重複同樣的句子。一般的重複懲罰只看單字出現過沒有，連「的」和人名都一起被壓低。DRY 改成看片段：只有當下一個字會讓前文某一段重複再延長時才扣分，而且重複越長扣得越重，像只在你要背出整段一樣的台詞時才提醒你。",
+    uses: ["llama.cpp、text-generation-webui、KoboldCpp 的 dry_multiplier", "長篇角色扮演、小說"],
+  },
+  mirostat: {
+    plain: "用固定的 top-k 或 top-p 寫長文，常會出現兩種極端：越寫越保守，最後一直重複；或越寫越放開，最後語無倫次。Mirostat 像定速巡航，先設定想要的「驚奇程度」，每寫一個字就檢查剛才那個字有多意外，太意外就收緊、太平淡就放寬，讓整篇文章的風格維持穩定。",
+    uses: ["llama.cpp、Ollama 的 mirostat、mirostat_tau、mirostat_eta", "長篇寫作"],
+  },
+  "constrained-decoding": {
+    plain: "要讓程式讀模型的輸出（例如呼叫工具、填表格），格式一定要正確：少一個括號，程式就讀不了。只在 prompt 裡拜託模型「請輸出 JSON」，偶爾還是會出錯。constrained decoding 像只能選格子的答案卡：每一步先查格式規則，把不合規則的字全部遮掉，模型只能從合法的字裡挑，輸出就一定符合格式。",
+    uses: ["OpenAI、Anthropic 等 API 的 structured outputs、JSON mode", "vLLM、SGLang（XGrammar）、llama.cpp（GBNF 文法）、Outlines"],
   },
   "beam-search": {
     plain: "每一步只選眼前最好的字，不一定能得到最好的整句話。beam search 同時保留幾種最有希望的寫法，一路比較到最後，再挑整句機率最高的。",

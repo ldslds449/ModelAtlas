@@ -151,8 +151,14 @@ export const EVO = {
     E("top-k", null, "2018", "從全部 token 取樣偶爾選到離譜的字 → 只留最高的 $k$ 個"),
     E("top-p", null, "2019", "$k$ 固定，不會隨模型有沒有把握調整 → 留下累積機率到 $p$ 的最小集合（nucleus sampling）", true),
     E("rep-penalty", null, "2019", "長文仍會重複同樣的詞 → 降低出現過的 token 的分數（CTRL）"),
-    E("min-p", null, "2023–2024", "高 temperature 時 top-p 仍會放進很多不通順的 token → 門檻跟著最高機率調整"),
-  ], now: "temperature + top-p（常再加 top-k）最常見；推理模型常建議 temperature 0.6、top-p 0.95。" },
+    E("mirostat", null, "2020", "固定的 top-k / top-p 寫長文會越寫越無聊或越寫越亂 → 設定目標意外程度，用回饋調整門檻"),
+    E("typical-p", null, "2022", "人寫的字很少每個都是最可能的那個 → 只留意外程度接近平均的 token"),
+    E("constrained-decoding", null, "2023–2024", "工具呼叫、JSON 偶爾格式錯誤，程式讀不了 → 依 schema / 文法遮掉不合法的 token（Outlines、XGrammar、structured outputs）", true),
+    E("min-p", null, "2023–2024", "高 temperature 時 top-p 仍會放進很多不通順的 token → 門檻跟著最高機率調整", true),
+    E("dry", null, "2024", "單字的重複懲罰連常用字和人名一起壓低 → 只懲罰會延續重複片段的 token"),
+    E("xtc", null, "2024", "創作時總是用最老套的說法 → 偶爾剔除幾個最熱門的候選"),
+    E("top-n-sigma", null, "2024", "高 temperature 會把大量雜訊 token 一起放大 → 用 logits 的標準差當門檻，不受 temperature 影響"),
+  ], now: "temperature + top-p（常再加 top-k）最常見，推理模型常建議 temperature 0.6、top-p 0.95；本機推論常用 min-p，要給程式讀的輸出用 structured outputs。" },
 
   "moe-routing": { steps: [
     E("moe-router", "Softmax → top-k", "2017", "Sparsely-Gated MoE：softmax 打分後選最高的幾個，所有 expert 互相競爭", true),
