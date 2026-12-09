@@ -498,6 +498,10 @@ export const INTRO = {
     plain: "權重很好量化，activation 卻有幾個通道特別大，直接壓成 8-bit 會失真。SmoothQuant 的想法是「把難題分一半出去」：把 activation 那些大通道縮小，同時把對應的權重放大，輸出結果不變，但兩邊都變得容易量化，權重和 activation 都能用 INT8 計算。",
     uses: ["TensorRT-LLM、llm-compressor 的 W8A8 INT8 量化", "在不支援 FP8 的 GPU（A100）上加速推論"],
   },
+  hadamard: {
+    plain: "把 activation 壓成 4-bit 時，最大的那個數決定刻度的間距。大模型的 activation 偏偏有幾個通道特別大，一個 6.0 就讓 0.3、0.5 這些小數字全被捨成 0。Hadamard rotation 像是把一匙濃縮咖啡倒進一整壺水裡攪勻：先把向量「轉」一個角度，讓集中在一個通道的大數字平均分到所有通道，最大值變小、刻度變密；權重那邊反方向轉回來，算出的結果完全一樣。",
+    uses: ["QuaRot、SpinQuant：權重、activation、KV cache 都用 4-bit（W4A4KV4）", "QuIP#：權重壓到 2-bit 前先做隨機 Hadamard", "llm-compressor 的 SpinQuant / QuIP 轉換，以及 FP4（MXFP4、NVFP4）量化前的小區塊 Hadamard"],
+  },
   "gguf-legacy": {
     plain: "要在一般電腦的 CPU 上跑大模型，需要一種簡單又小的權重格式。llama.cpp 最早的做法很直接：每 32 個權重一組，記一個共同的縮放比例，每個權重只存 4 或 8 bit 的整數。格式簡單、還原很快，但同樣大小下誤差比後來的 K-quant 大。",
     uses: ["llama.cpp、Ollama 的 Q8_0（幾乎無損）", "早期 GGML / GGUF 模型的 Q4_0、Q5_0"],

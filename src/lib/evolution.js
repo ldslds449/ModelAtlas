@@ -95,6 +95,7 @@ export const EVO = {
     E("gguf-legacy", "GGUF Q4_0 → K-quant → I-quant", "2023–2024", "想在 CPU、Mac 上跑 → 簡單分組量化；再改成兩層 scale（K-quant）、向量查表（I-quant）讓低位元品質更好", true),
     E("nf4", null, "2023", "QLoRA 需要不用校正資料的 4-bit → 依常態分布設計 16 個值"),
     E("awq", null, "2023", "GPTQ 可能過度貼合校正資料 → 只保護 activation 大的重要通道", true),
+    E("hadamard", "Hadamard rotation（QuaRot / SpinQuant）", "2024", "SmoothQuant 只到 8-bit，4-bit 的 activation 仍被 outlier 撐大刻度 → 先乘正交的 Hadamard 矩陣，把 outlier 平均分到所有通道（QuaRot 用隨機的，SpinQuant 改成學出來）"),
     E("fp8", null, "2022–2024", "H100 原生支援 FP8 → 權重和 activation 都用 8 位浮點，幾乎不掉分（DeepSeek V3 連訓練都用）", true),
     E("qat", null, "2024–2025", "訓練後量化在 4-bit 仍會掉分 → 訓練時就模擬量化（Gemma 3 QAT、gpt-oss）"),
     E("mxfp4", "MXFP4 / NVFP4", "2025", "Blackwell 原生支援 4 位浮點 → 小分組 + 共用 scale 的 FP4（gpt-oss、TensorRT-LLM）", true),

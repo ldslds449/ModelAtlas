@@ -164,6 +164,7 @@ export const COMPARISONS = [
       { term: "nf4", cells: ["4.1–4.5", "16-bit", "不用", "64 個一組", "Transformers、QLoRA"] },
       { term: "fp8", cells: ["8", "FP8", "不用或很少", "per-tensor 或 128×128", "H100 以上的 vLLM、SGLang、TensorRT-LLM"] },
       { term: "smoothquant", cells: ["8", "INT8", "要", "每個通道", "TensorRT-LLM、llm-compressor"] },
+      { term: "hadamard", cells: ["4（W4A4，權重常配 GPTQ）", "INT4 / FP4，KV cache 也可以", "不用（SpinQuant 要訓練旋轉）", "依搭配的格式", "QuaRot、SpinQuant、llm-compressor"] },
       { term: "mxfp4", cells: ["4.25", "16 / 8-bit", "不用", "32 個一組", "gpt-oss、Blackwell"] },
       { term: "nvfp4", cells: ["4.5", "FP4 / FP8", "少量", "16 個一組", "Blackwell、TensorRT-LLM"] },
       { term: "gguf-legacy", cells: ["4.5（Q4_0）– 8.5（Q8_0）", "依執行環境", "不用", "32 個一組", "llama.cpp、Ollama"] },

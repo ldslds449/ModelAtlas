@@ -371,6 +371,7 @@ export const TRADEOFFS = {
   nf4: { vs: "INT4 / FP4", pros: ["刻度符合權重的分布，同樣 4 bit 的誤差更小。", "不需要校正資料，載入時就能量化。"], cons: ["計算前要查表還原成 BF16，推論速度不如 GPTQ / AWQ 的專用 kernel。"] },
   fp8: { vs: "INT8 / BF16", pros: ["比 INT8 能表示更大的範圍，品質損失很小。", "新一代 GPU 上矩陣乘法速度是 BF16 的兩倍。"], cons: ["需要 H100、Ada 等較新的 GPU 才有硬體加速。", "仍需要細粒度的 scale 處理 outlier。"] },
   smoothquant: { vs: "只量化權重", pros: ["權重和 activation 都是 INT8，可以用 INT8 矩陣乘法加速。", "scale 可以併進前一層，推論沒有額外成本。"], cons: ["只到 8-bit；更低位元時 activation 仍難量化。", "在支援 FP8 的 GPU 上，FP8 通常更簡單。"] },
+  hadamard: { vs: "SmoothQuant（逐通道縮放）", pros: ["outlier 被平均分散，activation 和 KV cache 也能壓到 4-bit。", "正交轉換不改變輸出，大部分可以事先併進權重，不需要校正資料。"], cons: ["down_proj 前、KV cache 這幾處要在推論時另外做 Hadamard 轉換，需要專用的 kernel。", "維度不是 2 的次方時要拆成小區塊處理；隨機旋轉的效果有波動，SpinQuant 要額外訓練旋轉矩陣。"] },
   "gguf-legacy": { vs: "K-quant", pros: ["格式簡單、反量化最快，Q8_0 幾乎無損。"], cons: ["同樣位元數下誤差比 K-quant 大，4-bit 以下已很少使用。"] },
   iquant: { vs: "K-quant", pros: ["2–3 bit 時誤差明顯比 K-quant 小，能在小記憶體裡塞進更大的模型。"], cons: ["反量化要查 codebook，CPU 上通常比 K-quant 慢。", "很依賴 imatrix 的品質。"] },
   imatrix: { vs: "不考慮 activation 的量化", pros: ["只需要一次前向統計，計算便宜，低位元時品質明顯提升。"], cons: ["只用到每個維度的平方和，不像 GPTQ 考慮維度之間的關聯。", "校正文字不具代表性時可能偏向特定領域。"] },
