@@ -22,12 +22,13 @@
 {/if}
 
 <style>
-  .formula{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px;display:flex;flex-direction:column;gap:4px}
+  .formula{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px;display:flex;flex-direction:column;gap:6px}
   code{font-family:var(--font-mono);font-size:var(--fs-label);overflow-wrap:anywhere;display:block}
-  span{display:block;color:var(--muted);font-size:var(--fs-meta)}
+  span{display:block;color:var(--muted);font-size:var(--fs-label)}
   .mixed{font-size:var(--fs-label)}
   .tex{overflow-x:auto;overflow-y:hidden;padding:2px 0}
   .tex :global(.katex-display){margin:0;text-align:left}
   .tex :global(.katex-display > .katex){text-align:left}
-  .tex :global(.katex){font-size:1em}
+  .tex{font-size:var(--fs-body)}
+  .tex :global(.katex){font-size:1.1em}
 </style>

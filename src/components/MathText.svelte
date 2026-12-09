@@ -8,6 +8,6 @@
 {#each parts as p}{#if p.math != null}<span class="math" class:display={p.display}>{@html tex(p.math, p.display)}</span>{:else}{p.text}{/if}{/each}
 
 <style>
-  .math :global(.katex){font-size:1.05em}
+  .math :global(.katex){font-size:1.15em}
   .math.display{display:block;margin:4px 0;overflow-x:auto;overflow-y:hidden}
 </style>

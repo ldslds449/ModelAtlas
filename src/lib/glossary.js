@@ -761,7 +761,7 @@ export const TERMS = [
     id: "ark", name: "Attention Routing Kernels", abbr: "Ark", cat: "Attention 與序列混合", diagram: ["ark-route", "ark-read", "ark-layout"],
     aliases: ["Attention Routing Kernels", "Ark"],
     summary: "每個 token 寫入時由 router 決定：重要的留在 KV cache 給 softmax 精確查找，其餘壓進 linear attention 的固定大小狀態。",
-    what: "混合模型通常是「這幾層用 softmax attention、那幾層用 linear attention」，但 attention 層仍要存每個 token。Ark 把選擇從「每層」改成「每個 token」：每一層、每個 KV group 有一個 router（只是一個 $1\\times d$ 的向量），token 寫入時打一個分數，超過門檻 $\\tau$ 的 key / value 放進 KV cache，其他的用 $\\phi(k)v^\\top$ 加進遞迴狀態 $S$。讀的時候 query 同時讀兩邊：對留下的 token 算 $\\exp(q^\\top k)$，對 $S$ 用 linear kernel，兩邊放在**同一個分母**裡正規化，所以合起來仍是一個加總為 1 的權重分布。每個 token 只在寫入時決定一次，所以仍是 causal 的。兩邊都乘上同一個隨時間衰減的 forget gate $f$。router 不吃語言模型的梯度，另外用兩個 loss 訓練：讓混合後的分布接近完整 softmax 的分布（KL），以及把留在 KV cache 的比例壓到目標（論文用 10%）。",
+    what: "混合模型通常是「這幾層用 softmax attention、那幾層用 linear attention」，但 attention 層仍要存每個 token。Ark 把選擇從「每層」改成「每個 token」：每一層、每個 KV group 有一個 router（只是一個 $1\\times d$ 的向量），token 寫入時打一個分數，超過門檻 $\\tau$ 的 key / value 放進 KV cache，其他的用 $\\phi(k)v^\\top$ 加進遞迴狀態 $S$。讀的時候 query 同時讀兩邊：對留下的 token 算 $\\exp(q^\\top k)$，對 $S$ 用 linear kernel，兩邊放在同一個分母裡正規化，所以合起來仍是一個加總為 1 的權重分布。每個 token 只在寫入時決定一次，所以仍是 causal 的。兩邊都乘上同一個隨時間衰減的 forget gate $f$。router 不吃語言模型的梯度，另外用兩個 loss 訓練：讓混合後的分布接近完整 softmax 的分布（KL），以及把留在 KV cache 的比例壓到目標（論文用 10%）。",
     formula: [
       String.raw`$r(x_t)=\mathbf{1}\big[\sigma(W_R\,x_t)>\tau\big]$    router：1 = 留在 KV cache，0 = 壓進狀態`,
       String.raw`$S_t=f_t\,S_{t-1}+\big(1-r(x_t)\big)\,\phi(k_t)\,v_t^\top$    只有沒被留下的 token 寫進狀態`,
