@@ -50,9 +50,9 @@ export const TRADEOFFS = {
     cons: ["大型查表矩陣仍要儲存，不同短語也可能落到同一個雜湊位置。"],
   },
   "compressed-attn": {
-    vs: "對所有較早的 token 做 attention",
-    pros: ["較少的遠距 KV 項目，節省長 context 的記憶體與讀取量。"],
-    cons: ["合併會失去個別 token 的細節。CSA 另有索引器的成本。"],
+    vs: "對所有較早的 token 做完整 attention（或只用 sliding window）",
+    pros: ["CSA、HCA 的 KV cache 只剩約 $1/4$、$1/128$，1M token 的 context 也放得進記憶體。", "CSA 和 HY4 每個 query 只讀固定數量的項目，長文的 decode 速度不隨長度變慢。", "和只用 sliding window 比，遠處的內容仍然看得到，不會整段消失。", "HY4 只壓縮索引 key，attention 讀的是原文，遠距離的精確查找（例如照抄一串號碼）比較不受影響。"],
+    cons: ["CSA、HCA 合併後會失去個別 token 的細節，遠處的精確查找比完整 attention 弱；HCA 壓得最多，最模糊。", "索引器挑錯區塊時，該看的內容就完全看不到。", "HY4 要存完整原文的 KV cache，記憶體沒有省，省的是計算和讀取量。", "需要專用的 kernel（分組合併、top-k 選取），推論框架要另外支援。"],
   },
   "shared-kv": {
     vs: "每一層各自建立 KV cache",

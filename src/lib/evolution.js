@@ -14,8 +14,9 @@ export const EVO = {
     E("mla", null, "2024", "想保留 full attention 的能力又要小 KV cache → 把 K、V 壓成一個 latent（DeepSeek V2）", true),
     E(null, "Hybrid（混合）", "2024–2025", "純 sliding / linear 找不回遠處的細節 → 大部分層用便宜的方式，少數層保留 full（Gemma 2 / 3、Jamba、Qwen3-Next）", true),
     E("nsa", "動態稀疏（NSA、MoBA、DSA）", "2025", "固定樣式和內容無關，常挑不到真正需要的 token → 依內容挑區塊或 token（DeepSeek V3.2 的 DSA、GLM-5）", true),
+    E("compressed-attn", "壓縮注意力（CSA / HCA、壓縮索引）", "2026", "1M token 的長文連稀疏 attention 的 KV cache 都太大、索引器本身也隨長度變貴 → 把舊 token 每幾個壓成一項，直接讀摘要（DeepSeek V4），或只拿摘要來挑區塊（騰訊 HY4）", true),
     E("ark", null, "2026", "層級 hybrid 的 full 層仍存全部 token → 改成按 token 分：重要的留在 KV cache，其餘壓進狀態"),
-  ], now: "多數新模型是 Hybrid（sliding 或 linear attention 為主，少數 full 層）；DeepSeek 系列走 MLA + 動態稀疏。" },
+  ], now: "多數新模型是 Hybrid（sliding 或 linear attention 為主，少數 full 層）；DeepSeek V4、HY4 這類長文模型再加上壓縮，把舊 token 合成摘要來省 KV cache 或加快挑選。" },
 
   "head-alloc": { steps: [
     E("mha", null, "2017", "原始設計：每個 query head 一組 K、V，KV cache 最大"),

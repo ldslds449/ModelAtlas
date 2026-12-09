@@ -25,6 +25,7 @@ export const COMPARISONS = [
       { term: "moba", cells: ["router 挑出的區塊", "$O(Tk)$", "$O(k)$", "完整保存，只讀一部分", "好（挑對時）", "Kimi（Moonshot）"] },
       { term: "compressed-attn", name: "CSA", cells: ["每 4 個 token 壓成 1 個摘要，索引器挑 top-$k$ 個 + 最近視窗", "約 $O(Tk)$ + 索引器", "約 $O(k)$ + 索引器", "縮小約 4 倍", "中等到好", "DeepSeek V4"] },
       { term: "compressed-attn", name: "HCA", cells: ["每 128 個 token 壓成 1 個摘要，全部都讀 + 最近視窗", "約 $O(T^2/128)$", "約 $O(T/128)$", "縮小約 128 倍", "較弱", "DeepSeek V4"] },
+      { term: "compressed-attn", name: "壓縮索引（HY4）", cells: ["每 4 個 token 壓成 1 個索引 key，挑 top-$k$ 個區塊，讀區塊裡的原始 token", "$O(Tk)$ + 索引器", "$O(k)$ + 索引器", "完整保存，另存縮小 4 倍的索引 key", "好（挑對時）", "騰訊 HY4-flash"] },
       { term: "linear-attn", cells: ["固定大小的狀態（整段前文的摘要）", "$O(T)$", "$O(1)$", "固定大小", "較弱", "Mamba、RWKV、GDN、KDA"] },
       { term: "ark", cells: ["router 留下的少數 token（約 10%）+ 其餘壓成的固定狀態", "$O(T\\cdot|R|)$ + $O(T)$，$|R|\\approx T/10$", "$O(|R|)$", "只存留下的 token + 固定狀態", "接近層級 hybrid", "Ark 論文（CMU、NVIDIA）"] },
       { name: "Hybrid（混合）", cells: ["多數層用上面較便宜的方式，少數層用 Full", "介於兩者之間", "介於兩者之間", "只有少數層隨長度成長", "接近 Full", "Gemma 3、Qwen3-Next、Jamba、MiniMax M1"] },
