@@ -63,6 +63,28 @@ export const EVO = {
     E("kv-offload", null, "2024", "GPU 放不下所有快取 → 移到 CPU 記憶體或 SSD，需要時再讀回（Mooncake、LMCache）"),
   ], now: "vLLM、SGLang 預設都開 continuous batching、PagedAttention、FlashAttention、prefix caching 和 chunked prefill；大型線上服務再加 PD 分離和 KV offload。" },
 
+  "kv-eviction": { steps: [
+    E("sliding", "訓練進模型的 sliding window", "2020–2023", "KV cache 隨長度成長 → 訓練時就只看最近 $w$ 個（Longformer、Mistral 7B），但要重新訓練"),
+    E("h2o", "H2O、Scissorhands", "2023", "想直接套在現成模型上 → 依 attention 分數留下重要的 token，其餘丟掉"),
+    E("streaming-llm", null, "2023", "只留最近視窗會讓輸出崩壞 → 發現 attention sink，保留開頭幾個 token 就能一直生成", true),
+    E("snapkv", null, "2024", "decode 時每一步算分數太貴，也和 FlashAttention 不相容 → prefill 結束時依問題挑一次 prompt 的重點", true),
+    E("pyramidkv", "PyramidKV、Ada-KV", "2024", "每層、每個 head 需要的量不一樣 → 依層、依 head 分配預算"),
+    E("quest", null, "2024", "丟掉的 token 之後可能又需要 → 全部保留，每一步只讀相關的頁"),
+    E("duo-attn", null, "2024", "只有少數 head 需要遠處的資訊 → 這些 head 留完整 cache，其他 head 只留開頭和最近"),
+    E("dsa", "訓練進模型的稀疏 attention（NSA、DSA）", "2025", "推論時才刪的方法容易漏掉重要資訊 → 讓模型自己學會挑哪些 token", true),
+  ], now: "主流推論引擎預設保留完整 KV cache；長文模型多半在訓練時就用 sliding、稀疏或壓縮 attention。推論時才套用的淘汰方法（SnapKV 這類）主要用在記憶體非常有限的長文工作。" },
+
+  "kv-storage": { steps: [
+    E(null, "連續配置、做完就釋放", "2020–2022", "早期的做法：每個請求預留最大長度的連續空間，結束後全部釋放"),
+    E("paged-attention", null, "2023", "預留的空間大多浪費 → 分成 block 按需配置（vLLM）", true),
+    E("kv-preemption", null, "2023", "按需配置可能途中不夠用 → 先暫停部分請求，swap 到 CPU 或之後重算", true),
+    E("prefix-caching", null, "2023–2024", "相同的開頭一直重算 → 做完的 KV 先不釋放，留給相同開頭的請求重用（SGLang RadixAttention）", true),
+    E("prefix-cache-eviction", null, "2024", "快取遲早會滿 → 只回收沒人用的 block，依 LRU、從樹葉開始淘汰", true),
+    E("kv-offload", null, "2024", "GPU 留不久 → 淘汰的 KV 搬到 CPU 記憶體、SSD 或分散式儲存（Mooncake、LMCache）"),
+    E("cache-aware-routing", null, "2024–2025", "很多台機器各有各的快取，隨便分配就命中不了 → router 依命中長度和負載挑機器"),
+    E("kv-tier-policy", null, "2025", "搬移的時機影響很大 → write-through / write-back、只寫熱門前綴、排隊時先 prefetch（SGLang HiCache）"),
+  ], now: "vLLM、SGLang 預設使用 PagedAttention、prefix caching 和 LRU 淘汰；大型服務再加上多層 KV 儲存和 cache-aware routing，讓多輪對話和 agent 盡量不必重新 prefill。" },
+
   "parallelism": { steps: [
     E("dp", null, "2012 以前", "最直接的擴展：每張卡一份完整模型，各自讀不同的資料，最後平均梯度"),
     E("pp", null, "2018", "模型大到一張卡放不下 → 依層切成幾段，接力計算（GPipe）"),

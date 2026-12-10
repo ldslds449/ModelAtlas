@@ -726,4 +726,44 @@ export const INTRO = {
     plain: "如果 router 老是把工作丟給同幾個 expert，那幾個會忙不過來，其他的閒著也學不到東西。aux loss 在分配不平均時給模型扣分，逼它把工作分散。",
     uses: ["Switch Transformer、Mixtral、gpt-oss", "Qwen3（global-batch 版本）"],
   },
+  "kv-eviction": {
+    plain: "對話越長，KV cache 就越大，最後會塞爆 GPU 記憶體。但人讀一本書時，也不會記住每一個字，只會記住重點和剛讀到的那幾頁。KV cache eviction 就是替 KV cache 設上限，滿了就依某個規則丟掉看起來最不重要的 token。各種方法的差別，在於怎麼判斷哪些 token 重要。",
+    uses: ["NVIDIA kvpress 收錄了 StreamingLLM、SnapKV、PyramidKV、TOVA 等方法，可以直接套在 Hugging Face 模型上", "長文摘要、超長對話這類記憶體非常有限的部署和研究"],
+  },
+  "streaming-llm": {
+    plain: "讓模型一直聊下去，KV cache 就會無限變大。最直覺的辦法是只記住最近的內容，但真的這樣做，模型很快就開始胡言亂語。原因是模型習慣把多餘的注意力放在最前面幾個 token 上，像開會時不知道看哪裡就看主席。StreamingLLM 永遠留著開頭這幾個 token，再加上最近的一段，就能穩定地一直生成下去。",
+    uses: ["聊天機器人、即時字幕這類不會結束的串流生成", "Hugging Face Transformers 曾內建 SinkCache；kvpress 的 StreamingLLMPress"],
+  },
+  h2o: {
+    plain: "一場會議裡，不是每句話都一樣重要，大家反覆提到的那幾句才是重點。H2O 發現 attention 也是這樣：少數 token 一直被注意。所以它替每個 token 記一個「被注意過多少」的總分，KV cache 滿了就丟總分最低的，同時保留最近幾個還來不及累積分數的 token。",
+    uses: ["H2O、Scissorhands、TOVA 等研究；kvpress 的 TOVAPress", "啟發了後來依 attention 分數挑 token 的方法"],
+  },
+  snapkv: {
+    plain: "請 AI 讀一份很長的報告再回答問題時，報告佔了 KV cache 的絕大部分，但回答時只會用到其中幾段。SnapKV 先讀完報告和問題，看問題最注意報告的哪些地方，只把這些段落留下來，其他的丟掉，就像考試前依照題目在課本上畫重點，只帶重點進考場。",
+    uses: ["長文問答、文件摘要等 prompt 遠比回答長的工作", "kvpress 的 SnapKVPress；PyramidKV、Ada-KV 等後續方法的基礎"],
+  },
+  pyramidkv: {
+    plain: "如果每一層都只能留一樣多的 token，有的層會不夠，有的層會浪費。研究發現模型靠近輸入的層看得很廣，越往上越只盯著少數重點，就像先瀏覽全文、再聚焦在幾個關鍵字。PyramidKV 讓下面的層多留一點、上面的層少留一點，同樣的總記憶體下，留下來的資訊更有用。",
+    uses: ["PyramidKV、Ada-KV 等研究；kvpress 的 PyramidKVPress、AdaKVPress", "KV 預算非常緊的長文推論"],
+  },
+  quest: {
+    plain: "直接丟掉 KV cache 很冒險：現在看似不重要的內容，下一個問題可能正好用到。Quest 什麼都不丟，而是每一步只翻閱最相關的幾頁，就像在圖書館查資料，不必把整座書庫搬到桌上，只要先看目錄，挑出最可能相關的幾本書。記憶體沒有省，但每一步要讀的資料少很多。",
+    uses: ["長文 decode 的加速（被記憶體頻寬卡住時）", "和 DSA、NSA 等訓練進模型的稀疏 attention 是同一類想法"],
+  },
+  "prefix-cache-eviction": {
+    plain: "Prefix caching 把算過的開頭存起來重用，但 GPU 記憶體有限，新的請求進來時總得清掉一些舊的。該清掉誰？就像冰箱滿了，通常先丟最久沒動過的東西。快取淘汰策略決定先丟哪一段 KV cache，讓常用的 system prompt 和正在進行的對話留下來，只出現一次的 prompt 先離開。",
+    uses: ["vLLM 的 automatic prefix caching（依最後使用時間的 LRU）", "SGLang 的 RadixAttention（前綴樹從樹葉開始 LRU 淘汰）"],
+  },
+  "kv-preemption": {
+    plain: "推論引擎同時跑很多請求，但沒有人知道每個回答會寫多長。寫到一半 KV cache 不夠了，就得先請某些請求暫停，把位置讓出來。被暫停的請求的 KV cache 可以先搬到 CPU 記憶體寄放（swap），也可以乾脆丟掉、之後再重新算一次（recompute），就像餐廳客滿時，請客人先到外面等，或晚點重新點餐。",
+    uses: ["vLLM、SGLang、TensorRT-LLM 的排程器", "vLLM 的 preemption mode（V1 只用 recompute）"],
+  },
+  "kv-tier-policy": {
+    plain: "把 KV cache 放到 CPU 記憶體和 SSD 可以存更多，但搬資料要時間，什麼時候搬下去、什麼時候搬回來，會大大影響速度。這就像書桌、書櫃和倉庫：有人一買新書就順手在書櫃放一本備份（write-through），有人等書桌堆不下了才收（write-back）；知道明天要用哪本，今晚就先拿出來（prefetch）。",
+    uses: ["SGLang HiCache（write_through、write_back、write_through_selective）", "NVIDIA Dynamo 的 KV block manager、LMCache、Mooncake Store"],
+  },
+  "cache-aware-routing": {
+    plain: "大型服務會同時開很多台推論伺服器，每台只記得自己算過的 KV cache。如果請求隨便分配，第二輪對話被送到另一台，前一輪存下的 KV cache 就用不上了。Cache-aware routing 像熟客回到同一位服務生那裡，對方記得之前聊過什麼，不用從頭解釋；但那位服務生太忙時，還是會改由別人接手。",
+    uses: ["SGLang 的 router（sgl-router）的 cache-aware 負載平衡", "llm-d、NVIDIA Dynamo 的 KV-aware router、vLLM production stack"],
+  },
 };
