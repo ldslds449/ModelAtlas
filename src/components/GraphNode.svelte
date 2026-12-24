@@ -8,7 +8,7 @@
   import { paramsOf } from "../lib/model.js";
   import { fmtP, fmtShape } from "../lib/format.js";
   import { termForLabel } from "../lib/glossary.js";
-  import { quantizable } from "../lib/quant.js";
+  import { quantizable, weightFormat } from "../lib/quant.js";
   import GraphNode from "./GraphNode.svelte";
 
   let { n, id, depth = 0, vis = false } = $props();
@@ -55,7 +55,7 @@
       <!-- 下半部是資料：輸出形狀、權重形狀（等寬字），和上面的說明用細線分開 -->
       <div class="io">
         {#if n.shape}<div class="shp">→ {fmtShape(n.shape)}</div>{/if}
-        {#if n.w?.length}<div class="w">{#each n.w as [p, sh]}{@const qq = qz(p, sh)}<span class:qw={qq} title={p + (qq ? `（${app.quant.label}）` : "")}>{p.split(".").pop()} {sh.join("×")}{#if qq}<b>{app.quant.short}</b>{/if}</span>{/each}</div>{/if}
+        {#if n.w?.length}<div class="w">{#each n.w as [p, sh]}{@const qq = qz(p, sh)}<span class:qw={qq} title={p + (qq ? `（${app.quant.label}）` : "")}>{p.split(".").pop()} {sh.join("×")}{#if qq}<b>{weightFormat(p, app.quant).short}</b>{/if}</span>{/each}</div>{/if}
       </div>
     {/if}
     {@render links()}

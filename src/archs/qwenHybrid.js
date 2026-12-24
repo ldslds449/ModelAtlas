@@ -9,27 +9,31 @@ import { fmtBytes } from "../lib/format.js";
 export default {
   id: "qwen-hybrid",
   name: "Qwen（Gated DeltaNet + Gated Attention）",
-  match: mt => /^qwen3_5|^qwen3_next$/.test(mt),
+  match: mt => /^qwen3_5|^qwen3_next$|^quokka$/.test(mt),
   spec(c, cfg, ctx) {
     const s = decoder.spec(c, cfg, { ...ctx, mt: c.num_experts ? "qwen3_moe" : "qwen3" });
-    if (s.moe) s.moe.sharedGate = true;
+    if (s.moe) { s.moe.sharedGate = true; s.moe.separate = !!c.separate_experts; }   // 模型檔補的欄位：checkpoint 的 expert 有沒有疊在一起，config 看不出來
     const rp = c.rope_parameters || c.rope_scaling || {};
     return { ...s, zeroCentered: true, attnBias: !!c.attention_bias, outGate: "silu", fusedGdn: ctx.mt === "qwen3_next",
       rotaryDim: Math.round(s.hd * (rp.partial_rotary_factor ?? c.partial_rotary_factor ?? 1)),
       lin: { nk: c.linear_num_key_heads, nv: c.linear_num_value_heads, dk: c.linear_key_head_dim, dv: c.linear_value_head_dim, conv: c.linear_conv_kernel_dim },
       layerTypes: c.layer_types || Array.from({ length: s.L }, (_, i) => (i + 1) % (c.full_attention_interval ?? 4) ? "linear_attention" : "full_attention"),
+      relay: c.relay_after_layer ?? null,
       mtp: c.mtp_num_hidden_layers ?? 0 };
   },
   build(s) {
     const x = ["B", "T", s.H];
+    const relay = s.relay != null && op("Relay", { kind: "mm", shape: x, sub: `Linear ${s.H} → ${s.H} + bias · FP32 · 接在第 ${s.relay + 1} 層後面`,
+      w: [["model.relay.weight", [s.H, s.H]], ["model.relay.bias", [s.H]]] });
     const types = s.layerTypes.map((t, i) => `${t}|${s.ffnTypes?.[i] || (s.moe ? "moe" : "dense")}`);
     return root(op("input_ids", { kind: "io", shape: ["B", "T"] }), embedding(s, x, "model.embed_tokens.weight"),
       layerStack(types, (key, start, count, idx) => {
         const [type, ffn] = key.split("|"), P = `model.layers.${idx}`, linear = type === "linear_attention";
         return grp(linear ? "GDN Layer" : "Attention Layer", { kind: "layer", shape: x, repeat: count > 1 ? count : undefined, rvar: "i", sub: `第 ${start + 1} 層起` }, [
           res(q4Norm("RMSNorm", P + ".input_layernorm", s.H, x), linear ? q4Gdn(s, P + ".linear_attn", x) : q4Attn(s, P + ".self_attn", x)),
-          res(q4Norm("RMSNorm", P + ".post_attention_layernorm", s.H, x), s.fusedGdn && ffn === "moe" ? moeGrp(s, x, P + ".mlp") : q4Ffn(ffn === "dense" ? { ...s, moe: null } : s, P + ".mlp", x))]);
-      }, { x }), q4Norm("Final RMSNorm", "model.norm", s.H, x), lmHead(s, x),
+          res(q4Norm("RMSNorm", P + ".post_attention_layernorm", s.H, x), s.fusedGdn && ffn === "moe" ? moeGrp(s, x, P + ".mlp") : q4Ffn(ffn === "dense" ? { ...s, moe: null } : s, P + ".mlp", x)),
+          relay && start === s.relay && relay]);
+      }, { x, special: new Set(relay ? [s.relay] : []) }), q4Norm("Final RMSNorm", "model.norm", s.H, x), lmHead(s, x),
       op("logits", { kind: "io", shape: ["B", "T", s.V] }),
       s.mtp && op(`MTP 模組 × ${s.mtp}`, { kind: "io", sub: "額外預測目標，權重不計入主模型" }));
   },
@@ -49,7 +53,8 @@ export default {
       ["Norm", [["類型", "zero-centered RMSNorm（× (1 + w)）"], ["ε", s.eps], ["位置", "pre-norm residual"]]]];
   },
   keyPoints(s, { kv }) {
-    return { infer: [`${kv.Lg} 層 Gated DeltaNet 使用固定狀態，${kv.La} 層 Gated Attention 使用 KV cache（每 token ${fmtBytes(kv.perTok)}）。`,
+    return { infer: [...(s.relay != null ? [`第 ${s.relay + 1} 層後面有一個 relay：用 FP32 的線性層（${s.H} × ${s.H} + bias）轉換整個 hidden state，再交給後面 ${s.L - s.relay - 1} 層。`] : []),
+      `${kv.Lg} 層 Gated DeltaNet 使用固定狀態，${kv.La} 層 Gated Attention 使用 KV cache（每 token ${fmtBytes(kv.perTok)}）。`,
       `GDN 狀態約 ${fmtBytes(kv.stateTotal)}（遞迴矩陣 FP32、卷積 BF16），不隨 context 長度成長。`,
       ...(s.moe ? [`MoE：每 token 選 ${s.moe.k} / ${s.moe.E} 個 expert，另有 shared expert。`] : [])],
     train: ["Pre-norm residual；RMSNorm 使用 zero-centered 權重（1 + w）。", "Global Attention 有 QK-Norm、partial RoPE 與 sigmoid output gate；GDN 用 SiLU output gate。"] };

@@ -75,7 +75,13 @@
   import KPool from "./KPool.svelte";
   import KvPolicy from "./KvPolicy.svelte";
   import NormWhy from "./NormWhy.svelte";
-  const MAP = { attention: Attention, gqa: Gqa, kvcache: KvCache, mask: Mask, delta: Delta, qsa: Qsa, rope: Rope, mrope: Mrope,
+  import FrontierFigs from "./FrontierFigs.svelte";
+  import KvTech from "./KvTech.svelte";
+  import MoeTech from "./MoeTech.svelte";
+  const MAP = { "kv-merging": KvTech, "kv-layer-merge": KvTech, "kivi": KvTech, "turboquant": KvTech, "kv-mixed-quant": KvTech, "fp4-kv": KvTech, "kv-lowrank": KvTech, "future-kv": KvTech, "rkv": KvTech, "dms": KvTech, "kv-retrieval": KvTech, "pic-cache": KvTech, "cachegen": KvTech, "lossless-kv": KvTech, "kv-pool": KvTech, "layerwise-kv": KvTech, "kv-restore": KvTech, "kv-ttl": KvTech, "cartridge": KvTech, "vattention": KvTech, "kv-isolation": KvTech, "kv-comm": KvTech, "cmp-kv-compress": KvTech,
+    "expert-choice": MoeTech, "hash-routing": MoeTech, "moe-capacity": MoeTech, "router-z-loss": MoeTech, "soft-moe": MoeTech, "dynamic-k": MoeTech, "routing-free": MoeTech, "hetero-moe": MoeTech, "global-experts": MoeTech, "peer": MoeTech, "moe-attention": MoeTech, "mod": MoeTech, "scmoe": MoeTech, "head-parallel": MoeTech, "upcycling": MoeTech, "eplb": MoeTech, "expert-offload": MoeTech, "expert-pruning": MoeTech, "moe-quant": MoeTech, "routing-replay": MoeTech, "modular-moe": MoeTech, "lora-moe": MoeTech, "cmp-moe-serving": MoeTech,
+    "dash-select": FrontierFigs, "vha-mix": FrontierFigs, "situ-curve": FrontierFigs, "rq-steps": FrontierFigs,
+    attention: Attention, gqa: Gqa, kvcache: KvCache, mask: Mask, delta: Delta, qsa: Qsa, rope: Rope, mrope: Mrope,
     glu: Glu, moe: Moe, prepost: PrePost, gr: Gr, ngram: Ngram, patch: Patch, mla: Mla,
     "softcap": Softcap, "gated-attn": GatedAttn, "qknorm": QkNorm, "partial-rope": PartialRope, "abspos": AbsPos, "rmsnorm": RmsNorm, "embedding": Embedding, "lmhead": LmHead, "tied": Tied, "mlm": Mlm, "projector": Projector, "window-attn": WindowAttn, "deepstack": DeepStack, "quant": Quant, "muon": Muon,
     "speculative": Speculative, "mtp-gemma4": Speculative, "mtp-qwen3-next": Speculative, "dflash": Speculative, "dflash2": Speculative, "dspark": Speculative, "lilicorr": Speculative, "eagle1": Speculative, "eagle2": Speculative, "eagle3": Speculative, "eagle31": Speculative, "eagle4": Speculative, "p-eagle": Speculative,

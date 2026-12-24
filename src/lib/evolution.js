@@ -72,6 +72,10 @@ export const EVO = {
     E("quest", null, "2024", "丟掉的 token 之後可能又需要 → 全部保留，每一步只讀相關的頁"),
     E("duo-attn", null, "2024", "只有少數 head 需要遠處的資訊 → 這些 head 留完整 cache，其他 head 只留開頭和最近"),
     E("dsa", "訓練進模型的稀疏 attention（NSA、DSA）", "2025", "推論時才刪的方法容易漏掉重要資訊 → 讓模型自己學會挑哪些 token", true),
+    E("rkv", null, "2025", "推理模型的思考一再重複，重要性分數會把預算花在副本上 → 重複的 token 扣分"),
+    E("dms", null, "2025", "人訂的規則在高壓縮率時掉分 → 短暫訓練，讓每個 head 自己決定，並延遲刪除"),
+    E("future-kv", null, "2025–2026", "過去的 attention 不代表未來 → 估計之後的 query 會用到誰（Expected Attention、LORE-KV）"),
+    E("kv-mixed-quant", null, "2026", "淘汰和量化分開做不是最好 → 合成同一個位元分配問題，0 bit 就是淘汰（RDKV、BreadthKV）"),
   ], now: "主流推論引擎預設保留完整 KV cache；長文模型多半在訓練時就用 sliding、稀疏或壓縮 attention。推論時才套用的淘汰方法（SnapKV 這類）主要用在記憶體非常有限的長文工作。" },
 
   "kv-storage": { steps: [
@@ -83,6 +87,10 @@ export const EVO = {
     E("kv-offload", null, "2024", "GPU 留不久 → 淘汰的 KV 搬到 CPU 記憶體、SSD 或分散式儲存（Mooncake、LMCache）"),
     E("cache-aware-routing", null, "2024–2025", "很多台機器各有各的快取，隨便分配就命中不了 → router 依命中長度和負載挑機器"),
     E("kv-tier-policy", null, "2025", "搬移的時機影響很大 → write-through / write-back、只寫熱門前綴、排隊時先 prefetch（SGLang HiCache）"),
+    E("pic-cache", null, "2024–2025", "RAG 的文件順序一變，prefix 就全部失效 → 各段分開算好，拼接後修正少數 token（CacheBlend、EPIC）"),
+    E("kv-pool", null, "2024–2026", "每台各存一份，又多又重複 → 整個叢集共用一個 KV 池（Mooncake、LMCache），並嘗試用 CXL 取代網路"),
+    E("kv-isolation", null, "2025", "共用快取的時間差會洩漏別人的 prompt → 依租戶加 salt 隔離"),
+    E("kv-ttl", null, "2025–2026", "agent 等工具時 KV 被擠掉，每輪都重算 → 設定存活時間、預測何時回來（Continuum、TripleKV）"),
   ], now: "vLLM、SGLang 預設使用 PagedAttention、prefix caching 和 LRU 淘汰；大型服務再加上多層 KV 儲存和 cache-aware routing，讓多輪對話和 agent 盡量不必重新 prefill。" },
 
   "parallelism": { steps: [
@@ -183,6 +191,25 @@ export const EVO = {
     E("top-n-sigma", null, "2024", "高 temperature 會把大量雜訊 token 一起放大 → 用 logits 的標準差當門檻，不受 temperature 影響"),
   ], now: "temperature + top-p（常再加 top-k）最常見，推理模型常建議 temperature 0.6、top-p 0.95；本機推論常用 min-p，要給程式讀的輸出用 structured outputs。" },
 
+  "kv-compress": { steps: [
+    E("kv-quant", "FP8 / INT8 / INT4", "2023", "KV cache 比權重還大 → 直接降低精度，8-bit 幾乎沒有損失", true),
+    E("kivi", null, "2024", "4-bit 以下被 outlier 拖垮 → K 逐通道、V 逐 token 分開量化"),
+    E("mla", null, "2024", "只降低 bit 有極限 → 訓練時就把 K、V 壓到 latent（DeepSeek V2）", true),
+    E("kv-lowrank", "低秩、跨層壓縮", "2024–2025", "現成的模型沒有 MLA → 訓練後再找出維度和層之間的冗餘（Palu、MiniCache、xKV）"),
+    E("turboquant", null, "2025", "依資料調整分組很麻煩 → 先隨機旋轉，讓分布可以預測"),
+    E("lossless-kv", null, "2026", "有損壓縮在長文任務可能突然失準 → 只壓 sign 和 exponent，逐 bit 還原"),
+    E("fp4-kv", null, "2026", "解量化的時間吃掉省下的頻寬 → 用硬體認得的 FP4，格式和 kernel 一起設計"),
+  ], now: "上線的服務多半用 FP8 / INT8 KV，搭配 GQA 或 MLA；FP4 KV 正在進入推論引擎，更低位元和無損壓縮仍以研究為主。" },
+
+  "moe-serving": { steps: [
+    E("ep", null, "2020–2021", "expert 太多，一張卡放不下 → 分散到各張 GPU（GShard）", true),
+    E("moe-quant", null, "2023", "上兆參數需要好幾 TB → expert 壓到不到 1 bit（QMoE）"),
+    E("expert-offload", null, "2024", "個人電腦放不下 → 只把常用的 expert 留在 GPU（MoE-Infinity、Fiddler、KTransformers）", true),
+    E("eplb", null, "2024–2025", "熱門 expert 讓整組 GPU 等待 → 依流量複製並重新安排（DeepSeek）", true),
+    E("expert-pruning", null, "2024–2025", "很多 expert 貢獻很小 → 整個刪掉或合併（NAEE、HC-SMoE、REAP）"),
+    E("dynamic-k", "推論時跳過 expert", "2024–2026", "不是每個 token 都需要全部 $k$ 個 → 分數低的略過，再修正輸出的大小（RScale）"),
+  ], now: "大型服務用 expert parallel 加 EPLB；個人電腦用 offload 加量化；刪減適合只需要特定領域的部署。" },
+
   "moe-routing": { steps: [
     E("moe-router", "Softmax → top-k", "2017", "Sparsely-Gated MoE：softmax 打分後選最高的幾個，所有 expert 互相競爭", true),
     E("moe-router", "Top-1（Switch）", "2021", "選 2 個以上的通訊和計算太多 → 每個 token 只送一個 expert"),
@@ -190,6 +217,8 @@ export const EVO = {
     E("moe-router", "Sigmoid + bias", "2024", "softmax 讓 expert 彼此搶分數，又要靠 aux loss 平衡 → 每個 expert 各自 sigmoid，平衡改用只影響選擇的 bias（DeepSeek V3）", true),
     E("moe-router", "Sigmoid top-1", "2025", "Llama 4：配合 shared expert，每個 token 只選一個 routed expert，gate 先乘在輸入上"),
     E("moe-router", "√softplus", "2026", "DeepSeek V4：換成 $\\sqrt{\\mathrm{softplus}}$ 打分，其餘沿用 V3 的做法"),
+    E("dynamic-k", null, "2024–2025", "每個 token 用一樣多的 expert 很浪費 → 空 expert 或門檻，讓數量跟著難度改變（AdaMoE、LongCat-Flash）"),
+    E("routing-free", null, "2026", "集中的 router 不了解 expert 的內部 → 每個 expert 自己決定要不要啟用（研究階段）"),
   ], now: "sigmoid + bias（DeepSeek、Kimi、GLM、MiniMax）和 softmax top-k（Qwen、Mixtral）兩派並存。" },
 
   "moe-structure": { steps: [
@@ -199,11 +228,14 @@ export const EVO = {
     E("shared-expert", null, "2024", "每個 expert 都重複學通用知識 → 多一個每個 token 都跑的共用 expert（DeepSeekMoE、Qwen1.5-MoE）", true),
     E("moe-layout", "前幾層 dense", "2024", "最前面幾層的 router 很難訓練穩定 → 前幾層用一般 FFN（DeepSeek V2 / V3、GLM、Kimi K2）", true),
     E("latent-moe", null, "2025", "expert 越多、傳輸越貴 → 先投影到較小的 latent 維度再進 expert（Nemotron 3）"),
+    E("scmoe", null, "2024–2025", "等 all-to-all 的時間太長 → expert 用前一層的結果提早開始，和計算重疊（LongCat-Flash）"),
+    E("head-parallel", "Head Parallel、異質 expert、跨層共用", "2026", "傳輸量不固定、expert 大小一致、各層重複 → 分別改成固定切段、大小不同、所有層共用（研究階段）"),
   ], now: "細粒度 expert + shared expert + 前幾層 dense 是目前大型 MoE 的標準配置。" },
 
   "moe-balance": { steps: [
     E("aux-loss", null, "2017–2021", "router 容易只選少數 expert，其他閒置 → loss 加一項懲罰不平均（Switch Transformer、Mixtral）"),
     E("aux-free-balance", null, "2024", "aux loss 和主要 loss 互相拉扯、傷害品質 → 每個 expert 一個 bias，依負載調整，只影響選誰（DeepSeek V3）", true),
     E("aux-loss", "Global-batch aux loss", "2025", "每個 micro-batch 都要求平均，等於不准 expert 專門化 → 整個 global batch 加總後才計算（Qwen3）", true),
+    E("eplb", null, "2024–2026", "訓練時平均，不代表上線後的流量也平均 → 推論時複製熱門 expert、重新安排位置（DeepSeek EPLB）"),
   ], now: "aux-free bias 是主流（DeepSeek、Kimi、GLM、MiniMax）；Qwen 系列用 global-batch aux loss。" },
 };

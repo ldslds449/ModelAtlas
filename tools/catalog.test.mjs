@@ -4,7 +4,7 @@ import test from "node:test";
 import { archOf, buildGraph, expectedTensors, toSpec } from "../src/lib/model.js";
 import { VARIANTS } from "../src/archs/decoder.js";
 import { ENCODERS } from "../src/archs/vision/index.js";
-import { logicalize, quantInfo, quantizable } from "../src/lib/quant.js";
+import { logicalize, quantInfo, quantizable, weightFormat } from "../src/lib/quant.js";
 import { modalities, pickerFamily, pickerGroup } from "../src/lib/modelData.js";
 import { splitTerms, termForLabel } from "../src/lib/glossary.js";
 import { walk } from "../src/lib/graph/ir.js";
@@ -21,6 +21,10 @@ test("模型選單依系列篩選，並依世代或子系列分組", () => {
   assert.equal(pickerGroup(preset("mistralai/Mistral-Small-3.2-24B-Instruct-2506")), "Mistral-Small");
   assert.equal(pickerGroup(preset("mistralai/Mixtral-8x7B-v0.1")), "Mixtral");
   assert.equal(pickerGroup(preset("google/gemma-4-E2B-it")), "Gemma-4");
+  assert.equal(pickerGroup(preset("meta-models/Muse-Glimmer-30B")), "Muse-Glimmer");
+  assert.equal(pickerGroup(preset("meta-models/Muse-Glimmer-1.5-30B-INT4")), "Muse-Glimmer-1.5");
+  assert.equal(pickerGroup(preset("ibm-granite/granite-vision-5.0-4b")), "Granite Vision");
+  assert.equal(pickerGroup(preset("inclusionAI/Ling-3.2-air")), "Ling-3.2");
 });
 
 function graphFor(id) {
@@ -39,7 +43,7 @@ test("Previously incomplete presets match their text, vision, audio and projecto
     "google/gemma-4-E2B-it", "google/gemma-4-E4B-it", "google/gemma-4-31B-it", "google/gemma-4-26B-A4B-it",
     "mistralai/Ministral-3-3B-Instruct-2512", "mistralai/Mistral-Small-3.1-24B-Instruct-2503",
     "mistralai/Mistral-Small-3.2-24B-Instruct-2506", "moonshotai/Kimi-K2.5", "moonshotai/Kimi-K2.6",
-    "meta-models/Muse-Glimmer-30B",
+    "meta-models/Muse-Glimmer-30B", "meta-models/Muse-Glimmer-1.5-30B",
   ];
   for (const id of ids) {
     const { config } = preset(id);
@@ -188,4 +192,98 @@ test("Architecture glossary links resolve from the nodes of the matching presets
   }
   assert.equal(splitTerms("PLE")[0].term, "per-layer-embedding");
   assert.equal(splitTerms("N-gram Embedding")[0].term, "ngram");
+});
+
+test("Muse Glimmer 1.0 assistant is a plain DFlash draft with its own context projection names", () => {
+  const { spec, tensors } = graphFor("meta-models/Muse-Glimmer-30B-assistant");
+  assert.equal(spec.kind, "dflash");
+  assert.deepEqual(spec.warnings, []);
+  assert.deepEqual(tensors.get("encoder.fc.weight"), [6656, 33280]);
+  assert(tensors.has("encoder.output_norm_enc.weight") && !tensors.has("hidden_norm.weight"));
+});
+
+test("Muse Glimmer 1.5 draws video pooling and keeps the per-module formats of its quantized checkpoints", () => {
+  const labels = id => { const out = []; walk(buildGraph(toSpec(preset(id).config)), n => { if (n.label) out.push(n.label); }); return out; };
+  assert(labels("meta-models/Muse-Glimmer-1.5-30B").includes("影片 average pool"));
+  assert(!labels("meta-models/Muse-Glimmer-30B").includes("影片 average pool"));
+
+  const lm = "model.language_model.layers.0.", vis = "model.vision_tower.layers.0.";
+  const format = (q, name) => quantizable(name, [2, 2], q) ? [weightFormat(name, q).short, weightFormat(name, q).bpw] : null;
+  const int4 = quantInfo(preset("meta-models/Muse-Glimmer-1.5-30B-INT4").config);
+  const nvfp4 = quantInfo(preset("meta-models/Muse-Glimmer-1.5-30B-NVFP4").config);
+  for (const [name, a, b] of [
+    ["lm_head.weight", ["INT4", 4.125], ["NVFP4", 4.5]],
+    [lm + "self_attn.q_proj.weight", ["INT4", 4.125], ["NVFP4", 4.5]],
+    [vis + "mlp.fc1.weight", ["INT4", 5], ["NVFP4", 4.5]],
+    [vis + "attn.v_proj.weight", ["INT8", 8.5], ["MXFP8", 8.25]],
+    ["model.vision_adapter.fc1.weight", null, null],
+  ]) {
+    assert.deepEqual(format(int4, name), a, name);
+    assert.deepEqual(format(nvfp4, name), b, name);
+  }
+
+  // packed codes + FP16 scale + FP16 offset 合併成一個邏輯權重
+  const name = lm + "self_attn.o_proj";
+  const [w, ...rest] = logicalize([
+    { name: name + ".weight_packed", shape: [6656, 2048], dtype: "U8" },
+    { name: name + ".weight_scale", shape: [6656, 16], dtype: "F16" },
+    { name: name + ".weight_offset", shape: [6656, 16], dtype: "F16" },
+  ], int4);
+  assert.equal(rest.length, 0);
+  assert.deepEqual([w.name, w.shape, w.dtype, w.bytes], [name + ".weight", [6656, 4096], "INT4", 6656 * (2048 + 64)]);
+});
+
+test("DiffusionGemma denoises a canvas against the encoder's KV cache and keeps both layer scalars", () => {
+  const { spec, tensors } = graphFor("google/diffusiongemma-26B-A4B-it");
+  assert.equal(spec.canvas, 256);
+  assert.deepEqual(tensors.get("model.decoder.self_conditioning.gate_proj.weight"), [2112, 2816]);
+  assert(tensors.has("model.decoder.layers.0.layer_scalar") && tensors.has("model.encoder.language_model.layers.0.layer_scalar"));
+  assert(tensors.has("model.encoder.vision_tower.std_bias"));
+  assert.equal(termForLabel("Self-Conditioning", spec)?.id, "diffusion-lm");
+  // 一般的 Gemma 4 不受影響
+  assert(!graphFor("google/gemma-4-31B-it").spec.canvas);
+});
+
+test("LongCat-2.5 shares one MoE and one sparse index between the two halves of a layer", () => {
+  const { spec, tensors } = graphFor("meituan-longcat/LongCat-2.5");
+  assert.deepEqual(tensors.get("model.layers.0.mlp.router.classifier.weight"), [896, 8192]);
+  assert(tensors.has("model.layers.37.mlp.experts.767.up_proj.weight") && !tensors.has("model.layers.0.mlp.experts.768.up_proj.weight"));
+  assert(tensors.has("model.layers.0.self_attn.0.indexer.wk.weight") && !tensors.has("model.layers.0.self_attn.1.indexer.wk.weight"));
+  assert.deepEqual(tensors.get("model.oe_embed_tokens15.weight"), [16476928, 512]);
+  assert.equal(archOf(spec).kv(spec).cache[0].layers, 76);
+});
+
+test("Speech, router and projector modules outside the language model keep their checkpoint names", () => {
+  const lfm = graphFor("LiquidAI/LFM3-Omni-2B").tensors;
+  assert.deepEqual(lfm.get("model.audio_encoder.lfm.layers.0.feed_forward.w1.weight"), [1792, 768]);
+  assert.deepEqual(lfm.get("model.depth_decoder.depth_embeddings.11.embedding.weight"), [2017, 1024]);
+  assert.deepEqual(lfm.get("model.codebook_embedding.weight"), [24204, 2048]);
+  const ocr = graphFor("baidu/Unlimited-OCR-2");
+  assert.deepEqual(ocr.tensors.get("model.layers.0.self_attn.dash_router.head_cls"), [128]);
+  assert.equal(termForLabel("DASH Router", ocr.spec)?.id, "dash");
+  assert.deepEqual(graphFor("ibm-granite/granite-vision-5.0-4b").tensors.get("model.spatial_projectors.3.query"), [1, 16, 1152]);
+});
+
+test("Hybrid templates pick the right attention for each layer", () => {
+  const ling = graphFor("inclusionAI/Ling-3.1-flash").spec;
+  assert(ling.layerTypes.includes("linear_attention") && ling.layerTypes.at(-1) === "mla_attention");
+  const ernie = graphFor("baidu/ERNIE-5.5-Flash-Base").spec;
+  assert(ernie.layerTypes.includes("compressed_128") && ernie.layerTypes.includes("deepseek_sparse_attention"));
+  assert.equal(termForLabel("Latent MoE", ernie)?.id, "multi-router");
+  assert.equal(graphFor("moonshotai/Kimi-K3").tensors.get("language_model.model.embed_tokens.weight").length, 2);
+});
+
+test("Per-layer quantization skip lists match the same weights as a plain substring search", () => {
+  const { config } = preset("perplexity-ai/hydra-1-flash"), q = quantInfo(config);
+  assert(q.skip.length > 1000);
+  const plain = name => q.skip.some(s => name.includes(s));
+  const names = [...graphFor("perplexity-ai/hydra-1-flash").tensors.keys()].filter(n => !/experts\.\d*[1-9]\./.test(n));
+  // quantizable 另外會排除 embedding、norm 等，所以只檢查名單造成的差別
+  const open = { ...q, skip: [] };
+  for (const n of names) assert.equal(quantizable(n, [2, 2], q), quantizable(n, [2, 2], open) && !plain(n), n);
+});
+
+test("Only draft models use the draft page", () => {
+  assert.equal(graphFor("baidu/ERNIE-5.5-Flash-Preview").spec.draft, undefined);
+  assert.equal(graphFor("baidu/ERNIE-5.5-Flash-Preview").spec.dspark > 0, true);
 });

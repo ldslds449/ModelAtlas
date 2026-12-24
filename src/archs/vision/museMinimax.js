@@ -12,6 +12,7 @@ export default {
       merge: c.merge_size ?? c.img_token_compression_config?.spatial_merge_size,
       type: c.layer_types, window: c.pos_emb_height && c.pos_emb_height * c.patch_size,
       fullatt: c.layer_types?.flatMap((type, i) => type === "full_attention" ? [i] : []),
+      ijPos: !!c.use_ij_pos_encoding, videoPool: Math.sqrt(c.video_compression_ratio ?? 1),   // Muse Glimmer 1.5 起
       positions: c.pos_emb_height * c.pos_emb_width, norm: "layer", eps: c.layer_norm_eps,
       projector: cfg.projector_hidden_size, ropeTheta: c.rope_parameters?.rope_theta ?? c.rope_theta,
       ropeSub: muse ? "影像座標 RoPE" : "時間、高度與寬度的 3D RoPE", act: c.hidden_act };
@@ -42,15 +43,18 @@ export default {
       op("pixel_values", { kind: "io", shape: ["I", "P", pixels] }),
       v.muse ? [
         lin("Patch Embedding", p + ".patch_embedder.patch_embedding", pixels, v.H, ["I", "P", pixels], false),
-        op("+ Position Embedding", { kind: "emb", shape: x, w: [[p + ".patch_embedder.position_embedding_table.weight", [v.positions, v.H]]] }),
+        op("+ Position Embedding", { kind: "emb", shape: x, sub: `位置表依（${v.ijPos ? "高, 寬" : "寬, 高"}）的順序內插`, w: [[p + ".patch_embedder.position_embedding_table.weight", [v.positions, v.H]]] }),
       ] : op("Patch Embedding (Conv3d)", { kind: "emb", shape: x,
         w: [[p + ".embeddings.patch_embedding.weight", [v.H, 3, v.temporal, v.patch, v.patch]]] }),
       normGrp(v, "LayerNorm", p + (v.muse ? ".ln_pre" : ".pre_layrnorm"), x),
       v.type ? layerStack(v.type, layer, { x, prefix }) : layer("full", 0, v.depth, "{i}"),
       ...(v.muse ? [
         normGrp(v, "LayerNorm", p + ".ln_post", x),
+        v.videoPool > 1 && op("影片 average pool", { kind: "sh", shape: ["I", "P", v.H],
+          sub: `只有影片：每 ${v.videoPool}×${v.videoPool} 個 patch 平均成 1 個，P 變成 1/${v.videoPool ** 2}；圖片跳過` }),
         op("空間 patch 合併", { kind: "sh", shape: ["I", "P′", area * v.H] }),
         ...adapter("model.vision_adapter", "fc1", "fc2", ["I", "P′", area * v.H], v.projector, v.projector, false),
+        op("GELU", { kind: "ew", shape: ["I", "P′", v.projector] }),
         lin("vision_projection", "model.vision_projection", v.projector, s.H, ["I", "P′", v.projector], false),
         op("RMSNorm（無權重）", { kind: "norm", shape: merged }),
       ] : [

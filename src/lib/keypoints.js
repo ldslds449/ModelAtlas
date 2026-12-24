@@ -43,14 +43,20 @@ export function keyPoints(s, graph, cfg = null, tensors = null){
     if (d.bidirectional) P.infer.push(k("arch", "Full attention 層改成雙向（每個位置都看整段 prompt），Gated DeltaNet 層維持 causal。"));
     P.train.unshift(k("obj", "Readout 輸出答案代碼的 logit，訓練目標應是正確代碼的 cross-entropy（model card 沒寫訓練細節）。"));
   } else P.infer.unshift(k("cost", s.family === "bert" ? `每個輸入 token 約 2 × ${fmtP(active)} ≈ ${gf} GFLOPs，另加 attention 兩兩比對的計算（和長度平方成正比）。`
+    : s.canvas ? `一次 forward 同時處理 ${s.canvas} 個 token，每個約 2 × ${fmtP(active)} ≈ ${gf} GFLOPs；要重複好幾個去噪步驟才定案，每個輸出 token 的計算量是這個數字乘上步數。`
     : `每產生 1 個 token 約 2 × ${fmtP(active)} ≈ ${gf} GFLOPs${ms ? "（只算啟用的 expert）" : ""}，另加 attention 對前文的計算（隨 context 變長）。`));
   const q = quantInfo(cfg), sp = splitQuantizable(list, q);
   const int4 = SCHEMES.find(x => x.id === "int4");
-  P.infer.push(k("mem", q ? `權重以 ${q.label} 存放約 ${kb(sp.q * q.bpw / 8 + sp.rest * 2)}（BF16 是 ${kb(total * 2)}）。`
+  P.infer.push(k("mem", q ? `權重以 ${q.label} 存放約 ${kb(sp.qBytes + sp.rest * 2)}（BF16 是 ${kb(total * 2)}）。`
     : `權重 BF16 約 ${kb(total * 2)}；量化成 INT4 約 ${kb(sp.q * int4.bpw / 8 + sp.rest * 2)}。${ms ? "MoE 的所有 expert 都要放在記憶體（或 offload），即使每個 token 只用幾個。" : ""}`));
   const v = s.vis;
   if (v){
     if (v.kind==="qwen") P.infer.push(k("vis", `視覺：${v.name}，${v.depth} 層、hidden ${v.D}；動態解析度，每 ${v.ms}×${v.ms} 個 ${v.p}px patch 合併成 1 個 token（一張 448×448 的圖 ≈ ${Math.round((448/v.p)**2/(v.ms*v.ms))} 個 token）。`));
+    else if (v.kind === "custom") {   // 各家編碼器的 spec 欄位不同，只寫有的
+      const D = v.D ?? v.H, m = Array.isArray(v.merge) ? v.merge[0] : v.merge, p = v.patch;
+      P.infer.push(k("vis", `視覺：${v.name}${v.depth ? `，${v.depth} 層、hidden ${D}` : ""}${p && m > 1 ? `；每 ${m}×${m} 個 ${p}px patch 合併成 1 個 token` : ""}。`));
+      if (v.videoPool > 1) P.infer.push(k("vis", `影片另外壓縮：每 ${v.videoPool}×${v.videoPool} 個 patch 先取平均再合併，同樣解析度的影片 token 數是沒有壓縮時的 1/${v.videoPool ** 2}；圖片不受影響。`));
+    }
     else P.infer.push(k("vis", `視覺：${v.name}，${v.depth} 層、hidden ${v.D}；固定 ${v.S}×${v.S}，每張圖 ${v.proj==="gemma3"?v.mmTokens:v.N} 個 token。`));
     const au = v.audio;
     if (au?.d_model) P.infer.push(k("vis", `音訊：Whisper 式 encoder ${au.encoder_layers} 層、hidden ${au.d_model}；3 層 stride 2 的卷積把時間縮成 1/8，每秒約 12.5 個 token（1 分鐘的聲音 ≈ 750 個）。`));

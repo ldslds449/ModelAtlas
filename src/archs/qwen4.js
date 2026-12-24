@@ -8,7 +8,7 @@
 import { op, grp, res, par, root } from "../lib/graph/ir.js";
 import { makeKv, kvAt } from "../lib/kvcache.js";
 import { k } from "../lib/keypointTopics.js";
-import { lin, gatedMlp, actName, layerStack } from "../lib/graph/blocks.js";
+import { lin, gatedMlp, actName, layerStack, moeGrp } from "../lib/graph/blocks.js";
 import { fmtP, fmtEps, fmtBytes } from "../lib/format.js";
 
 function isPrime(n){ if(n<2) return false; if(n%2===0) return n===2; for(let d=3;d*d<=n;d+=2) if(n%d===0) return false; return true; }
@@ -23,7 +23,7 @@ export function ngramVocab(s,pleIndex){
 export function q4Norm(label,path,dim,shape,opt={}){
   return op(label,{kind:"norm",shape,sub:opt.sub||"zero-centered：x̂ · (1 + w)",w:[[path+".weight",[dim]]]});
 }
-function grRead(s,P,x,label,combine){
+export function grRead(s,P,x,label,combine){
   const [B,T,H]=x, n=s.hc, HW=[B,T,`${n}×${H}`];
   return grp(label,{kind:"norm",shape:x,sub:combine?`讀 ${n} 條 stream → block 輸入，並算出寫回權重`:`把 ${n} 條 stream 合併成一條`},[
     op("group RMSNorm",{kind:"norm",shape:HW,sub:`每條 stream 各自 normalize（${n} 組 γ）`,w:[[P+".hc_norm.weight",[n*H]]]}),
@@ -98,6 +98,7 @@ export function q4Ffn(s,P,x){
   const [B,T,H]=x;
   if (!s.moe) return gatedMlp({...s,fused:false,mlpBias:false},x,P,s.I);
   const m=s.moe;
+  if (m.separate) return moeGrp(s,x,P);   // 每個 expert 分開存（experts.{e}.gate_proj…），不是疊成一個 tensor
   return grp("MoE",{kind:"mlp",shape:x,sub:`${m.E} experts · top-${m.k}${m.sharedI?" + 1 shared":""}`},[
     op("router",{kind:"mm",shape:[B,T,m.E],sub:`Linear ${H} → ${m.E}`,w:[[P+".gate.weight",[m.E,H]]]}),
     op("softmax → top-k",{kind:"sm",shape:[B,T,m.k],sub:`選 ${m.k} 個 expert${m.normTopk?"，權重重新歸一":""}`}),
@@ -114,13 +115,13 @@ export function q4Ffn(s,P,x){
     ].filter(Boolean)),
     op("相加",{kind:"ew",shape:x,sub:"routed + shared"})]);
 }
-function q4Ple(s,layerIdx,pleIndex,x){
+export function q4Ple(s,layerIdx,pleIndex,x){
   const [B,T,H]=x, n=s.hc, HW=[B,T,`${n}×${H}`], P=`model.layers.${layerIdx}.ple`;
   const nheads=(s.ngram-1)*s.headsPerNgram, hdim=s.pleDim/nheads, V=ngramVocab(s,pleIndex);
   return grp("N-gram Embedding (PLE)",{kind:"emb",shape:HW,fixed:true,sub:`只在第 ${layerIdx+1} 層 · 2～${s.ngram}-gram × ${s.headsPerNgram} heads`},[
     op(`取前 ${s.ngram-1} 個 token`,{kind:"io",shape:[B,T,s.ngram],sub:"遇到 EOS 就截斷"}),
     op("hash",{kind:"ew",shape:[B,T,nheads],sub:`XOR(token × 乘數) mod 質數 · ${nheads} 個 hash`}),
-    op("查 n-gram 表",{kind:"emb",shape:[B,T,s.pleDim],sub:`${nheads} 個 head × ${hdim} 維，串接`,w:[[P+".ple_embedding.ngram_embedding.weight",[V,hdim]]]}),
+    op("查 n-gram 表",{kind:"emb",shape:[B,T,s.pleDim],sub:`${nheads} 個 head × ${hdim} 維，串接`,w:[[`${P}.ple_embedding.${s.pleTable ?? "ngram_embedding"}.weight`,[V,hdim]]]}),
     par([
       {label:"KEY",c:[lin("key_proj",P+".key_proj",s.pleDim,n*H,[B,T,s.pleDim],false), q4Norm("norm_key",P+".norm_key",n*H,HW,{sub:"group RMSNorm"})]},
       {label:"QUERY",c:[q4Norm("norm_query",P+".norm_query",n*H,HW,{sub:"group RMSNorm(residual stream)"})]},
@@ -179,6 +180,7 @@ function qwen4Spec(c,cfg,mt){
     I:c.intermediate_size,
     ple:pleIds, pleDim:c.ple_embed_dim??H, pleConv:c.ple_conv_kernel_size??4, ngram:c.ngram_size??3, headsPerNgram:c.heads_per_ngram??8,
     ngramBase:c.ngram_vocab_size_base??20000000, ngramDiv:c.make_ngram_vocab_size_divisible_by??128,
+    unused:pleIds.map(i=>`model.language_model.layers.${i-1}.ple.ple_embedding.`).flatMap(p=>["layer_multipliers","ngram_heads_offsets","ngram_heads_vocab_sizes"].map(n=>p+n)),   // hash 用的常數，不是學來的權重
     mtp:c.num_mtp_layers ?? c.mtp_num_hidden_layers ?? 0, multimodal:!!cfg.vision_config};
 }
 

@@ -5,6 +5,7 @@
  */
 import { op, par } from "../../lib/graph/ir.js";
 import { withDefaults } from "../common.js";
+import longcatVision from "./longcat.js";
 import qwenVl from "./qwenvl.js";
 import vit from "./vit.js";
 import gemmaUnified from "./gemmaUnified.js";
@@ -18,9 +19,14 @@ import mimoVision from "./mimo.js";
 import hybridVision from "./hybridVision.js";
 import deepseek41Vision from "./deepseek41.js";
 import hyv4Vision from "./hyv4.js";
+import siglipProjectors from "./siglipProjectors.js";
+import deepEncoder from "./deepEncoder.js";
+import lfm3Vision from "./lfm3.js";
+import perceptionEncoder from "./perceptionEncoder.js";
+import molmo3Vision from "./molmo3.js";
 import { LM_PREFIX, mistral3NewNames } from "./shared.js";
 
-export const ENCODERS = [mllama, llama4, gemmaUnified, gemma4, pixtral, mimoVision, hybridVision, deepseek41Vision, hyv4Vision, museMinimax, inkling, qwenVl, vit];
+export const ENCODERS = [mllama, llama4, gemmaUnified, gemma4, pixtral, mimoVision, hybridVision, deepseek41Vision, hyv4Vision, museMinimax, inkling, siglipProjectors, deepEncoder, lfm3Vision, perceptionEncoder, molmo3Vision, longcatVision, qwenVl, vit];
 
 export function withVision(s, cfg) {
   if (!cfg.vision_config) return s;
@@ -45,7 +51,7 @@ export function addVision(root,s){
   const emb = root.c[i], x = emb.shape;
   if (s.vis.crossInput) {
     root.c.splice(0, i+1, par([{ label: "文字", c: root.c.slice(0, i+1) }, { label: "圖片", c: visionBranch(s) }]),
-      op("視覺特徵送往交叉注意力層", { kind: "sh", shape: x }));
+      op(s.vis.crossInput.label ?? "視覺特徵送往交叉注意力層", { kind: "sh", shape: x, sub: s.vis.crossInput.sub }));
     return root;
   }
   root.c[0].sub = "文字裡有 <image> 佔位 token";

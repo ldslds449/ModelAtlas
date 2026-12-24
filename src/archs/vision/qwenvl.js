@@ -20,10 +20,12 @@ export default {
       posEmb: variant==="v3" ? (vc.num_position_embeddings ?? (omni && vc.apply_vit_abs_pos_embed !== false && vc.image_size ? (vc.image_size / vc.patch_size) ** 2 : 0)) : 0,
       window: variant==="v25" ? vc.window_size : null, fullatt: vc.fullatt_block_indexes||[],
       deepstack: /^qwen3_vl|^qwen3_omni/.test(mt) ? (vc.deepstack_visual_indexes||[]) : [],
-      prefix: omni ? "thinker.visual." : variant==="v3" && !base ? "model.visual." : "visual.", omni,
+      prefix: mt === "quokka" ? "model.image_tower." : omni ? "thinker.visual." : variant==="v3" && !base ? "model.visual." : "visual.", omni,
       audio: omni ? cfg.audio_config : null,
-      name: omni ? "Qwen3-Omni ViT" : {v2:"Qwen2-VL ViT",v25:"Qwen2.5-VL ViT",v3:/^qwen4/.test(mt)?"Qwen4 ViT":/^qwen3_5/.test(mt)?"Qwen3.5 ViT":"Qwen3-VL ViT"}[variant]};
-    s.lmPrefix = omni ? "thinker.model." : base ? "language_model." : variant==="v3" ? "model.language_model." : null;
+      // Ling：merger 只做 norm 和接合，投影另外放在最外層的 linear_proj
+      outerProj: vc.disable_merger_proj ? "linear_proj" : null,
+      name: mt === "bailing_moe_v3_vl" ? "Ling ViT" : omni ? "Qwen3-Omni ViT" : {v2:"Qwen2-VL ViT",v25:"Qwen2.5-VL ViT",v3:/^qwen4/.test(mt)?"Qwen4 ViT":/^qwen3_5/.test(mt)?"Qwen3.5 ViT":"Qwen3-VL ViT"}[variant]};
+    s.lmPrefix = mt === "quokka" ? null : omni ? "thinker.model." : base ? "language_model." : mt === "bailing_moe_v3_vl" ? null : variant==="v3" ? "model.language_model." : null;
     if (omni) s.lmHead = "thinker.lm_head.weight";
     return v;
   },
@@ -66,8 +68,13 @@ export default {
       blocks,
       ds && grp(`DeepStack × ${ds}`,{kind:"emb",shape:[1,Pm,v.out],sub:`第 ${v.deepstack.join("、")} 層的輸出各自合併，加到語言模型前 ${ds} 層的 hidden state`},[
         grp("DeepStack Merger",{kind:"emb",shape:[1,Pm,v.out],repeat:ds,rvar:"k",to:[`語言模型第 ${Array.from({length:ds},(_,i)=>i).join("、")} 層的 hidden state`]},[merger(pre+(v.omni?"merger_list.{k}":"deepstack_merger_list.{k}"),"Patch Merger",true).c])]),
-      merger(pre+"merger","Patch Merger",false),
-      op("影像 token",{kind:"io",shape:[Pm,v.out],sub:`每張圖 P/${m4} 個 token`})];
+      v.outerProj ? grp("Patch Merger",{kind:"emb",shape:[1,Pm,s.H],sub:`每 ${v.ms}×${v.ms} 個 patch 合併 → ${s.H}`},[
+        normGrp(vs,normName,pre+"merger.norm",x),
+        op(`每 ${v.ms}×${v.ms} 個相鄰 patch 接起來`,{kind:"sh",shape:[1,Pm,m4*D],sub:`${D} × ${m4} = ${m4*D}`}),
+        lin("linear_proj.0",v.outerProj+".0",m4*D,s.H,[1,Pm,m4*D],true), op("GELU",{kind:"ew",shape:[1,Pm,s.H]}),
+        lin("linear_proj.2",v.outerProj+".2",s.H,s.H,[1,Pm,s.H],true)])
+        : merger(pre+"merger","Patch Merger",false),
+      op("影像 token",{kind:"io",shape:[Pm,v.outerProj?s.H:v.out],sub:`每張圖 P/${m4} 個 token`})];
   },
   /* Qwen3-Omni 的音訊 encoder（AuT）：Whisper 式，3 個 stride 2 的 Conv2d 把時間軸縮成 1/8，再接 pre-LN transformer */
   audio(s) {

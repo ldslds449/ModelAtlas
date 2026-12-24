@@ -51,9 +51,19 @@ export const FAMILIES = [
   { id: "starcoder", title: "StarCoder" },
   { id: "step", title: "StepFun" },
   { id: "mimo", title: "MiMo" },
+  { id: "ling", title: "Ling" },
+  { id: "longcat", title: "LongCat" },
+  { id: "baidu", title: "百度 ERNIE / OCR" },
+  { id: "minicpm", title: "MiniCPM" },
+  { id: "intern", title: "Intern" },
+  { id: "youtu", title: "Youtu" },
+  { id: "exaone", title: "EXAONE" },
+  { id: "granite", title: "Granite" },
+  { id: "molmo", title: "Molmo" },
   { id: "clef", title: "Cloudflare Clef" },
   { id: "vllm-sr", title: "vLLM Semantic Router" },
   { id: "ergo", title: "Amazon Ergo" },
+  { id: "other", title: "其他" },
   { id: "draft", title: "草稿模型" },
 ];
 const FAMILY_IDS = new Set(FAMILIES.map(g => g.id));
@@ -61,13 +71,20 @@ const FAMILY_TITLES = Object.fromEntries(FAMILIES.map(g => [g.id, g.title]));
 
 const SERIES = {
   llama: /^((?:Meta-)?Llama-\d+(?:\.\d+)?)/i,
-  mistral: /^(Mistral-(?:Large|Small|Nemo)|Mistral|Mixtral|Ministral)(?=-)/i,
+  mistral: /^(Mistral-(?:Large|Small|Nemo)|Mistral|Mixtral|Ministral|NemoChonk)(?=-)/i,
   gemma: /^(gemma-\d+)/i,
-  deepseek: /^(DeepSeek-(?:LLM|V\d+(?:\.\d+)?|R\d+))/i,
+  deepseek: /^(DeepSeek-(?:LLM|OCR|V\d+(?:\.\d+)?|R\d+))/i,
   lfm: /^(LFM\d+(?:\.\d+)?)/i,
   minimax: /^(MiniMax-M\d+)/i,
   glm: /^(GLM-\d+)/i,
   inkling: /^(Inkling(?:-\d+)?)/i,
+  ling: /^(Ling-\d+\.\d+)/i,
+  baidu: /^(ERNIE-\d+\.\d+|Unlimited|PaddleOCR-VL)/i,
+  minicpm: /^(MiniCPM(?:-V|\d+))/i,
+  intern: /^(Intern|Sage)(?=-)/i,
+  granite: /^(granite-(?:docling|vision))/i,
+  clef: /^(clairic)/i,
+  muse: /^(Muse-Glimmer(?:-\d+\.\d+)?)(?=-)/i,
   nemotron: /(Nemotron(?:-\d+(?:\.\d+)?)?)/i,
 };
 
@@ -84,7 +101,7 @@ export function pickerGroup(model) {
     return FAMILY_TITLES[family] + (branch ? " " + branch : "");
   }
   const series = SERIES[family]?.exec(name)?.[1];
-  return series?.replace(/^Meta-/i, "").replace(/^gemma/i, "Gemma").replace(/^deepseek-llm/i, "DeepSeek-LLM") ?? FAMILY_TITLES[family];
+  return series?.replace(/^Meta-/i, "").replace(/^gemma/i, "Gemma").replace(/^deepseek-llm/i, "DeepSeek-LLM").replace(/^granite-(.)/i, (_, a) => "Granite " + a.toUpperCase()).replace(/^clairic/, "Clairic") ?? FAMILY_TITLES[family];
 }
 
 export const MODALITY = { text: "文字", image: "圖片", video: "影片", audio: "聲音" };
@@ -100,7 +117,7 @@ export function modalities(m) {
 }
 
 /* 官方量化版的名稱後綴，依顯示順序（bits 多的在前） */
-const QUANT_ORDER = ["FP8", "GPTQ-Int8", "AWQ", "GPTQ-Int4"];
+const QUANT_ORDER = ["FP8", "GPTQ-Int8", "AWQ", "GPTQ-Int4", "NVFP4", "INT4"];
 const QUANT_RE = new RegExp(`-(${QUANT_ORDER.join("|")})$`);
 /** 量化版名稱的後綴（"Qwen/Qwen2-7B-Instruct-AWQ" → "AWQ"），不是量化版時是 null */
 export const quantSuffix = id => id.match(QUANT_RE)?.[1] ?? null;

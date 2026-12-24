@@ -11,13 +11,23 @@ import { prod } from "./format.js";
 export const DTYPE_BITS = { BF16: 16, F16: 16, F32: 32, F64: 64, F8_E4M3: 8, F8_E5M2: 8, F8_E8M0: 8, I8: 8, U8: 8, I16: 16, I32: 32, I64: 64, BOOL: 8, F4: 4 };
 export const bytesOfTensor = t => prod(t.shape) * (DTYPE_BITS[t.dtype] ?? 16) / 8;
 
+/* ModelOpt quantized_layers 的一項 → 格式；MXFP8 每 32 個共用一個 E8M0 scale */
+function modeloptFormat({ quant_algo: algo = "", group_size: g }) {
+  if (/NVFP4/.test(algo)) return { algo, short: "NVFP4", bits: 4, bpw: 4 + 8 / (g || 16) };
+  if (/MXFP8/.test(algo)) return { algo, short: "MXFP8", bits: 8, bpw: 8 + 8 / (g || 32) };
+  const bits = /4/.test(algo) ? 4 : 8;
+  return { algo, short: algo || "?", bits, bpw: bits };
+}
+
 /** 讀 quantization_config；沒有量化回傳 null */
 export function quantInfo(cfg) {
   if (!cfg) return null;
-  const qc = cfg.quantization_config || cfg.text_config?.quantization_config || cfg.compression_config;
+  // Mistral params.json（NemoChonk）：routed experts 打包成 MXFP4，其他權重是 BF16
+  const qc = cfg.quantization_config || cfg.text_config?.quantization_config || cfg.compression_config
+    || (cfg.converted?.PackMxfp4RoutedExperts ? { quant_method: "mxfp4", routed_only: true } : null);
   if (!qc) return null;
   const m = String(qc.quant_method || qc.quant_type || (qc.load_in_4bit || qc.load_in_8bit ? "bitsandbytes" : "unknown")).toLowerCase();
-  const skip = [...(qc.modules_to_not_convert || []), ...(qc.llm_int8_skip_modules || []), ...(qc.ignore || []), ...(qc.skip_modules || [])].filter(Boolean);
+  const skip = [...(qc.modules_to_not_convert || []), ...(qc.exclude_modules || []), ...(qc.llm_int8_skip_modules || []), ...(qc.ignore || []), ...(qc.skip_modules || [])].filter(Boolean);
   const q = { method: m, raw: qc, skip, rows: [] };
   const grpTxt = g => g == null ? "" : g === -1 || g === 0 ? "per-channel" : `group ${g}`;
   if (m === "gptq" || m === "awq") {
@@ -42,14 +52,39 @@ export function quantInfo(cfg) {
     q.bits = 8; q.short = "FP8";
     q.label = `FP8 ${String(qc.fmt || "e4m3").toUpperCase()}${b ? ` · block ${b.join("×")}` : " · per-tensor"}`;
     q.bpw = 8 + (b ? (qc.scale_fmt === "ue8m0" ? 8 : 32) / (b[0] * b[1]) : 0);
-    if (qc.expert_dtype === "fp4") q.expertBpw = 4 + 8 / 32;
+    if (["fp4", "mxfp4"].includes(qc.expert_dtype)) q.expertBpw = 4 + 8 / 32;
     q.rows.push(["方法", "FP8"], ["格式", String(qc.fmt || "e4m3").toUpperCase()], ["scale", b ? `每 ${b.join("×")} 一個` : "每個 tensor 一個"],
       q.expertBpw && ["Routed experts", "FP4 E2M1 · block 32"],
       ["activation", qc.activation_scheme === "static" ? "static FP8" : "dynamic FP8"]);
   } else if (m === "mxfp4") {
     q.bits = 4; q.short = "MXFP4"; q.label = "MXFP4 · block 32"; q.bpw = 4 + 8 / 32;
     q.rows.push(["方法", "MXFP4（OCP microscaling）"], ["權重", "FP4 E2M1，每 32 個共用一個 E8M0 scale"]);
-  } else if ((m === "modelopt" && qc.quant_algo === "NVFP4") || (m === "modelopt_fp4" && /NVFP4/.test(qc.quant_algo || ""))) {   // modelopt_fp4：LiLiCorr 草稿（W4A16_NVFP4）
+  } else if (m === "modelopt" && qc.quantized_layers) {   // MIXED_PRECISION：逐模組列出格式（Muse-Glimmer-1.5 NVFP4）
+    const fmt = new Map(Object.entries(qc.quantized_layers).map(([n, v]) => [n, modeloptFormat(v)]));
+    const by = new Map();
+    for (const [n, f] of fmt) {
+      const g = by.get(f.algo) || by.set(f.algo, { ...f, n: 0, names: new Set() }).get(f.algo);
+      g.n++; g.names.add(n.split(".").pop());
+    }
+    const count = new Map(); for (const f of fmt.values()) count.set(f.short, (count.get(f.short) || 0) + 1);
+    const main = [...fmt.values()].find(f => f.short === [...count].sort((a, b) => b[1] - a[1])[0][0]);
+    q.short = main.short; q.bits = main.bits; q.bpw = main.bpw;
+    q.formatOf = name => fmt.get(name.replace(/\.weight$/, "")) ?? null;
+    q.label = `ModelOpt 混合精度 · ${[...count.keys()].join(" + ")}`;
+    q.note = "不同模組用不同格式，計算圖上每個權重標的是它自己的格式；下面的表列出每種格式用在哪些模組。沒列出的（norm、bias…）維持原本精度。";
+    q.rows.push(["方法", "ModelOpt 混合精度"], ...[...by].map(([algo, g]) => [algo, `${g.n} 個模組（${[...g.names].join("、")}）· ${g.bpw} bits / 權重`]));
+  } else if (m === "fractional_q4") {   // Muse-Glimmer-1.5 INT4；模組和分組見 repo 的 packed_quant_config.json
+    const g = qc.group_size ?? 256, int4 = { short: "INT4", bpw: 4 + 32 / g };   // 每組一個 FP16 scale + FP16 offset
+    const V4 = { short: "INT4", bpw: 4 + 32 / 32 }, V8 = { short: "INT8", bpw: 8 + 16 / 32 };   // 視覺編碼器：group 32
+    q.bits = 4; q.group = g; q.short = "INT4"; q.bpw = int4.bpw;
+    q.label = `fractional Q4 · INT4 · group ${g}`;
+    q.formatOf = name => /\.vision_tower\.layers\.\d+\.(attn\.(q_proj|k_proj|proj)|mlp\.fc1)\.weight$/.test(name) ? V4
+      : /\.vision_tower\.layers\.\d+\.(attn\.v_proj|mlp\.fc2)\.weight$/.test(name) ? V8
+      : /(^|\.)(embed_tokens|lm_head|fc|[qkvo]_proj|gate_proj|up_proj|down_proj)\.weight$/.test(name) ? int4 : null;
+    q.note = `每 ${g} 個權重共用一個 FP16 scale 和一個 FP16 offset（有小數的 zero point），平均 ${int4.bpw} bits / 權重。計算圖上標 INT4 / INT8 的是被量化的權重，norm、bias 等維持原本精度。`;
+    q.rows.push(["方法", "fractional Q4（非對稱 INT4）"], ["權重", `INT4 · group ${g}`], ["zero point", "FP16，有小數"],
+      qc.vision_encoder && ["視覺編碼器", "Q、K、O、MLP fc1 用 INT4，V、MLP fc2 用 INT8，都是 group 32"]);
+  } else if ((m === "modelopt" && /NVFP4/.test(qc.quant_algo || "")) || (m === "modelopt_fp4" && /NVFP4/.test(qc.quant_algo || ""))) {   // modelopt_fp4：LiLiCorr 草稿（W4A16_NVFP4）
     q.bits = 4; q.short = "NVFP4"; q.label = "ModelOpt NVFP4 · block 16"; q.bpw = 4 + 8 / 16;
     q.rows.push(["方法", "ModelOpt NVFP4"], ["權重", "FP4 E2M1，每 16 個共用一個 FP8 scale"]);
   } else if (m === "compressed-tensors" || qc.config_groups) {
@@ -86,20 +121,41 @@ export function quantInfo(cfg) {
 /* 不會被量化的權重：embedding、LM head、norm、router、位置、視覺的 patch embedding… */
 const NEVER = /(embed|lm_head|wte\.|wpe\.|position|patch_embed|norm|ngram|\.gate\.weight$|router|\.bias$|class_embedding|A_log|dt_bias|conv1d)/i;
 const routedExpert = name => /\.experts\.\d+\./.test(name);
+/**
+ * 名稱有沒有包含任何一條「不量化」規則。有的 checkpoint 逐層列出上千條（hydra-1-flash 有 1509 條），
+ * 所以帶層號的規則依「layers.N.」分組，每個權重只比對自己那一層的
+ */
+function skipped(name, q) {
+  if (!q.skipIndex) {
+    const general = [], byLayer = new Map();
+    for (const raw of q.skip) {
+      const s = raw.replace(/^re:/, "").replace(/\.\*$/, "").replace(/^\*|\*$/g, ""), layer = /layers\.\d+\./.exec(s)?.[0];
+      if (layer) byLayer.set(layer, [...(byLayer.get(layer) ?? []), s]); else general.push(s);
+    }
+    Object.defineProperty(q, "skipIndex", { value: { general, byLayer } });
+  }
+  const { general, byLayer } = q.skipIndex, hit = s => name.includes(s);
+  return general.some(hit) || (byLayer.size > 0 && (name.match(/layers\.\d+\./g) ?? []).some(l => byLayer.get(l)?.some(hit)));
+}
 export function quantizable(name, shape, q) {
   if (!q || !shape || shape.length < 2) return false;
-  if (q.method === "mxfp4") return /\.experts\.(gate_up_proj|down_proj)$|^layers\.\d+\.feed_forward\.(up_proj|down_proj)$/.test(name);   // gpt-oss、Ergo
+  if (q.formatOf) return !!q.formatOf(name);   // 混合精度：格式本身就列出哪些模組被量化
+  if (q.method === "mxfp4") return /\.experts\.(gate_up_proj|down_proj)$|^(?:mtp_)?layers\.\d+\.experts\.\d+\.w[12]\.weight$|^layers\.\d+\.feed_forward\.(up_proj|down_proj)$/.test(name);   // gpt-oss、Ergo
   if (q.method === "modelopt" && q.short === "NVFP4" && name.startsWith("model.llm."))
     return /\.experts\.(w13|w2)_weight$/.test(name);
   if (NEVER.test(name)) return false;
-  if (q.skip.some(s => name.includes(s.replace(/^re:/, "").replace(/\.\*$/, "").replace(/^\*|\*$/g, "")))) return false;
-  return true;
+  return !skipped(name, q);
+}
+
+/** 被量化的權重實際用的格式 {short, bpw}：混合精度和 FP4 expert 和整個模型的格式不同 */
+export function weightFormat(name, q) {
+  return q.formatOf?.(name) ?? (q.expertBpw && routedExpert(name) ? { short: "FP4", bpw: q.expertBpw } : { short: q.short, bpw: q.bpw });
 }
 
 /* safetensors 裡的「附屬」tensor：scale、zero point、索引…，歸給同一個模組的權重 */
 const AUX = [
   [/\.(qzeros|scales|g_idx)$/, n => n.replace(/\.(qzeros|scales|g_idx)$/, ".weight")],
-  [/\.weight_(scale|scale_2|scale_inv|zero_point|g_idx|shape|global_scale)$/, n => n.replace(/_(scale|scale_2|scale_inv|zero_point|g_idx|shape|global_scale)$/, "")],
+  [/\.weight_(scale|scale_2|scale_inv|zero_point|offset|min|g_idx|shape|global_scale)$/, n => n.replace(/_(scale|scale_2|scale_inv|zero_point|offset|min|g_idx|shape|global_scale)$/, "")],
   [/\.experts\.(gate_up_proj|down_proj)_(scale_inv|activation_scale)$/, n => n.replace(/_(scale_inv|activation_scale)$/, "")],   // Qwen3-VL-MoE、Mistral-Small-4 FP8 的疊合 experts
   [/\.experts\.(w13|w2)_weight_(scale|amax|outer_scale_denominator)$/, n => n.replace(/_(scale|amax|outer_scale_denominator)$/, "")],
   [/\.(scale|qscale_weight)$/, n => n.replace(/\.(scale|qscale_weight)$/, ".weight")],
@@ -109,7 +165,9 @@ const AUX = [
   [/^model\.language_model\.layers\.\d+\.layer_scalar$/, n => n.replace(/\.layer_scalar$/, ".post_feedforward_layernorm.weight")],
   [/^decoder\.block\.0\.layer\.1\.EncDecAttention\.relative_attention_bias\.weight$/, n => n.replace(/\.relative_attention_bias\.weight$/, ".k.weight")],
   [/\.weight\.(absmax|quant_map|nested_absmax|nested_quant_map|quant_state\..*)$/, n => n.replace(/\.weight\..*$/, ".weight")],
+  [/\.(input|output)_(max|min)$/, n => n.replace(/\.[^.]+$/, ".linear.weight")],   // Gemma 4 的 clipped linear：輸入 / 輸出的截斷範圍
   [/_scales$/, n => n.replace(/_scales$/, "")],
+  [/\.linear_o_group_proj_scale_inv$/, n => n.replace(/_scale_inv$/, "")],   // ERNIE 5.5：這個權重的名稱沒有 .weight
   [/^layers\.\d+\.feed_forward\.(up_proj|down_proj)_scale$/, n => n.replace(/_scale$/, "")],   // Ergo MXFP4 experts 的 E8M0 scale
 ];
 /* 打包過的權重 → 邏輯名稱與還原的 shape */
@@ -122,7 +180,7 @@ function unpack(t, q) {
   if (/\.weight_packed$/.test(n)) return { name: n.replace(/_packed$/, ""), shape: [sh[0], sh[1] * (t.dtype === "U8" ? 2 : 32 / b)] };
   if (q?.short === "NVFP4" && t.dtype === "U8" && /\.experts\.(w13|w2)_weight$/.test(n))
     return { name: n, shape: [...sh.slice(0, -1), 2 * sh.at(-1)] };
-  if (q?.method === "mxfp4" && t.dtype === "U8" && /^layers\.\d+\.feed_forward\.(up_proj|down_proj)$/.test(n))   // Ergo：[E, out, in/2]
+  if (q?.method === "mxfp4" && t.dtype === "U8" && /^(?:layers\.\d+\.feed_forward\.(up_proj|down_proj)|(?:mtp_)?layers\.\d+\.experts\.\d+\.w[12]\.weight)$/.test(n))   // Ergo：[E, out, in/2]
     return { name: n, shape: [...sh.slice(0, -1), 2 * sh.at(-1)] };
   if (/_blocks$/.test(n)) return { name: n.replace(/_blocks$/, ""), shape: [...sh.slice(0, -2), sh[sh.length - 2] * sh[sh.length - 1] * 2] };
   if (q?.method === "bitsandbytes" && /\.weight$/.test(n) && t.dtype === "U8" && sh.length === 2 && sh[1] === 1) return { name: n, shape: [sh[0] * 2] };
@@ -137,8 +195,19 @@ function unpack(t, q) {
 export function logicalize(tensors, q, expected = new Map(), tied = false) {
   const out = new Map(), aux = [];
   const storedNames = new Set(tensors.map(t => t.name));
-  // MTP 層（有 eh_proj 的那一層）加上 mtp. 前綴，不算進主模型；GLM-5.3-Flash 這類多模態模型在 model.language_model. 底下
-  const draftLayers = new Set(tensors.map(t => /^(model\.(?:language_model\.)?layers\.\d+)\.eh_proj\.weight$/.exec(t.name)?.[1]).filter(Boolean));
+  // MTP 層（有 eh_proj，或 e_proj + h_proj 的那一層）加上 mtp. 前綴，不算進主模型；GLM-5.3-Flash 這類多模態模型在 model.language_model. 底下
+  // 大表切成好幾份存（Clef-2 的 n-gram 表：….ngram_embedding.shard_0.weight …）→ 沿第 0 維接回一個
+  const shards = new Map();
+  tensors = tensors.filter(t => {
+    const m = /^(.+)\.shard_\d+\.weight$/.exec(t.name);
+    if (!m) return true;
+    const name = m[1] + ".weight", o = shards.get(name);
+    if (o) { o.shape[0] += t.shape[0]; o.bytes += bytesOfTensor(t); o.stored.push(t); }
+    else shards.set(name, { name, dtype: t.dtype, shape: [...t.shape], bytes: bytesOfTensor(t), stored: [t] });
+    return false;
+  });
+  for (const [name, t] of shards) out.set(name, t);
+  const draftLayers = new Set(tensors.map(t => /^(model\.(?:language_model\.)?layers\.\d+)\.eh?_proj\.weight$/.exec(t.name)?.[1]).filter(Boolean));
   for (const tensor of tensors) {
     const layer = /^(model\.(?:language_model\.)?layers\.\d+)\./.exec(tensor.name)?.[1];
     const t = draftLayers.has(layer) ? { ...tensor, name: "mtp." + tensor.name } : tensor;
@@ -152,7 +221,7 @@ export function logicalize(tensors, q, expected = new Map(), tied = false) {
       const name = u ? u.name : t.name;
       const shape = fp4 || ((q?.method === "mxfp4" || q?.short === "NVFP4") && u)
         ? u.shape : expected.get(name) || (u ? u.shape : t.shape);
-      out.set(name, { name, shape, dtype: fp4 ? "FP4" : q?.short || t.dtype, stored: [tensor], bytes: bytesOfTensor(t), quant: true });
+      out.set(name, { name, shape, dtype: fp4 ? "FP4" : q?.formatOf?.(name)?.short || q?.short || t.dtype, stored: [tensor], bytes: bytesOfTensor(t), quant: true });
     } else out.set(t.name, { ...t, bytes: bytesOfTensor(t), stored: [t] });
   }
   for (const [owner, t] of aux) {
@@ -181,10 +250,10 @@ export const SCHEMES = [
   { id: "int4", label: "INT4（GPTQ / AWQ，group 128）", bpw: 4 + 20 / 128 },
   { id: "nf4", label: "NF4（bitsandbytes）", bpw: 4 + 8 / 64 + 32 / (64 * 256) },
 ];
-/** list：邏輯權重；回傳 {q: 會被量化的參數, rest: 其他參數}；量化通常只作用在 Linear 權重 */
+/** list：邏輯權重；回傳 {q: 會被量化的參數, qBytes: 它們用 q 的格式存放的 bytes, rest: 其他參數}；量化通常只作用在 Linear 權重 */
 export function splitQuantizable(list, q) {
   const qq = q || { skip: [] };
-  let a = 0, b = 0;
-  for (const t of list) { const n = prod(t.shape); if (quantizable(t.name, t.shape, qq)) a += n; else b += n; }
-  return { q: a, rest: b };
+  let a = 0, b = 0, bytes = 0;
+  for (const t of list) { const n = prod(t.shape); if (quantizable(t.name, t.shape, qq)) { a += n; bytes += n * (weightFormat(t.name, qq).bpw ?? 16) / 8; } else b += n; }
+  return { q: a, qBytes: bytes, rest: b };
 }

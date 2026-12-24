@@ -19,9 +19,9 @@ function moeBlock(s, x, P) {
     op("sigmoid → top-k", { kind: "sm", shape: routed, sub: `選出 ${m.k} 個 expert 和權重；偏差只用於選擇 expert`, w: [[P + ".router_bias", [m.E]]] }),
     par([
       { label: "ROUTED", c: [
-        op("up_proj", { kind: "mm", shape: [...routed, m.I], sub: `${H} → ${m.I}`, w: [[P + ".up_proj", [m.E, m.I, H]]] }),
+        op("up_proj", { kind: "mm", shape: [...routed, m.I], sub: `${H} → ${m.I}`, w: [[P + ".up_proj", s.packed ? [m.E, m.I, H] : [m.E, H, m.I]]] }),
         op(act, { kind: "ew", shape: [...routed, m.I], sub: "max(0, x)²，不分 gate" }),
-        op("down_proj", { kind: "mm", shape: [...routed, H], sub: `${m.I} → ${H}`, w: [[P + ".down_proj", [m.E, H, m.I]]] }),
+        op("down_proj", { kind: "mm", shape: [...routed, H], sub: `${m.I} → ${H}`, w: [[P + ".down_proj", s.packed ? [m.E, H, m.I] : [m.E, m.I, H]]] }),
         op("Expert 輸出 RMSNorm", { kind: "norm", shape: [...routed, H], sub: "每個 expert 各有自己的 scale", w: [[P + ".expert_output_norm.scale", [m.E, H]]] }),
         op("加權相加", { kind: "ew", shape: x, sub: `top-${m.k} 輸出 × router 權重 × ${+m.scale.toFixed(3)}` }),
       ] },
@@ -47,6 +47,7 @@ export default {
     if (c.global_attention_every_n_layers == null) warnings.push("config 沒有 global_attention_every_n_layers，以每 4 層 1 層 global 畫。");
     return {
       H: c.hidden_size, L, V: c.vocab_size, nh: c.num_attention_heads, nkv: c.num_key_value_heads, hd: c.head_dim,
+      packed: !!c.quantization_config,   // MXFP4 版的 expert 權重是 [E, out, in]，BF16 版是 [E, in, out]
       I: c.first_dense_intermediate_size, maxPos: c.max_position_embeddings, act: "relu2",
       norm: "rms", eps: c.rms_norm_eps, qkNorm: true, sandwich: true, tie: c.tie_word_embeddings ?? false,
       ropeTheta: c.rope_theta, ropeSub: `GPT-J 交錯式 · θ = ${c.rope_theta}`, sliding: c.local_attention_window,

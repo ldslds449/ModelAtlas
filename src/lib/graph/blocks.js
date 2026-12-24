@@ -4,12 +4,13 @@
  *
  * 大多數積木的第一個參數 s 是 spec（由架構的 spec() 產生），用到的欄位：
  *   H hidden、nh / nkv / hd attention heads、I intermediate、act 激活、norm "rms"|"layer"、eps、gemma（× (1 + w)）、
+ *   situ（{beta, linear}：Kimi K3 的 SiTU-GLU）、gluClamp（SwiGLU 的 gate / up 上限）、
  *   qkNorm、ropeTheta / ropeType / mrope、sliding、attnScale、attnSoftcap、fused、mlpBias、moe
  */
 import { op, grp, res, par } from "./ir.js";
 import { fmtEps } from "../format.js";
 
-export const ACT = {quick_gelu:"QuickGELU",silu:"SiLU",swish:"SiLU",gelu:"GELU",gelu_new:"GELU (tanh)",gelu_pytorch_tanh:"GELU (tanh)",gelu_fast:"GELU (fast)",relu:"ReLU",relu2:"ReLU²"};
+export const ACT = {quick_gelu:"QuickGELU",silu:"SiLU",swish:"SiLU",gelu:"GELU",gelu_new:"GELU (tanh)",gelu_pytorch_tanh:"GELU (tanh)",gelu_fast:"GELU (fast)",relu:"ReLU",relu2:"ReLU²",situ:"SiTU"};
 export const actName = a => ACT[a] || a;
 export function lin(label, path, inD, outD, inShape, bias, conv1d){
   const w = [[path+".weight", conv1d ? [inD,outD] : [outD,inD]]];
@@ -43,10 +44,10 @@ export function ropeGrp(s,shape){
 }
 export function headSplit(n,hd,shape0){ const [B,T]=shape0; return op("reshape + transpose",{kind:"sh",shape:[B,n,T,hd],sub:`${n*hd} → ${n} heads × ${hd}`}); }
 
-/* attention：o = {P, names:{q,k,v,o}, rope, causal, bias:{qkv,o}, conv1d, fused:"c_attn"|"qkv_proj", oPath（o_proj 不在 P 底下時）, title, mask:[label, sub]} */
+/* attention：o = {P, names:{q,k,v,o}, rope, causal, bias:{qkv,o}, conv1d, fused:"c_attn"|"qkv_proj", oPath（o_proj 不在 P 底下時）, title, mask:[label, sub]、indexer（先選 token 的節點）+ keys（選中的 token 數）、prefixKv（K、V 前面接上另一趟算好的 cache，值是它的長度）} */
 export function attnGrp(s,x,o){
   const [B,T,H]=x, {nh,nkv,hd}=s, qD=nh*hd, kD=nkv*hd, P=o.P, h4=[B,nh,T,hd];
-  const memory = o.memory || x, S = memory[1], scores = [B,nh,T,S];
+  const memory = o.memory || x, S = o.prefixKv ? `${o.prefixKv}+${memory[1]}` : memory[1], scores = [B,nh,T,o.keys ?? S];
   const vd = o.valueDim ?? hd, vD = nkv * vd, outD = nh * vd, valueOut = [B,nh,T,vd];
   const rep = nkv<nh ? nh/nkv : 1;
   const branch = (lab,n,d,name,isQ,isV) => {
@@ -57,13 +58,18 @@ export function attnGrp(s,x,o){
       steps.push(op("Reuse KV", {kind:"sh",shape:sh}));
     } else {
       if (!o.fused) steps.push(isV && o.tiedKv ? op("Reuse K projection", {kind:"sh",shape:[B,length,d]})
-        : lin(`${name}`,P+"."+name,input[2],d,input,o.bias.qkv,o.conv1d));
+        : lin(`${name}`,P+"."+name,input[2],isQ && o.qGate ? 2*d : d,input,o.bias.qkv,o.conv1d));
+      if (isQ && o.qGate) steps.push(op("split → query, gate", {kind:"sh",shape:[B,T,d],sub:`各 ${d} 維`}));
       if (!isV && s.qkNorm && o.qkNormBeforeSplit)
         steps.push(normGrp(s, normName + " (RMSNorm)", P + "." + normName, [B,T,d]));
       steps.push(headSplit(n,dim,input));
       if (isV && o.valueScale) steps.push(op(`× ${o.valueScale}`, {kind:"ew",shape:sh}));
       if (!isV && s.qkNorm && !o.qkNormBeforeSplit)
         steps.push(normGrp(s, normName + " (RMSNorm)", P + "." + normName, sh));
+      if (!isV && o.qkPreNorm) {   // Muse：沒有權重的 QK-Norm 在 RoPE 之前，Q 另外乘一個固定倍率
+        steps.push(op("RMSNorm（無權重）", {kind:"norm",shape:sh}));
+        if (isQ && o.qkPreNorm.scale) steps.push(op(`× ${o.qkPreNorm.scale}`, {kind:"ew",shape:sh,sub:"固定的 QK 倍率"}));
+      }
       if (isV && o.vNorm) steps.push(op("RMSNorm（無權重）", {kind:"norm",shape:sh}));
       if (!isV && o.rope) {
         const rotary = o.rotaryDim;
@@ -74,7 +80,8 @@ export function attnGrp(s,x,o){
       }
       if (!isV && o.weightlessQkNorm) steps.push(op("RMSNorm（無權重）", {kind:"norm",shape:sh}));
     }
-    if (!isQ && rep>1) steps.push(op("repeat_kv",{kind:"sh",shape:[B,nh,length,dim],sub:`每個 KV head 複製 ${rep} 份`}));
+    if (!isQ && o.prefixKv) steps.push(op("接上 encoder 的 KV", {kind:"sh",shape:[B,n,S,dim],sub:"encoder 算好的 KV cache，只讀不寫"}));
+    if (!isQ && rep>1) steps.push(op("repeat_kv",{kind:"sh",shape:[B,nh,S,dim],sub:`每個 KV head 複製 ${rep} 份`}));
     return {label:lab,c:steps};
   };
   const scale = s.attnScale ? `× ${s.attnScale}^-0.5` : `÷ √${hd}`;
@@ -82,7 +89,8 @@ export function attnGrp(s,x,o){
     o.fused && lin(`${o.fused} (QKV 合併)`,P+"."+o.fused,H,qD+kD+vD,x,o.bias.qkv,o.conv1d),
     o.fused && op("split → Q, K, V",{kind:"sh",sub:`${qD} / ${kD} / ${vD}`,shape:[B,T,qD]}),
     par([branch("Q",nh,qD,o.names.q,true,false),branch("K",nkv,kD,o.names.k,false,false),branch("V",nkv,vD,o.names.v,false,true)]),
-    op("Q · Kᵀ",{kind:"mm",shape:scores,sub:"attention scores"}),
+    o.indexer,
+    op(o.keys ? "Q · Kᵀ（只算選中的 token）" : "Q · Kᵀ",{kind:"mm",shape:scores,sub:"attention scores"}),
     !o.unscaled && op(scale,{kind:"ew",shape:scores}),
     o.scoreBias,
     s.attnSoftcap && op("soft-cap",{kind:"ew",shape:scores,sub:`${s.attnSoftcap} · tanh(x / ${s.attnSoftcap})`}),
@@ -99,14 +107,15 @@ export function attnGrp(s,x,o){
     ]),
     o.attnGate && op("× attention gate", {kind:"ew",shape:h4}),
     op("transpose + reshape",{kind:"sh",shape:[B,T,outD],sub:`${nh} heads 合併`}),
+    o.qGate && op("⊙ sigmoid(gate)",{kind:"ew",shape:[B,T,outD],sub:"output gate（來自 q_proj 的另一半）"}),
     lin(o.oLabel||o.names.o,o.oPath||P+"."+o.names.o,outD,H,[B,T,outD],o.bias.o,o.conv1d)
   ];
   const kind = nkv===nh ? `MHA · ${nh} heads` : nkv===1 ? `MQA · ${nh} Q heads` : `GQA · ${nh} Q / ${nkv} KV heads`;
   return grp(o.title||"Self-Attention",{kind:"attn",shape:x,sub:`${kind} · head_dim ${hd}`},steps);
 }
 export function gatedMlp(s,x,P,I,names,title,o={}){
-  const [B,T,H]=x, a=actName(s.act), I3=[B,T,I], nm = names||{gate:"gate_proj",up:"up_proj",down:"down_proj"};
-  const glu = /gelu/i.test(s.act) ? "GeGLU" : "SwiGLU";
+  const H = x.at(-1), out = o.out ?? H, a=actName(s.act), I3=[...x.slice(0,-1),I], nm = names||{gate:"gate_proj",up:"up_proj",down:"down_proj"};
+  const glu = s.situ ? "SiTU-GLU" : /gelu/i.test(s.act) ? "GeGLU" : "SwiGLU";
   const pre = s.fused && !o.noFuse ? [lin("gate_up_proj (合併)",P+".gate_up_proj",H,2*I,x,s.mlpBias), op("split → gate, up",{kind:"sh",shape:I3})] : [];
   const gb = s.fused && !o.noFuse ? [op(a,{kind:"ew",shape:I3})] : [lin(nm.gate,P+"."+nm.gate,H,I,x,s.mlpBias),op(a,{kind:"ew",shape:I3})];
   const ub = s.fused && !o.noFuse ? [op("(up)",{kind:"sh",shape:I3})] : [lin(nm.up,P+"."+nm.up,H,I,x,s.mlpBias)];
@@ -116,10 +125,18 @@ export function gatedMlp(s,x,P,I,names,title,o={}){
       sub: `α = ${s.swigluAlpha} · 上限 ${s.swigluLimit}` }));
     ub.push(op("clip(up) + 1", { kind: "ew", shape: I3, sub: `範圍 ±${s.swigluLimit}` }));
   }
-  return grp(title||"MLP",{kind:"mlp",shape:x,sub:`${glu} · ${H} → ${I} → ${H}`,repeat:o.repeat,rvar:o.rvar},[
+  if (s.situ) {
+    gb.splice(-1, 1, op("SiTU(gate)", { kind: "ew", shape: I3, sub: `${s.situ.beta} · tanh(g / ${s.situ.beta}) · sigmoid(g)` }));
+    if (s.situ.linear) ub.push(op("tanh 限制 up", { kind: "ew", shape: I3, sub: `${s.situ.linear} · tanh(u / ${s.situ.linear})` }));
+  }
+  if (s.gluClamp) {
+    gb.push(op(`gate 上限 ${s.gluClamp}`, { kind: "ew", shape: I3 }));
+    ub.push(op(`up 限制在 ±${s.gluClamp}`, { kind: "ew", shape: I3 }));
+  }
+  return grp(title||"MLP",{kind:"mlp",shape:[...x.slice(0,-1),out],sub:`${glu} · ${H} → ${I} → ${out}`,repeat:o.repeat,rvar:o.rvar},[
     pre, par([{label:"GATE",c:gb},{label:"UP",c:ub}]),
     op("gate ⊙ up",{kind:"ew",shape:I3,sub:"逐元素相乘"}),
-    lin(nm.down,P+"."+nm.down,I,H,I3,s.mlpBias)]);
+    lin(nm.down,P+"."+nm.down,I,out,I3,s.mlpBias)]);
 }
 export function gptOssMoe(s, x, P) {
   const [B,T,H] = x, {E,k,I} = s.moe, expert = P + ".experts";
@@ -142,7 +159,7 @@ export function mlaGrp(s, x, path, options = {}) {
     par([
       {label:"Q",c:[
         ...(qRank ? [lin("q_a_proj",path+".q_a_proj",H,qRank,x,s.qkvBias),
-          normGrp(s,"Q latent RMSNorm",path+".q_a_layernorm",qLow),
+          normGrp(s,"Q latent RMSNorm",path+".q_a_layernorm",qLow), s.mla.scaleLatent && op(`× √(${H}/${qRank})`, {kind:"ew",shape:qLow}),
           lin("q_b_proj",path+".q_b_proj",qRank,qWidth,qLow,false)]
           : [lin("q_proj",path+".q_proj",H,qWidth,x,false)]),
         rotary > 0 && options.rope !== false && ropeGrp(s,[B,nh,T,rotary]), op("Concat Q", {kind:"sh",shape:q}),
@@ -153,7 +170,7 @@ export function mlaGrp(s, x, path, options = {}) {
         options.sharedKv ? op("沿用較早層的壓縮 KV", { kind: "sh", shape: [B,T,kvRank+rotary] }) : [
           lin("kv_a_proj_with_mqa",path+".kv_a_proj_with_mqa",H,kvRank+rotary,x,s.qkvBias),
           op("Split KV latent and shared key", {kind:"sh",shape:kvLow}),
-          normGrp(s,"KV latent RMSNorm",path+".kv_a_layernorm",kvLow),
+          normGrp(s,"KV latent RMSNorm",path+".kv_a_layernorm",kvLow), s.mla.scaleLatent && op(`× √(${H}/${kvRank})`, {kind:"ew",shape:kvLow}),
           rotary > 0 && options.rope !== false && ropeGrp(s,rope),
           op("KV cache", {kind:"sh",shape:[B,T,kvRank+rotary],sub:"壓縮 KV 與共用位置 key"}),
         ],
@@ -167,14 +184,15 @@ export function mlaGrp(s, x, path, options = {}) {
     options.sink && op("Append attention sink", {kind:"sm",shape:scores,sub:"每個 head 一個可學習的 logit",w:[[path+options.sink,[nh]]]}),
     op("softmax", {kind:"sm",shape:scores}),
     op("· V", {kind:"mm",shape:v}),
+    options.postmix,
     options.outputGate && op(options.gateLabel ?? "× sigmoid(g_proj)", { kind: "ew", shape: v, sub: options.gateSub,
-      w: [[path + "." + (options.gateName ?? "g_proj") + ".weight", [nh * value, H]]] }),
+      w: [[path + "." + (options.gateName ?? "g_proj") + ".weight", [options.gatePerHead ? nh : nh * value, options.gateIn ?? H]]] }),
     op("合併 attention heads", {kind:"sh",shape:[B,T,nh*value]}),
     lin("o_proj",path+".o_proj",nh*value,H,[B,T,nh*value],s.oBias),
   ]);
 }
 
-function sparseIndexer(s, x, path, { heads, width, topk, reuse, inputNorm, pool, tail }) {
+export function sparseIndexer(s, x, path, { heads, width, topk, reuse, inputNorm, pool, tail, noScale, keyNorm, always }) {
   const [B,T,H] = x, qWidth = inputNorm ? H : s.mla.qRank;
   const top = [B,T,`min(T,${topk})`], norm = { norm: "layer", eps: 1e-6 };
   if (reuse) return op("沿用較早層的 token 索引", { kind: "sh", shape: top });
@@ -184,10 +202,10 @@ function sparseIndexer(s, x, path, { heads, width, topk, reuse, inputNorm, pool,
     par([
       { label: "Q", c: [inputNorm && normGrp(norm, "Query LayerNorm", path + ".q_input_norm", x),
         lin("wq_b", path + ".wq_b", qWidth, heads * width, [B,T,qWidth], false),
-        inputNorm && op("依位置調整 query 尺度", { kind: "ew", shape: [B,heads,T,width],
+        inputNorm && !noScale && op("依位置調整 query 尺度", { kind: "ew", shape: [B,heads,T,width],
           w: [[path + ".softmax_scaling.scale", [heads]], [path + ".softmax_scaling.bias", [heads]]] })] },
       { label: "K", c: [lin("wk", path + ".wk", H, width, x, false),
-        normGrp(norm, "Key LayerNorm", path + ".k_norm", [B,T,width])] },
+        normGrp(keyNorm === "rms" ? { norm: "rms", eps: 1e-6 } : norm, keyNorm === "rms" ? "Key RMSNorm" : "Key LayerNorm", path + ".k_norm", [B,T,width])] },
       pool && { label: "Pool gate", c: [op("index_kpool_compress_gate", { kind: "mm", shape: [B,T,width], sub: `Linear ${H} → ${width}：每個 token 每一維的權重`,
         w: [[path + ".index_kpool_compress_gate", [width,H]]] })] },
       { label: "權重", c: [lin("weights_proj", path + ".weights_proj", H, heads, x, false)] },
@@ -196,18 +214,18 @@ function sparseIndexer(s, x, path, { heads, width, topk, reuse, inputNorm, pool,
       sub: `組內 softmax(gate + 組內位置 bias)，逐維加權`, w: [[path + ".index_kpool_compress_ape", [pool,width]]] }),
     op(pool ? "Σ_h w_h · ReLU(q_h · k̄)" : "計算索引分數並沿 head 加權相加", { kind: "mm", shape: [B,T,G], sub: pool ? "每個 query 對每一組打分" : undefined }),
     op(pool ? `選 top-${topk / pool} 組 → 展開成 ${topk} 個 token` : "選出 causal top-k token", { kind: "sh", shape: top,
-      sub: pool && tail ? `還沒湊滿 ${pool} 個的最後一組不打分，直接加選（最多再多 ${pool - 1} 個）` : undefined }),
+      sub: pool && tail ? `還沒湊滿 ${pool} 個的最後一組不打分，直接加選（最多再多 ${pool - 1} 個）` : always }),
   ]);
 }
 
 export function moeGrp(s,x,P){
   const [B,T,H]=x, m=s.moe, nm = m.mixtral ? {gate:"w1",up:"w3",down:"w2"} : null;
   const base = m.mixtral ? P.replace(/\.mlp$/,".block_sparse_moe") : P;
-  return grp("MoE",{kind:"mlp",shape:x,sub:`${m.E} experts · 每個 token 用 top-${m.k}`},[
-    lin("router",base+(m.routerPath ?? (m.transposeExperts?".router":".gate")),H,m.E,x,false),
+  return grp("MoE",{kind:"mlp",shape:x,sub:`${m.E} experts${m.zero?` + ${m.zero} 個 identity`:""} · 每個 token 用 top-${m.k}`},[
+    lin("router",base+(m.routerPath ?? (m.transposeExperts?".router":".gate")),H,m.E+(m.zero??0),x,false),
     op(m.transposeExperts ? "top-k → sigmoid" : `${m.router==="sigmoid"?"sigmoid":"softmax"} → top-k`,{kind:"sm",shape:[B,T,m.k],
       sub:`${m.nGroup?`先選 ${m.topkGroup} 組（共 ${m.nGroup} 組），`:""}選出 ${m.k} 個 expert 和權重${m.normTopk?"，再正規化成總和 1":""}${m.correctionBias?"；偏差只用於選擇 expert":""}`,
-      w:m.correctionBias?[[base+(m.correctionPath || ".e_score_correction_bias"),[m.E]]]:undefined}),
+      w:m.correctionBias?[[base+(m.correctionPath || ".e_score_correction_bias"),m.correctionShape ?? [m.E]]]:undefined}),
     par([
       {label:"ROUTED",c:m.stacked ? [
         m.transposeExperts && op("× router 權重", {kind:"ew",shape:[B,T,m.k,H]}),
@@ -215,7 +233,9 @@ export function moeGrp(s,x,P){
         op("SwiGLU", {kind:"ew",shape:[B,T,m.k,m.I]}),
         op("down_proj", {kind:"mm",shape:[B,T,m.k,H],w:[[base+".experts.down_proj",m.inOutExperts?[m.E,m.I,H]:[m.E,H,m.I]]]}),
       ] : [gatedMlp(s,x,base+".experts.{e}",m.I,m.expertNames || nm,"Expert",{repeat:m.E,rvar:"e",noFuse:true})]},
-      m.sharedI && {label:"SHARED",c:[gatedMlp(s,x,base+(m.sharedName || ".shared_expert"),m.sharedI,null,"Shared Expert",{noFuse:true}),
+      m.zero && {label:"IDENTITY",c:[op("直接傳出輸入",{kind:"sh",shape:x,sub:`${m.zero} 個 identity expert，沒有權重也不用計算`})]},
+      ...(m.sharedByModality ?? []).map(([name, label]) => ({ label: `SHARED（${label}）`, c: [gatedMlp(s, x, `${base}${m.sharedName}.${name}`, m.sharedI, null, `Shared Expert（${label}）`, { noFuse: true })] })),
+      m.sharedI && !m.sharedByModality && {label:"SHARED",c:[gatedMlp(s,x,base+(m.sharedName || ".shared_expert"),m.sharedI,null,"Shared Expert",{noFuse:true}),
         m.sharedGate && lin("shared_expert_gate",base+".shared_expert_gate",H,1,x,false),
         m.sharedGate && op("× sigmoid(gate)",{kind:"ew",shape:x})]}
     ].filter(Boolean)),

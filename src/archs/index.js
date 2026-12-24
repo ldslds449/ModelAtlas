@@ -31,16 +31,24 @@ import classicDecoder from "./classicDecoder.js";
 import step from "./step.js";
 import mimo from "./mimo.js";
 import kdaHybrid from "./kdaHybrid.js";
+import ling from "./ling.js";
+import youtu from "./youtu.js";
+import ernie55 from "./ernie55.js";
+import longcat from "./longcat.js";
 import minimax from "./minimax.js";
 import inkling from "./inkling.js";
 import ergo from "./ergo.js";
+import nemochonk from "./nemochonk.js";
+import olmicro from "./olmicro.js";
+import zaya from "./zaya.js";
+import renamedDecoder from "./renamedDecoder.js";
 import draft from "./draft.js";
 import draftReference from "./draftReference.js";
 import { mistralWeights } from "./mistralWeights.js";
 import { renamePaths, op } from "../lib/graph/ir.js";
 import { jointSchemaHead } from "../lib/graph/blocks.js";
 
-export const ARCHS = [draft, qwen4, qwenHybrid, gpt2, bert, lfm, nemotron, deepseek4, hyv4, gemma4, t5, classicDecoder, step, mimo, kdaHybrid, minimax, inkling, ergo, draftReference, decoder];
+export const ARCHS = [draft, qwen4, qwenHybrid, gpt2, bert, lfm, nemotron, deepseek4, hyv4, gemma4, t5, classicDecoder, step, mimo, kdaHybrid, ling, youtu, ernie55, longcat, minimax, inkling, ergo, draftReference, nemochonk, olmicro, zaya, renamedDecoder, decoder];
 export const archOf = s => ARCHS.find(a => a.id === s.family) || decoder;
 
 /** 量化方法的簡稱（術語「這個模型用到」用）：gptq、awq、nf4、fp4、int8（bitsandbytes）、fp8、mxfp4、compressed-tensors…；沒有量化是 null */
@@ -56,8 +64,20 @@ function flattenThinker(cfg) {
   const { thinker_config: t, talker_config, code2wav_config, ...top } = cfg;
   return { ...t, ...top, model_type: cfg.model_type, unused: talker_config || code2wav_config || cfg.enable_audio_output ? ["talker.", "code2wav."] : null };
 }
+/** Mistral 的 params.json（NemoChonk）：vision_encoder → vision_config，讓 Pixtral 編碼器可以讀 */
+function fromMistralParams(cfg) {
+  const v = cfg.vision_encoder;
+  if (!v || cfg.vision_config) return cfg;
+  return { ...cfg, spatial_merge_size: v.spatial_merge_size, multimodal_projector_bias: v.adapter_bias ?? false,
+    projector_hidden_act: v.projector_gelu_tanh_approximate ? "gelu_pytorch_tanh" : "gelu",
+    vision_config: { model_type: "pixtral", hidden_size: v.hidden_size, intermediate_size: v.intermediate_size, num_attention_heads: v.num_attention_heads,
+      head_dim: v.hidden_size / v.num_attention_heads, num_hidden_layers: v.num_hidden_layers, patch_size: v.patch_size, num_channels: v.num_channels,
+      image_size: v.image_size, rope_theta: v.rope_theta, hidden_act: "silu" } };
+}
+/** LongCat 的視覺設定叫 visual_config */
+const fromVisualConfig = cfg => cfg.model_type === "pro_v" && cfg.visual_config && !cfg.vision_config ? { ...cfg, vision_config: cfg.visual_config } : cfg;
 export function toSpec(cfg) {
-  cfg = flattenThinker(cfg);
+  cfg = fromVisualConfig(fromMistralParams(flattenThinker(cfg)));
   const { c, mt } = mergeText(cfg);
   const arch = (cfg.architectures || [])[0] || mt || "unknown";
   const A = ARCHS.find(a => a.match ? a.match(mt, c, cfg) : (a.modelTypes || []).includes(mt));
@@ -67,6 +87,7 @@ export function toSpec(cfg) {
   // Cloudflare Clef：joint_head_config.json（模型檔把它放進 config）→ 用 Joint Schema Head 取代 LM Head
   if (cfg.joint_head_config) s.joint = { ...cfg.joint_head_config };
   if (cfg.unused) s.unused = cfg.unused;
+  if (cfg.weight_prefix) s.lmPrefix = cfg.weight_prefix;   // 模型檔補的欄位：config 看不出 checkpoint 的權重前綴時才寫
   // vllm-sr d3：decision_config.json（模型檔把它放進 config）→ 不生成文字，最後一個 token 接 255 類的 readout
   if (cfg.decision_config) {
     const d = cfg.decision_config;
@@ -104,9 +125,10 @@ export function buildGraph(s) {
     if (p === "lm_head.weight" && s.lmHead) return s.lmHead;
     return p === "lm_head.weight" && s.lmPrefix.startsWith("language_model.") ? "language_model.lm_head.weight" : p;
   });
+  archOf(s).afterRename?.(g, s);   // 不在語言模型前綴底下的部分（例如 LFM3-Omni 的 depth decoder）
   if (s.joint) swapJointHead(g, s);
   if (s.decision) swapReadout(g, s);
   if (s.vis) addVision(g, s);
-  if (s.mt === "mistral_large4_text") renamePaths(g, mistralWeights);
+  if (s.mt === "mistral_large4_text" || s.mt === "nemochonk") renamePaths(g, mistralWeights);
   return g;
 }

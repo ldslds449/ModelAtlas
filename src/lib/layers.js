@@ -17,6 +17,7 @@ const ATTN = s => ({
   linear_attention: s.delta ? { name: "Kimi Delta Attention", color: "attn-3", find: /^KDA Decoder Layer$/ }
     : { name: "Gated DeltaNet（線性）", color: "attn-3", find: /^GDN Layer$/ },
   deepseek_sparse_attention: { name: "Sparse MLA", color: "attn", find: /^Sparse MLA Decoder Layer$/ },
+  mla_attention: { name: "MLA", color: "attn", find: /^MLA Decoder Layer$/ },
   cross_attention: { name: "視覺交叉注意力", color: "attn-3", find: /^Cross-Attention Decoder Layer$/ },
   lightning_attention: { name: "Lightning Attention", color: "attn-3", find: /^Lightning Decoder Layer$/ },
   minimax_sparse_attention: { name: "區塊稀疏注意力", color: "attn-3", find: /^Sparse Decoder Layer$/ },
@@ -24,8 +25,10 @@ const ATTN = s => ({
   conv: { name: "Short Convolution", color: "attn-3", find: /^Convolution Layer$/ },
   chunked_attention: { name: `Chunked attention ${s.chunk}`, color: "attn-2", find: /^Decoder Layer（local）/ },
   no_rope: { name: "Global Attention（NoPE）", color: "attn", find: /^Decoder Layer（global）/ },
+  delta_product: { name: "Gated DeltaProduct", color: "attn-3", find: /^DeltaProduct Layer$/ },
+  sparse_attention: { name: "稀疏注意力（NoPE）", color: "attn", find: /^Sparse Attention Layer$/ },
   M: { name: "Mamba-2", color: "attn-3", find: /^Mamba-2$/ },
-  E: { name: "MoE", color: "mlp", find: /^MoE$/ },
+  E: { name: "MoE", color: "mlp", find: /^MoE$|^MoE Layer$/ },
   "*": { name: "Global Attention", color: "attn", find: /^Self-Attention$/ },
   "-": { name: "Dense FFN", color: "mlp-2", find: /^MLP$/ },
 });

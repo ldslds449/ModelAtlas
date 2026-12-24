@@ -164,6 +164,8 @@ function checkGlossary() {
     if (miss.length) bad.push(`${t.id}：缺 ${miss.join("、")}`);
     for (const [where, text] of termTexts(t)) for (const p of lintText(text)) bad.push(`${t.id}.${where}：${p}（用詞表見 tools/glossary-style.mjs）`);
     for (const d of [t.diagram || []].flat()) if (!diagrams.has(d)) bad.push(`${t.id}：diagram "${d}" 沒有在 Diagram.svelte 註冊`);
+    for (const u of [t.source, ...(t.sources || []).map(x => x[1])]) if (u && !/^https?:\/\//.test(u)) bad.push(`${t.id}：來源不是網址：${u}`);
+    for (const r of t.related || []) if (!TERM_BY_ID.has(r)) bad.push(`${t.id}：related 沒有術語 ${r}`);
   }
   // 比較表：術語 id 要存在、每列的格數和欄位一樣多、用詞照用詞表
   for (const c of COMPARISONS) {

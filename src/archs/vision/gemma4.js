@@ -14,10 +14,12 @@ export default {
       nh: c.num_attention_heads, nkv: c.num_key_value_heads, hd: c.head_dim, norm: "rms", eps: c.rms_norm_eps,
       act: c.hidden_activation, qkNorm: true, ropeTheta: c.rope_parameters?.rope_theta, ropeSub: "依影像座標做 2D RoPE",
       patch: c.patch_size, positions: c.position_embedding_size, standardize: c.standardize, pool: c.pooling_kernel_size,
-      audio: cfg.audio_config };
+      audio: cfg.audio_config,
+      ...(cfg.model_type === "diffusion_gemma" ? { base: "model.encoder.", crossInput: { label: "影像特徵送進 encoder",
+        sub: "prompt（文字 + 影像）先跑一遍 encoder，只留下 KV cache 給 decoder 讀" } } : { base: "model." }) };
   },
   build(s) {
-    const v = s.vis, p = "model.vision_tower", layer = p + ".encoder.layers.{i}";
+    const v = s.vis, p = v.base + "vision_tower", layer = p + ".encoder.layers.{i}";
     const x = ["I", "P", v.H], pixels = 3 * v.patch ** 2, out = ["I", "P′", v.H];
     return [
       op("pixel_values", { kind: "io", shape: ["I", "P", pixels] }),
@@ -34,8 +36,9 @@ export default {
           normGrp(v, "RMSNorm", layer + ".post_feedforward_layernorm", x)),
       ]),
       op("Spatial Average Pool", { kind: "sh", shape: out, sub: `合併 ${v.pool}×${v.pool} 個 patch` }),
-      v.standardize && op("標準化視覺特徵", { kind: "ew", shape: out }),
-      ...project("model.embed_vision", out, s.H),
+      v.standardize && op("標準化視覺特徵", { kind: "ew", shape: out, sub: "(x − bias) × scale，逐通道",
+        w: [[p + ".std_bias", [v.H]], [p + ".std_scale", [v.H]]] }),
+      ...project(v.base + "embed_vision", out, s.H),
     ];
   },
   audio(s) {

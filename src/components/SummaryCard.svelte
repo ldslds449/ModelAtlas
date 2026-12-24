@@ -66,7 +66,7 @@
     // 有官方量化版時：原始模型和各個量化版都是一個選項（各自是不同的 Hugging Face repo，選了就換成那個 repo）；
     // 估算的格式接在後面，已經有官方版的格式（例如有 -FP8 repo 就不估 FP8）不列。在量化版上選估算，會先換回原始模型
     const root = INFO[app.id]?.base ?? (VARIANTS[app.id] ? app.id : null);
-    const COVERS = { FP8: "fp8", "GPTQ-Int8": "int8", AWQ: "int4", "GPTQ-Int4": "int4" };
+    const COVERS = { FP8: "fp8", "GPTQ-Int8": "int8", AWQ: "int4", "GPTQ-Int4": "int4", INT4: "int4" };
     let precOpts, est;
     if (root) {
       const rootDt = configDtype(INFO[root].config) || "BF16";
@@ -236,7 +236,7 @@
         {:else if pane === "quant" && q}
           <div class="quant">
             <span class="qh">{q.label}</span>
-            <span class="qn">Linear 權重以約 {q.bpw.toFixed(2)} bits / 權重存放（含 scale / zero point）；embedding、norm、router{q.skip.length ? " 和下面列出的模組" : " 等"}維持原本精度。計算圖上標 <b>{q.short}</b> 的是被量化的 Linear。</span>
+            <span class="qn">{#if q.note}{q.note}{:else}Linear 權重以約 {q.bpw.toFixed(2)} bits / 權重存放（含 scale / zero point）；embedding、norm、router{q.skip.length ? " 和下面列出的模組" : " 等"}維持原本精度。計算圖上標 <b>{q.short}</b> 的是被量化的 Linear。{/if}</span>
           </div>
           <SpecSections sections={[["量化設定", q.rows]]} />
           {#if q.skipGroups?.length}

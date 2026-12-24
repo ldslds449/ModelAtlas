@@ -10,12 +10,14 @@
  *   LiLiCorr   DFlash 2 的骨架 + attention sink，加一個 2 層的 lilicorr head：每個位置的 top-K 候選一起處理，輸出 in / out 向量，
  *              相鄰位置用 cosine 配對，greedy 走出最連貫的一條
  * 權重名稱沒有 model. 前綴（fc、hidden_norm、layers.{i}、norm）。
+ * Muse Glimmer 1.0 的草稿（MuseGlimmerAssistantModel）是標準 DFlash，只有上下文投影的名稱不同（encoder.fc、encoder.output_norm_enc）；
+ * 它的 config 沒有 vocab_size（embedding 和 LM head 都借目標模型的），圖上用 V 表示。
  */
 import { grp, op, par, res, root } from "../lib/graph/ir.js";
 import { attnGrp, gatedMlp, layerStack, lin, mlaGrp, normGrp } from "../lib/graph/blocks.js";
 import { k } from "../lib/keypointTopics.js";
 
-const KIND = { DFlashDraftModel: "dflash", DFlash2DraftModel: "dflash2", DSparkDraftModel: "dspark", Qwen3DSparkModel: "dspark", LiLiCorrDraftModel: "lilicorr" };
+const KIND = { DFlashDraftModel: "dflash", MuseGlimmerAssistantModel: "dflash", DFlash2DraftModel: "dflash2", DSparkDraftModel: "dspark", Qwen3DSparkModel: "dspark", LiLiCorrDraftModel: "lilicorr" };
 const NAME = { dflash: "DFlash", dflash2: "DFlash 2", dspark: "DSpark", lilicorr: "LiLiCorr" };
 export const draftKind = cfg => KIND[(cfg.architectures || [])[0]] || null;
 
@@ -73,14 +75,16 @@ export default {
     const dc = { ...(cfg.dspark_config || {}), ...(cfg.dflash_config || {}) };
     const H = t.hidden_size ?? cfg.transformer_layer_config?.hidden_size, L = t.num_hidden_layers ?? cfg.transformer_layer_config?.num_hidden_layers;
     const lc = cfg.transformer_layer_config || t;
-    const targets = dc.target_layer_ids ?? cfg.aux_hidden_state_layer_ids ?? [];
+    const targets = dc.target_layer_ids ?? cfg.target_layer_ids ?? cfg.aux_hidden_state_layer_ids ?? [];
     if (!targets.length) warnings.push("config 沒有 target_layer_ids，看不出要讀目標模型哪幾層。");
-    const V = lc.vocab_size, dV = cfg.draft_vocab_size ?? V;
+    const V = lc.vocab_size ?? "V", dV = cfg.draft_vocab_size ?? V;
     const block = dc.block_size ?? cfg.block_size ?? 8;
     const conv = kind === "dflash2" || kind === "lilicorr";
     const rank = dc.markov_rank ?? cfg.markov_rank ?? 256;
     const s = {
-      kind, H, L, V, dV, nh: lc.num_attention_heads, nkv: lc.num_key_value_heads, hd: lc.head_dim ?? H / lc.num_attention_heads,
+      kind, H, L, V, dV,
+      ctxNames: cfg.model_type === "muse_glimmer_assistant" ? ["encoder.fc", "encoder.output_norm_enc"] : ["fc", "hidden_norm"],
+      nh: lc.num_attention_heads, nkv: lc.num_key_value_heads, hd: lc.head_dim ?? H / lc.num_attention_heads,
       I: lc.intermediate_size, act: lc.hidden_act || "silu", norm: "rms", eps: lc.rms_norm_eps ?? 1e-6, qkNorm: true, tie: false,
       ropeTheta: lc.rope_parameters?.rope_theta ?? lc.rope_theta ?? cfg.rope_theta ?? 10000, maxPos: lc.max_position_embeddings,
       sliding: lc.use_sliding_window !== false ? (dc.swa_window_size ?? lc.sliding_window) : null,
@@ -143,8 +147,8 @@ export default {
       par([
         { label: "目標模型", c: [
           op(`第 ${s.targets.join("、")} 層的 hidden`, { kind: "io", shape: ["B", "T", nT * s.targetH], sub: `${nT} 層 × ${s.targetH} 串接` }),
-          lin("fc", "fc", nT * s.targetH, s.H, ["B", "T", nT * s.targetH], false),
-          normGrp(s, "Hidden RMSNorm", "hidden_norm", ctx)] },
+          lin("fc", s.ctxNames[0], nT * s.targetH, s.H, ["B", "T", nT * s.targetH], false),
+          normGrp(s, "Hidden RMSNorm", s.ctxNames[1], ctx)] },
         { label: "草稿區塊", c: [
           op("區塊 token", { kind: "io", shape: ["B", S], sub: `上一個確認的 token + ${S - 1} 個 [MASK]` }),
           s.ownEmbed ? op("Token Embedding", { kind: "emb", shape: x, sub: `${s.V} × ${s.H}`, w: [["embed_tokens.weight", [s.V, s.H]]] })

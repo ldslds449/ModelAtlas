@@ -5,7 +5,7 @@ import { PRESETS, INFO, MODELS } from "./presets.js";
 import { toSpec, buildGraph } from "./model.js";
 import { hfFetch, loadHeader, explain, setToken, repoInfo, weightSets } from "./hf.js";
 import { configDtype } from "./tensors.js";
-import { quantInfo, logicalize, quantizable, DTYPE_BITS, SCHEMES } from "./quant.js";
+import { quantInfo, logicalize, quantizable, weightFormat, DTYPE_BITS, SCHEMES } from "./quant.js";
 import { expectedTensors } from "./graph/ir.js";
 import { prod } from "./format.js";
 import { fetchTrace, setTrace, traceIndex, traceInfo } from "./trace.js";
@@ -83,9 +83,9 @@ class App {
     const d = configDtype(this.cfg), q = this.quant;
     return exp.map(t => {
       const qq = quantizable(t.name, t.shape, q), n = prod(t.shape);
-      const expertBpw = qq && q.expertBpw && /\.experts\.\d+\./.test(t.name) ? q.expertBpw : null;
-      return { ...t, dtype: expertBpw ? "FP4" : qq ? q.short : (d || ""), inferred: true, quant: qq,
-        bytes: n * (qq ? expertBpw ?? q.bpw : (DTYPE_BITS[d] ?? 16)) / 8 };
+      const f = qq ? weightFormat(t.name, q) : null;
+      return { ...t, dtype: f ? f.short : (d || ""), inferred: true, quant: qq,
+        bytes: n * (f ? f.bpw : (DTYPE_BITS[d] ?? 16)) / 8 };
     });
   });
   pOf = (re, vision = false) => pOf(this.graph, re, vision);

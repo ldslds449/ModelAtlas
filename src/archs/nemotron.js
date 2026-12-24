@@ -26,7 +26,7 @@ function experts(s, x, path) {
   return grp("MoE", { kind: "mlp", shape: x, sub: `${E} experts · top-${k}` }, [
     lin("router", path + ".gate", H, E, x, false),
     op("sigmoid → top-k", { kind: "sm", shape: ["B", "T", k],
-      w: latent ? [[path + ".gate.e_score_correction_bias", [E]]] : undefined }),
+      w: latent || s.routerBias ? [[path + ".gate.e_score_correction_bias", [E]]] : undefined }),
     latent && lin("fc1_latent_proj", path + ".fc1_latent_proj", H, latent, x, mlpBias),
     grp("Expert", { kind: "mlp", shape: routed, repeat: E, rvar: "e" }, [
       mlp2(s, routed, { P: path + ".experts.{e}", up: "up_proj", down: "down_proj", I, bias: false }),
@@ -46,12 +46,12 @@ export default {
     const codes = { mamba: "M", moe: "E", attention: "*", mlp: "-" };
     const layerTypes = c.layers_block_type?.map(type => codes[type]) ?? [...c.hybrid_override_pattern];
     return {
-      H: c.hidden_size, L: c.num_hidden_layers, I: c.intermediate_size, V: c.vocab_size, maxPos: c.max_position_embeddings,
+      H: c.hidden_size, L: c.num_hidden_layers ?? layerTypes.length, I: c.intermediate_size, V: c.vocab_size, maxPos: c.max_position_embeddings,
       nh: c.num_attention_heads, nkv: c.num_key_value_heads, hd: c.head_dim, tie: c.tie_word_embeddings ?? false,
       act: c.mlp_hidden_act ?? "relu2", norm: "rms", eps: c.layer_norm_epsilon, layerTypes,
       mambaHeads: c.mamba_num_heads, mambaWidth: c.mamba_num_heads * c.mamba_head_dim, mambaAct: c.mamba_hidden_act ?? "silu",
       groups: c.n_groups, stateSize: c.ssm_state_size, kernel: c.conv_kernel, convBias: c.use_conv_bias,
-      bias: c.use_bias, mlpBias: c.mlp_bias ?? false, latent: c.moe_latent_size,
+      bias: c.use_bias, mlpBias: c.mlp_bias ?? false, latent: c.moe_latent_size, routerBias: c.router_correction_bias,   // 模型檔補的欄位：checkpoint 有存、但 config 看不出來
       moe: { E: c.n_routed_experts, I: c.moe_intermediate_size, k: c.num_experts_per_tok, sharedI: c.moe_shared_expert_intermediate_size },
       ffnTypes: layerTypes.map(type => type === "E" ? "moe" : type === "-" ? "dense" : null),
     };

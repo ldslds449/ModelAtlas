@@ -3,9 +3,9 @@ import { attnGrp, gatedMlp, lin, mlp2, normGrp } from "../../lib/graph/blocks.js
 
 export default {
   id: "hybrid-vision",
-  match: (vc, cfg) => vc.model_type === "glm5_next_vision" || ["kimi_k25", "kimi_k31"].includes(cfg.model_type),
+  match: (vc, cfg) => ["glm5_next_vision", "glm_ocr_vision"].includes(vc.model_type) || ["kimi_k25", "kimi_k3", "kimi_k31"].includes(cfg.model_type),
   spec(c, cfg) {
-    const k25 = cfg.model_type === "kimi_k25", kimi = k25 || cfg.model_type === "kimi_k31", H = c.vt_hidden_size ?? c.hidden_size;
+    const k25 = cfg.model_type === "kimi_k25", kimi = k25 || ["kimi_k3", "kimi_k31"].includes(cfg.model_type), H = c.vt_hidden_size ?? c.hidden_size;
     const nh = c.vt_num_attention_heads ?? c.num_heads;
     return { name: kimi ? "MoonViT" : "GLM Vision Transformer", kimi, k25, H, I: c.vt_intermediate_size ?? c.intermediate_size, nh, nkv: nh,
       hd: (c.qkv_hidden_size ?? H) / nh, depth: c.vt_num_hidden_layers ?? c.depth,
@@ -13,7 +13,7 @@ export default {
       patch: c.patch_size, temporal: c.temporal_patch_size, channels: c.in_channels ?? 3,
       mlpBias: !kimi || k25, bias: c.attn_bias ?? c.attention_bias ?? k25,
       merge: c.merge_kernel_size ?? [c.spatial_merge_size, c.spatial_merge_size],
-      pos: [c.init_pos_emb_height, c.init_pos_emb_width], projI: c.projection_intermediate_size };
+      pos: [c.init_pos_emb_height, c.init_pos_emb_width], projI: c.projection_intermediate_size ?? c.out_hidden_size * (c.in_channels ?? 3) };   // GLM-OCR 沒寫：實作用 out_hidden_size × in_channels
   },
   build(s) {
     const v = s.vis, x = ["I", "P", v.H], out = ["I", "P′", s.H];
