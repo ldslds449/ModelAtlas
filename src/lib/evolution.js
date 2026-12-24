@@ -10,6 +10,7 @@ export const EVO = {
     E("global-attention", "Full attention", "2017", "Transformer 的原始設計：每個 token 都能看到全部前文，但計算量是 $O(T^2)$，KV cache 隨長度成長", true),
     E("static-sparse", null, "2019–2020", "長文的 $O(T^2)$ 太貴 → 只看附近、固定間隔和少數全域 token（Sparse Transformer、Longformer、BigBird）"),
     E("linear-attn", null, "2020", "想要每步固定成本 → 把前文壓成固定大小的狀態，但遠距離精確查找變弱"),
+    E("reformer", "依內容或低秩近似（Reformer、Linformer、Performer）", "2020", "固定樣式不看內容 → 用雜湊分桶、壓縮位置、隨機特徵來近似 full attention；速度和品質都不夠好，沒有成為主流"),
     E("sliding", null, "2020–2023", "固定樣式太複雜、推論時 KV cache 仍在長 → 只留最近 $w$ 個 token（Mistral 7B），遠處靠疊層傳遞"),
     E("mla", null, "2024", "想保留 full attention 的能力又要小 KV cache → 把 K、V 壓成一個 latent（DeepSeek V2）", true),
     E(null, "Hybrid（混合）", "2024–2025", "純 sliding / linear 找不回遠處的細節 → 大部分層用便宜的方式，少數層保留 full（Gemma 2 / 3、Jamba、Qwen3-Next）", true),
@@ -41,6 +42,8 @@ export const EVO = {
     E("deltanet", null, "2024", "累加寫入會讓同一個 key 的新舊資訊混在一起 → delta rule：先讀出舊值再改寫"),
     E("gdn", null, "2024–2025", "DeltaNet 不會整體遺忘、gate 又不會精確改寫 → 兩者結合（Qwen3-Next、Qwen3.5）", true),
     E("kda", "KDA、RWKV-7", "2025", "每個 head 一個衰減值太粗 → 逐通道的 gate + delta rule（Kimi Linear）", true),
+    E("test-time-memory", "TTT、Titans", "2024–2025", "線性的狀態裝不下複雜的內容 → 把狀態換成小網路，讀的時候用梯度更新（研究階段）"),
+    E("log-linear", null, "2025", "單一狀態裝不下很長的前文 → 改成 $\\log T$ 個狀態，近的細、遠的粗（研究階段）"),
   ], now: "Gated DeltaNet / KDA 和少數 full attention 層混合（約 3:1）是目前的主流 hybrid 做法。" },
 
   "gen-methods": { steps: [
@@ -148,7 +151,17 @@ export const EVO = {
     E("int-dtype", "INT8 / INT4", "2022–2023", "推論時權重太大、讀權重太慢 → 整數 + scale 存權重（GPTQ、AWQ）", true),
     E("fp8", null, "2022", "訓練和推論都想再省一半 → H100 原生支援 FP8（E4M3 / E5M2）", true),
     E("fp4", null, "2025", "INT4 的等距刻度不適合常態分布的權重 → Blackwell 原生支援 FP4，搭配小分組 scale", true),
+    E("ternary", "三元、1-bit", "2023–2026", "4 bit 還是放不進小裝置 → 從訓練開始就只用 −1、0、+1（BitNet），推論引擎加上對應的格式"),
   ], now: "BF16 訓練和發布；推論用 FP8 或 4-bit（INT4、FP4）；FP32 只留給 optimizer 主權重和累加。" },
+
+  "ggml-types": { steps: [
+    E("gguf-legacy", "Q4_0、Q4_1、Q8_0", "2023", "想在 CPU 和 Mac 上跑 LLaMA → 每 32 個權重共用一個 scale"),
+    E("kquant", null, "2023", "scale 佔太多空間，低位元誤差大 → 256 個一組，連 scale 也量化，並依重要程度混用", true),
+    E("iquant", null, "2024", "3 bit 以下逐個四捨五入誤差太大 → 幾個權重一起查表，搭配 imatrix"),
+    E("ternary", "TQ1_0、TQ2_0", "2024", "BitNet 這類三元模型沒有合適的格式 → 5 個權重擠進 1 byte"),
+    E("mxfp4", null, "2025", "gpt-oss 直接發布 MXFP4 權重 → 加入同樣的型別，不用重新量化"),
+    E("ggml-lowbit", "NVFP4、Q1_0、Q2_0、PTQ1_0", "2026", "GPU 原生的 FP4 和 1-bit 模型越來越多 → 直接加入對應的格式"),
+  ], now: "一般使用選 Q4_K_M 或 Q5_K_M，記憶體不夠時用 IQ 系列加 imatrix；MXFP4、三元和 1-bit 用在原本就這樣訓練的模型。" },
 
   "model-formats": { steps: [
     E("pytorch-pickle", null, "2017", "PyTorch 預設用 pickle 存：方便，但載入時會執行檔案裡的程式碼"),
@@ -157,6 +170,28 @@ export const EVO = {
     E("safetensors", null, "2022", "pickle 不安全、不能 mmap → 只有 JSON header + 原始資料，載入快又安全", true),
     E("gguf-format", null, "2023", "GGML 格式沒有完整 metadata、一改版就不相容 → GGUF 把架構、tokenizer 和量化資訊都放進同一個檔案", true),
   ], now: "safetensors 是 Hugging Face 生態系的標準；本機推論用 GGUF。" },
+
+  "ffn-types": { steps: [
+    E("ffn", "FFN + ReLU", "2017", "Attention 只做加權平均 → 每層加一個放大 4 倍的兩層網路，提供非線性（原始 Transformer）"),
+    E("activation-fn", "GELU", "2018", "ReLU 負的一側沒有梯度 → 換成平滑的曲線（GPT、BERT）"),
+    E("glu", null, "2020–2023", "每個神經元只有一條路，不能依內容調整 → 多一個投影當 gate，品質更好（PaLM、Llama）", true),
+    E("moe", null, "2021–2024", "Dense FFN 要變大，計算就跟著變大 → 換成很多個 expert，每個 token 只用幾個（Switch、Mixtral、DeepSeek）", true),
+    E("relu2", null, "2021–2025", "gate 要多一個矩陣 → 平方讓神經元自己當 gate，還保留稀疏性（Primer、Nemotron）"),
+    E("memory-layer", null, "2024", "要記住更多事實，但不想增加計算 → 百萬組 key 和 value，每次只查幾組（研究階段）"),
+    E("situ", null, "2026", "SwiGLU 的輸出沒有上限，偶爾出現極端值 → 用 $\\tanh$ 限制（Kimi K3）"),
+  ], now: "SwiGLU 是 dense FFN 和 expert 的標準做法；大型模型多半再換成 MoE。" },
+
+  "residual-types": { steps: [
+    E("highway", null, "2015", "網路超過幾十層就很難訓練 → 用 gate 控制資訊直接通過的比例"),
+    E("residual", null, "2015", "gate 多了參數，也可能把捷徑關掉 → 直接相加（ResNet，之後 Transformer 沿用）", true),
+    E("stochastic-depth", null, "2016–2019", "上千層的訓練很慢，也容易 overfitting → 訓練時隨機跳過幾層（Stochastic Depth、LayerDrop）"),
+    E("residual-scaling", null, "2020–2021", "很深的 Transformer 一開始就不穩定 → 分支乘上從 0 或很小開始的倍率（ReZero、LayerScale）"),
+    E("denseformer", "DenseFormer、Value Residual", "2024", "早期的資訊到深層已經被稀釋 → 讓後面的層直接讀前面的輸出"),
+    E("hyper-conn", null, "2024", "只有一條 stream，而且比重固定 → 加寬成幾條，讀寫的權重都用學的"),
+    E("mhc", null, "2025–2026", "混合矩陣沒有限制，模型變大時不穩定 → 限制列和欄的總和（DeepSeek V4）"),
+    E("attnres", null, "2026", "固定的比重不看內容 → 沿著深度做 attention，依內容挑選前面的區塊（Kimi K3）"),
+    E("gr", null, "2026", "混合矩陣增加讀寫又幫助不大 → 拿掉它，改用逐元素的 gate 讀取（Qwen4）"),
+  ], now: "多數模型仍用單一 residual；2026 年的大型新模型開始改用 mHC、Attention Residuals 或 Gated Residual，還沒有統一的做法。" },
 
   "norm-types": { steps: [
     E(null, "BatchNorm", "2015", "影像 CNN：深層網路每層輸入的分布一直變，很難訓練 → 對 batch 裡同一個通道算平均和變異數"),

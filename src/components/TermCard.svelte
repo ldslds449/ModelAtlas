@@ -84,8 +84,8 @@
     {/if}
     {#if term.source || term.sources}
       <div class="rel">
-        {#each term.sources || [["原始資料", term.source]] as [label, url]}
-          <a class="link" href={url} target="_blank" rel="noopener noreferrer">{label}</a>
+        {#each term.sources || [["原始資料", term.source]] as [label, url], i}
+          {#if i}、{/if}<a class="link" href={url} target="_blank" rel="noopener noreferrer">{label}</a>
         {/each}
       </div>
     {/if}

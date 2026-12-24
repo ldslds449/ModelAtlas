@@ -17,17 +17,30 @@ export const CAT_COLOR = { "Attention 與序列混合": "attn", "位置編碼": 
 // 術語很多的類別再分小組（沒列到的放在「其他」）
 const SUB = {
   "Attention 與序列混合": [
-    ["基本概念", ["attention", "global-attention", "kvcache", "cross-attention", "qknorm", "softcap", "gated-attn", "attention-sink"]],
+    ["基本概念", ["attention", "global-attention", "kvcache", "cross-attention", "qknorm", "softcap", "gated-attn", "attention-sink", "selective-attn", "mta"]],
     ["Head 與 KV 怎麼分配", ["mha", "gqa", "mqa", "mla", "gta", "gla-latent", "mfa", "tpa", "vha", "shared-kv", "moh", "duo-attn", "hybrid-heads", "diff-attn"]],
-    ["可見範圍與稀疏", ["sliding", "chunked-attn", "static-sparse", "nsa", "dsa", "msa", "moba", "qsa", "dash", "compressed-attn"]],
-    ["Linear attention 與 SSM", ["linear-attn", "retnet", "lightning", "gated-linear-attn", "deltanet", "gdn", "kda", "ark", "mamba", "mamba2", "rwkv", "short-conv"]],
+    ["可見範圍與稀疏", ["sliding", "chunked-attn", "static-sparse", "reformer", "linformer", "nsa", "dsa", "msa", "moba", "qsa", "dash", "compressed-attn"]],
+    ["Linear attention 與 SSM", ["linear-attn", "performer", "retnet", "lightning", "gated-linear-attn", "deltanet", "gdn", "kda", "ark", "mamba", "mamba2", "rwkv", "log-linear", "short-conv", "hyena"]],
+    ["長期記憶", ["infini-attn", "test-time-memory"]],
   ],
   "FFN 與 MoE": [
-    ["FFN", ["glu", "situ"]],
+    ["FFN", ["ffn", "activation-fn", "glu", "relu2", "situ", "parallel-block", "ffn-memory", "memory-layer", "kan"]],
     ["MoE 結構", ["moe", "fine-grained-moe", "shared-expert", "moe-layout", "latent-moe", "identity-expert", "hetero-moe", "global-experts", "peer", "moe-attention", "mod", "soft-moe"]],
     ["Router 與負載平衡", ["moe-router", "group-routing", "multi-router", "expert-choice", "hash-routing", "dynamic-k", "routing-free", "aux-loss", "aux-free-balance", "router-z-loss", "moe-capacity"]],
     ["MoE 的執行與部署", ["scmoe", "head-parallel", "eplb", "expert-offload", "expert-pruning", "moe-quant"]],
     ["MoE 的訓練與組合", ["upcycling", "routing-replay", "modular-moe", "lora-moe"]],
+  ],
+  "Residual 與 Norm": [
+    ["Residual 基礎", ["residual", "highway", "residual-scaling", "stochastic-depth", "laurel"]],
+    ["多條 stream 與跨層讀取", ["hyper-conn", "mhc", "gr", "attnres", "denseformer", "value-residual"]],
+    ["Normalization", ["normalization", "prepost", "layernorm", "rmsnorm", "dyt"]],
+  ],
+  "精度與檔案格式": [
+    ["浮點數", ["fp64", "fp32", "tf32", "bf16", "fp16", "fp8", "fp8-variants", "fp6", "fp4", "nf4", "posit"]],
+    ["整數與極低位元", ["int-dtype", "small-int", "ternary"]],
+    ["一組共用 scale 的格式", ["mx-formats", "mxfp4", "nvfp4", "e8m0", "bfp"]],
+    ["GGUF / ggml 型別", ["ggml-types", "gguf-legacy", "kquant", "iquant", "ggml-lowbit"]],
+    ["檔案格式", ["safetensors", "gguf-format", "pytorch-pickle", "onnx", "trt-engine"]],
   ],
   "KV cache": [
     ["配置與重用", ["paged-attention", "vattention", "prefix-caching", "pic-cache", "prefix-cache-eviction", "kv-ttl", "kv-preemption", "kv-isolation"]],

@@ -228,7 +228,7 @@ export const TERMS = [
     params: s => s.moe ? [["激活", actName(s.act)], ["expert", `${s.H} → ${s.moe.I} → ${s.H}`]]
       : [["激活", actName(s.act)], ["hidden → intermediate", `${s.H} → ${s.I}`], ["倍數", (s.I / s.H).toFixed(2)], ["每層參數", fmtP(3 * s.H * s.I)]],
     notes: [],
-    related: ["moe"],
+    related: ["moe", "ffn", "activation-fn", "relu2"],
   },
   {
     id: "situ", name: "SiTU-GLU", abbr: "SiTU", cat: "FFN 與 MoE", diagram: "situ-curve",
@@ -238,7 +238,7 @@ export const TERMS = [
     formula: [String.raw`$\mathrm{SiTU}(g)=\beta\tanh(g/\beta)\cdot\sigma(g)$    gate 的激活函數，最大是 $\beta$`, String.raw`$\mathrm{FFN}(x)=W_{down}\big(\mathrm{SiTU}(W_{gate}x)\odot\beta_u\tanh(W_{up}x/\beta_u)\big)$    up 的上限是 $\beta_u$`],
     applies: s => !!s.situ, find: /^SiTU\(gate\)$/,
     params: s => [["gate 的上限 β", s.situ.beta], ["up 的上限", s.situ.linear]],
-    related: ["glu", "softcap"],
+    related: ["glu", "softcap", "activation-fn"],
   },
   {
     id: "multi-router", name: "Multi-Router MoE", abbr: "", cat: "FFN 與 MoE", diagram: "moe-router",
@@ -272,7 +272,7 @@ export const TERMS = [
       return [["expert 數", m.E], ["每 token", `${m.k} 個`], ["expert 大小", `${s.H} → ${m.I} → ${s.H}`], m.sharedI && ["shared expert", `${s.H} → ${m.sharedI} → ${s.H}`],
         ["全部 expert", fmtP(ex)], ["每 token 用到的 expert", fmtP(ex * m.k / m.E)]]; },
     notes: ["Mixtral 用 8 選 2；Qwen3 / Qwen4 系列用上百個小 expert 選 8～10 個，讓組合更細。"],
-    related: ["glu", "moe-router", "shared-expert", "fine-grained-moe", "upcycling", "expert-offload"],
+    related: ["glu", "moe-router", "shared-expert", "fine-grained-moe", "upcycling", "expert-offload", "ffn"],
   },
 
   /* ---------- Residual 與 Norm ---------- */
@@ -353,7 +353,7 @@ export const TERMS = [
     applies: () => true,
     params: s => [["寬度", s.H], isQ4(s) && ["stream 數", s.hc]],
     notes: [],
-    related: ["prepost", "gr"],
+    related: ["prepost", "gr", "hyper-conn", "attnres", "residual-scaling", "stochastic-depth", "highway"],
   },
   {
     id: "normalization", name: "Normalization", abbr: "", cat: "Residual 與 Norm", diagram: ["norm-softmax", "norm-stream"],
@@ -433,7 +433,7 @@ export const TERMS = [
   },
   {
     id: "gr", name: "Gated Residual", abbr: "GR", cat: "Residual 與 Norm", diagram: "gr",
-    aliases: ["Gated Residual", "GR Mixer", "GR", "Hyper-Connections", "mHC"],
+    aliases: ["Gated Residual", "GR Mixer", "GR"],
     summary: "把 residual stream 加寬成 n 條，用逐元素 gate「讀」、用資料決定的倍率「寫」，取代 pre-norm。",
     what: "每個 sub-block（token mixer 和 FFN 各一個）用 GR 讀：每條 stream 各自 RMSNorm，再由所有 stream 一起預測逐元素的 sigmoid gate，把 gate 後的 stream 平均成 block 的輸入。寫的時候每條 stream 用一個由資料決定的倍率加上 block 輸出。GR 本身就做了 normalize，所以不需要 pre-norm；最後一層之後用只讀不寫的 GR（mixer）合併成一條，沒有 final norm。",
     formula: [String.raw`$\hat R_i=\mathrm{RMSNorm}(R_i)\,\gamma_i$    每條 stream 各自 normalize`, String.raw`$G=\sigma\big(W_u\,\mathrm{SiLU}(W_d\,\mathrm{vec}(\hat R)/n)\big)$    逐元素 gate`,
@@ -445,7 +445,7 @@ export const TERMS = [
     notes: ["和 Hyper-Connections / mHC 同一家族，差別是把表達力放在「讀」（逐元素 gate），並拿掉 stream 之間的混合矩陣 H_res：效果不變，但每個 block 少讀一次整個 residual state。",
       "技術報告的 25B-A3B 消融：平均分數 pre-norm 50.91 → mHC (dynamic) 54.47 → GR 54.66。GR 裡的 gate 也是訓練穩定性的主要來源。",
       "分析：4 條 stream 裡固定有 1 條專門把很前面的輸出（例如第 0 層 GDN）帶到 10 層以後的 attention 層，其他 3 條只連附近幾層。"],
-    related: ["residual", "prepost"],
+    related: ["residual", "prepost", "hyper-conn"],
   },
 
   /* ---------- Embedding 與輸出 ---------- */
@@ -809,13 +809,13 @@ export const TERMS = [
   },
   {
     id: "mhc", name: "Manifold-Constrained Hyper-Connections", abbr: "mHC", cat: "Residual 與 Norm", diagram: "mhc",
-    aliases: ["Manifold-Constrained Hyper-Connections","Hyper-Connections","mHC"],
+    aliases: ["Manifold-Constrained Hyper-Connections", "mHC"],
     summary: "讓多條 residual stream 在層與層之間交換資訊，並控制混合權重。",
     what: "模型先從多條 stream 加權讀出單一向量，交給 attention 或 FFN。該模組的輸出再按權重寫回各條 stream。舊 stream 也會相互混合，Sinkhorn 迭代交替正規化矩陣的列與欄，讓總和接近 1，控制訊號在深層堆疊中的放大。",
     formula: ["$u=H_{\\mathrm{pre}}X,\\quad X'=H_{\\mathrm{res}}X+H_{\\mathrm{post}}F(u)$","$H_{\\mathrm{res}}\\mathbf{1}\\approx\\mathbf{1},\\quad H_{\\mathrm{res}}^\\top\\mathbf{1}\\approx\\mathbf{1}$    混合矩陣的列與欄總和接近 1"],
     applies: s => s.family === "deepseek4" || s.family === "hyv4", find: /^mHC 讀取與混合$|^Hyper-Connection 讀取$/,
     params: s => s.family === "hyv4" ? [["Residual streams", s.hc], ["Stream 之間的混合", "沒有（identity Hyper-Connections，相當於 $H_{\\mathrm{res}}=I$）"]] : [["Residual streams", s.hc], ["Sinkhorn 次數", s.sinkhorn]],
-    related: ["residual","gr"],
+    related: ["residual","gr", "hyper-conn", "attnres"],
   },
   {
     id: "mamba2", name: "Mamba-2", abbr: "SSM", cat: "Attention 與序列混合", diagram: ["mamba2", "kv-growth"],
@@ -845,7 +845,7 @@ export const TERMS = [
     formula: ["$y_{t,c}=\\sum_{i=0}^{k-1}w_{i,c}x_{t-i,c}$    $k$ 是 kernel 的長度"],
     applies: s => s.family === "lfm" || !!s.lin?.conv, find: /^Short Convolution$|^ShortConv/,
     params: s => [["Kernel 長度", s.kernel ?? s.lin?.conv]],
-    related: ["sliding","gdn","mamba2"],
+    related: ["sliding","gdn","mamba2", "hyena"],
   },
   {
     id: "nope", name: "No Positional Encoding", abbr: "NoPE", cat: "位置編碼", diagram: "nope",
@@ -858,14 +858,14 @@ export const TERMS = [
     related: ["rope","partial-rope","attention"],
   },
   {
-    id: "mxfp4", name: "MXFP4", abbr: "Microscaling FP4", cat: "量化", diagram: "mxfp4",
+    id: "mxfp4", name: "MXFP4", abbr: "Microscaling FP4", cat: "精度與檔案格式", diagram: "mxfp4",
     aliases: ["MXFP4","Microscaling FP4"],
     summary: "每 32 個 4-bit 權重共用一個 8-bit scale。",
     what: "權重數值用 FP4 E2M1 表示，每 32 個值另存一個 E8M0 scale。讀取時用 scale 還原該區塊的數值範圍。gpt-oss 和 Amazon Ergo 的官方 checkpoint 只把 routed expert 的矩陣存成 MXFP4，attention、router、shared expert 和 embedding 保留原精度。",
     formula: ["$\\hat w_i=q_i s_{\\lfloor i/32\\rfloor}$    每個區塊共用 scale","$4+8/32=4.25$    攤提 scale 後，每個權重平均 4.25 bit"],
     applies: s => !!s.mxfp4 || s.qm === "mxfp4", find: /^Gate \/ up projections$|^up_proj$/,
     params: s => [["每區塊權重", 32], ["平均每權重", "4.25 bit"]],
-    related: ["quant","moe"],
+    related: ["quant","moe", "mx-formats", "e8m0", "fp4", "nvfp4"],
   },
   {
     id: "lightning", name: "Lightning Attention", abbr: "", cat: "Attention 與序列混合", diagram: ["gdn-memory", "gdn-gate"],
@@ -995,7 +995,7 @@ export const TERMS = [
     what: "模型把當前 token 和前面幾個 token 的組合轉成多個雜湊索引。查到的向量投影成 key 和共用 value，再依各 residual stream 與 key 的相似度調整寫入強度。",
     applies: s => !!s.engramLayers?.length, find: /^Engram$/,
     params: s => [["使用的層", s.engramLayers.map(i => i + 1).join("、")], ["每次查表的索引數", s.engramCols]],
-    related: ["ngram", "mhc"],
+    related: ["ngram", "mhc", "memory-layer"],
   },
   /* ---------- Attention：head 怎麼分配 ---------- */
   {
@@ -1088,7 +1088,7 @@ export const TERMS = [
     what: "softmax 的機率一定大於 0，長文裡很多無關 token 都會分到一點注意力，加起來就是雜訊。Differential Attention 把每個 head 的 Q、K 拆成兩半，各算一張 softmax，用第一張減去 $\\lambda$ 倍的第二張，兩張共有的雜訊互相抵消，相關的 token 被凸顯出來，有點像降噪耳機。$\\lambda$ 是可學習的；每個 head 輸出後再做一次正規化（GroupNorm）。為了維持參數量，head 數減半、每個 head 的寬度加倍。",
     formula: [String.raw`$\left[\mathrm{softmax}\!\left(\tfrac{Q_1K_1^\top}{\sqrt d}\right)-\lambda\,\mathrm{softmax}\!\left(\tfrac{Q_2K_2^\top}{\sqrt d}\right)\right]V$`],
     applies: () => false,
-    related: ["attention", "attention-sink"],
+    related: ["attention", "attention-sink", "selective-attn", "mta"],
   },
 
   /* ---------- Linear attention 與狀態空間模型 ---------- */
@@ -1099,7 +1099,7 @@ export const TERMS = [
     what: "softmax attention 要先算出每一對 token 的分數，長度 $T$ 時要做 $T^2$ 次。拿掉 softmax（或換成可以拆開的特徵函數 $\\phi$）之後，矩陣乘法可以換個順序：先算 $\\sum_j \\phi(k_j)v_j^\\top$，這是一個 $d\\times d$ 的矩陣 $S$，和長度無關。生成時每讀一個 token 就把 $\\phi(k)v^\\top$ 加進 $S$，像 RNN 一樣只保留這個狀態，不用 KV cache。缺點是單純累加不會忘記，也分不清新舊資訊，所以後來的 RetNet、GLA、DeltaNet、GDN 都在這個基礎上加了衰減或修正。",
     formula: [String.raw`$S_t=S_{t-1}+\phi(k_t)\,v_t^\top$    狀態：$d_k\times d_v$，不隨長度變大`, String.raw`$o_t=\frac{S_t^\top\phi(q_t)}{z_t^\top\phi(q_t)},\quad z_t=z_{t-1}+\phi(k_t)$`],
     applies: () => false,
-    related: ["retnet", "gated-linear-attn", "deltanet", "gdn"],
+    related: ["retnet", "gated-linear-attn", "deltanet", "gdn", "performer", "log-linear", "test-time-memory"],
   },
   {
     id: "retnet", name: "Retention", abbr: "RetNet", cat: "Attention 與序列混合", diagram: ["pat-retnet", "gdn-gate"],
@@ -1126,7 +1126,7 @@ export const TERMS = [
     what: "Linear attention 每次都把 $kv^\\top$ 直接加上去，同一個 key 存兩次，讀出來是兩個 value 的混合。DeltaNet 用 delta rule：先用 $k$ 讀出目前記得的 $S^\\top k$，和新的 $v$ 比較，只把差值寫回去，寫入強度由 $\\beta$ 控制（1 是整個換掉）。這讓固定大小的狀態可以「修改」記憶，回想特定資訊的能力比單純累加好很多。Gated DeltaNet 再加上 GLA 那種 gate，讓整體也能淡忘。",
     formula: [String.raw`$S_t=S_{t-1}+\beta_t\,k_t\,(v_t-S_{t-1}^\top k_t)^\top$`, String.raw`$=\ (I-\beta_t k_tk_t^\top)\,S_{t-1}+\beta_t\,k_tv_t^\top$`],
     applies: () => false,
-    related: ["linear-attn", "gdn", "kda"],
+    related: ["linear-attn", "gdn", "kda", "test-time-memory"],
   },
   {
     id: "mamba", name: "Mamba", abbr: "Selective SSM（S6）", cat: "Attention 與序列混合", diagram: ["mamba-select", "mamba2"],
@@ -1165,7 +1165,7 @@ export const TERMS = [
     what: "稀疏 attention 最早的做法是手動設計遮罩。Sparse Transformer 用「附近 + 每隔 $k$ 個」兩種 head；Longformer 用 sliding window，再指定幾個全域 token（例如 [CLS]）可以看全部、也被全部看到；BigBird 再加上隨機連線。樣式和內容無關，所以容易寫成高效的 kernel，但模型沒辦法依內容決定要看哪裡，長距離的精確查找會吃虧。GPT-3 就交替使用一般 attention 和這種局部稀疏的 attention。",
     formula: ["可見位置 = 附近 $w$ 個 ∪ 全域 token ∪（固定間隔或隨機）"],
     applies: () => false,
-    related: ["sliding", "nsa", "moba"],
+    related: ["sliding", "nsa", "moba", "reformer"],
   },
   {
     id: "nsa", name: "Native Sparse Attention", abbr: "NSA", cat: "Attention 與序列混合", diagram: "pat-nsa",
@@ -1735,7 +1735,7 @@ export const TERMS = [
     related: ["nf4", "smoothquant", "quant"],
   },
   {
-    id: "nf4", name: "NormalFloat 4", abbr: "NF4", cat: "量化", diagram: "nf4",
+    id: "nf4", name: "NormalFloat 4", abbr: "NF4", cat: "精度與檔案格式", diagram: "nf4",
     aliases: ["NormalFloat", "NF4", "load_in_4bit", "Double Quantization", "double quantization"],
     summary: "4-bit 的 16 個等級不平均分布，而是照常態分布的分位數排，讓每個等級用到的機會相同。",
     what: "訓練好的權重大致呈常態分布：靠近 0 的很多，很大的很少。INT4 的 16 個等級平均分布，靠近 0 的密集區只分到幾個等級，很浪費。NF4 先用每 64 個權重的最大絕對值（absmax）把它們縮放到 $[-1,1]$，再對應到 16 個依標準常態分布分位數排好的等級，0 附近的等級比較密。Double quantization 再把每組的 absmax（原本 FP32）量化成 8-bit，每 256 組共用一個 FP32 scale，平均每個權重從 4.5 bit 降到約 4.127 bit。",
@@ -1745,13 +1745,13 @@ export const TERMS = [
     related: ["qlora", "bnb-int8", "quant"],
   },
   {
-    id: "fp8", name: "FP8", abbr: "E4M3 / E5M2", cat: "量化", diagram: "fp-bits",
+    id: "fp8", name: "FP8", abbr: "E4M3 / E5M2", cat: "精度與檔案格式", diagram: "fp-bits",
     aliases: ["FP8", "fp8", "E4M3", "E5M2", "W8A8"],
     summary: "8-bit 浮點數，權重和 activation 都用 FP8，新一代 GPU 可以直接做 FP8 矩陣乘法。",
     what: "FP8 有兩種格式：E4M3（4 位指數、3 位尾數，最大 448）精度較好，用於權重和 activation；E5M2 範圍較大，常用於梯度。因為能表示的範圍很小，每一組數字要有自己的 scale：最簡單是整個 tensor 一個，DeepSeek-V3 的做法是權重每 128×128 一個 scale、activation 每個 token 每 128 個通道一個，在推論時即時計算。H100、B200 等 GPU 的 FP8 矩陣乘法速度是 BF16 的兩倍，品質損失通常很小。",
     formula: [String.raw`$\hat x=s\cdot\mathrm{fp8}(x/s),\quad s=\max|x_{\text{block}}|/448$    E4M3`],
     applies: s => s.qm === "fp8", find: null,
-    related: ["quant", "mxfp4", "mixed-precision"],
+    related: ["quant", "mxfp4", "mixed-precision", "fp8-variants", "mx-formats"],
   },
   {
     id: "smoothquant", name: "SmoothQuant", abbr: "W8A8 INT8", cat: "量化", diagram: "smoothquant",
@@ -1783,22 +1783,22 @@ export const TERMS = [
     related: ["smoothquant", "quant", "gptq", "nvfp4", "mxfp4", "rmsnorm"],
   },
   {
-    id: "gguf-legacy", name: "GGUF 基本量化", abbr: "Q4_0 / Q8_0", cat: "量化", diagram: "gguf-legacy",
+    id: "gguf-legacy", name: "GGUF 基本量化", abbr: "Q4_0 / Q8_0", cat: "精度與檔案格式", diagram: "gguf-legacy",
     aliases: ["Q4_0", "Q4_1", "Q5_0", "Q5_1", "Q8_0", "GGML"],
     summary: "llama.cpp 最早的格式：每 32 個權重一組，存一個 FP16 scale（_1 版本再多一個 min）。",
     what: "Q4_0 把 32 個權重除以同一個 scale，四捨五入成 4-bit 整數（對稱，以 0 為中心），每個權重平均 $4+16/32=4.5$ bit。Q4_1 多存一個 min，可以處理不以 0 為中心的區間（5 bit / 權重）。Q5_0 / Q5_1 多用 1 bit，Q8_0 用 8-bit，幾乎沒有損失。格式很簡單、反量化很快，但同樣位元數下誤差比後來的 K-quant 和 I-quant 大，現在主要用在 Q8_0 和舊模型。",
     formula: [String.raw`$w\approx d\cdot q$    Q4_0：$q\in[-8,7]$，$d$：FP16`, String.raw`$w\approx d\cdot q+m$    Q4_1：多一個 min $m$`],
     applies: s => !!s.gguf?.types?.some(t => /^Q[458]_[01]$/.test(t.dtype)), find: null,
-    related: ["kquant", "iquant"],
+    related: ["kquant", "iquant", "ggml-types", "ggml-lowbit"],
   },
   {
-    id: "iquant", name: "GGUF I-quant", abbr: "IQ2_XXS…IQ4_XS", cat: "量化", diagram: "iquant",
+    id: "iquant", name: "GGUF I-quant", abbr: "IQ2_XXS…IQ4_XS", cat: "精度與檔案格式", diagram: "iquant",
     aliases: ["I-quant", "IQ1_S", "IQ2_XXS", "IQ2_XS", "IQ2_S", "IQ3_XXS", "IQ3_S", "IQ4_XS", "IQ4_NL"],
     summary: "把 8 個權重當成一組，從事先設計好的 codebook（格點表）挑最接近的一組，2–3 bit 時誤差比 K-quant 小。",
     what: "位元數很低時，逐個四捨五入的誤差太大。I-quant 改成向量量化：IQ2 系列把 8 個權重的絕對值看成 8 維空間中的一點，從以 E8 格點為基礎的 codebook（幾百個候選）挑最近的一個，只存它的編號和 8 個正負號；IQ3 用 4 個一組。IQ4_NL / IQ4_XS 則用 16 個非平均分布的等級（類似 NF4）。位元數越低越依賴 imatrix 決定哪些權重要保留得準，CPU 上的反量化也比 K-quant 慢一些。",
     formula: ["IQ2_XXS ≈ 2.06、IQ2_XS ≈ 2.31、IQ3_XXS ≈ 3.06、IQ4_XS ≈ 4.25 bit / 權重", String.raw`$\hat w_{1..8}=d\cdot\text{sign}\odot\text{codebook}[\,i\,]$`],
     applies: s => !!s.gguf?.types?.some(t => /^IQ/.test(t.dtype)), find: null,
-    related: ["kquant", "imatrix", "nf4"],
+    related: ["kquant", "imatrix", "nf4", "ggml-types", "ternary"],
   },
   {
     id: "imatrix", name: "Importance Matrix", abbr: "imatrix", cat: "量化", diagram: "imatrix",
@@ -1810,7 +1810,7 @@ export const TERMS = [
     related: ["iquant", "kquant", "gptq", "awq"],
   },
   {
-    id: "kquant", name: "GGUF K-quant", abbr: "llama.cpp", cat: "量化", diagram: ["kquant-block", "kquant-mix"],
+    id: "kquant", name: "GGUF K-quant", abbr: "llama.cpp", cat: "精度與檔案格式", diagram: ["kquant-block", "kquant-mix"],
     aliases: ["K-quant", "Q4_K_M", "Q4_K", "Q6_K"],
     summary: "llama.cpp 的權重格式：每 256 個權重一個 super-block，裡面 8 個 block 的 scale 也再量化；同一個檔案裡不同權重可以用不同的位元數。",
     what: "以 Q4_K 為例，256 個權重分成 8 個 block（每個 32 個），權重存成 4-bit 整數。每個 block 需要自己的 scale 和 min，才能貼合那 32 個數的範圍；但如果都用 FP16 存，光是 scale 就多 1 bit / 權重，所以 K-quant 把它們也量化成 6-bit，只留整個 super-block 的 $d$、$d_{\\min}$ 是 FP16。檔名的 Q4_K_M 是「量化配方」：大部分 Linear 用 Q4_K，對誤差敏感的 attn_v、ffn_down 在部分層升到 Q6_K，embedding 用 Q6_K，norm 保留 F32（_S / _M / _L 是升級的權重多寡）。IQ 系列（IQ2_XXS、IQ4_XS…）改用查表的 codebook，在 2–3 bit 時誤差更小。imatrix（importance matrix）先用一段校正文字記錄每個輸入維度的 activation 大小，量化時優先保住常被放大的那些權重。這個網站讀 GGUF 時，會把 llama.cpp 的 tensor 名稱換回 Transformers 的命名，合併存的 experts 拆成每個 expert 一個。",
@@ -1820,7 +1820,7 @@ export const TERMS = [
     params: s => [["量化類型", s.gguf.short], ["平均", `${s.gguf.bpw.toFixed(2)} bit / 權重`],
       ["組成", s.gguf.types.slice(0, 4).map(t => `${t.dtype} ${Math.round(t.share * 100)}%`).join(" · ")]],
     notes: ["llama.cpp 轉檔時會重排 Llama 的 Q、K 權重列（配合它的 RoPE 寫法），shape 不變。"],
-    related: ["quant", "gguf-legacy", "iquant", "imatrix"],
+    related: ["quant", "gguf-legacy", "iquant", "imatrix", "ggml-types"],
   },
   /* ---------- LLM / VLM 通用與近期技術 ---------- */
   {
@@ -1936,13 +1936,13 @@ export const TERMS = [
     related: ["vit", "projector", "early-fusion"],
   },
   {
-    id: "nvfp4", name: "NVFP4", abbr: "", cat: "量化", diagram: "nvfp4",
-    aliases: ["NVFP4", "FP4", "MXFP8", "Microscaling"],
+    id: "nvfp4", name: "NVFP4", abbr: "", cat: "精度與檔案格式", diagram: "nvfp4",
+    aliases: ["NVFP4", "FP4", "NVFP4 scale"],
     summary: "NVIDIA Blackwell 的 4-bit 浮點格式：每 16 個 FP4 數字共用一個 FP8 scale，外加一個整個 tensor 的 FP32 scale。",
     what: "MXFP4 每 32 個數字共用一個只能表示 2 的次方的 E8M0 scale，scale 太粗會浪費精度。NVFP4 把組縮小到 16 個，scale 改用 FP8 E4M3（有小數，貼合得更準），再加一層整個 tensor 的 FP32 scale 擴大範圍，平均約 4.5 bit / 數字。Blackwell（B200、RTX 50 系列）的 tensor core 可以直接做 FP4 矩陣乘法，速度是 FP8 的兩倍。除了推論，也開始用在預訓練（搭配隨機捨入和部分層保留高精度）。",
     formula: [String.raw`$\hat x=s_{\text{tensor}}\cdot s_{\text{block}}\cdot q,\quad q\in\text{FP4 E2M1},\ s_{\text{block}}\in\text{FP8 E4M3}$`, String.raw`$4+\frac{8}{16}=4.5$    bit / 數字`],
     applies: s => /nvfp4|modelopt/.test(s.qm || ""), find: null,
-    related: ["mxfp4", "fp8", "qat"],
+    related: ["mxfp4", "fp8", "qat", "mx-formats", "e8m0"],
   },
   {
     id: "qat", name: "Quantization-Aware Training", abbr: "QAT", cat: "量化", diagram: "qat",
@@ -1960,7 +1960,7 @@ export const TERMS = [
     what: "1 位符號、8 位指數、23 位尾數，約 7 位有效數字，最大約 $3.4\\times10^{38}$。早期的模型都用 FP32 訓練和發布；現在權重大多存成 BF16，FP32 只用在需要精確累加的地方：混合精度訓練裡 optimizer 保存的主權重和 Adam 的狀態、矩陣乘法的累加器、norm 和 softmax 的中間計算。",
     formula: [String.raw`$x=(-1)^{s}\cdot 2^{e-127}\cdot(1.m)$    $e$ 有 8 位、$m$ 有 23 位`],
     applies: s => !s.gguf && !s.qm && s.dtype === "F32", find: null,
-    related: ["bf16", "fp16", "mixed-precision"],
+    related: ["bf16", "fp16", "mixed-precision", "fp64", "tf32"],
   },
   {
     id: "bf16", name: "BFloat16", abbr: "BF16", cat: "精度與檔案格式", diagram: ["bf16-trunc", "dtype-range"],
@@ -1987,7 +1987,7 @@ export const TERMS = [
     what: "整數格式本身只能表示 −128…127（INT8）或 −8…7（INT4）這些等距的值，所以每一組權重（例如 128 個）另外存一個 scale，有時還有 zero point：$w\\approx s\\cdot(q-z)$。等級是均勻分布的，對大部分接近 0、少數很大的權重分布不太有效率，所以要靠 GPTQ、AWQ 這類方法挑選更好的取整方式。INT4 權重通常兩個一組塞進一個 byte（或八個塞進一個 int32），計算時再還原成 16-bit；INT8 可以直接在 GPU 的整數矩陣乘法上算。",
     formula: [String.raw`$w\approx s\cdot(q-z),\quad q\in\{-8,\dots,7\}\ \text{(INT4)}$`],
     applies: s => s.qm === "int8" || /gptq|awq|fractional_q4/.test(s.qm || ""), find: null,
-    related: ["quant", "gptq", "awq", "bnb-int8", "fp4"],
+    related: ["quant", "gptq", "awq", "bnb-int8", "fp4", "small-int", "bfp"],
   },
   {
     id: "fp4", name: "FP4（E2M1）", abbr: "FP4", cat: "精度與檔案格式", diagram: ["int-vs-fp", "mxfp4"],
@@ -1996,7 +1996,7 @@ export const TERMS = [
     what: "和 INT4 一樣每個數只佔 4 bit，但值不是等距的：靠近 0 比較密、越大越稀疏，比較符合權重的分布。單獨的 FP4 範圍太小，實際使用時一組數字共用一個 scale：MXFP4 每 32 個共用一個 2 的冪次 scale，NVFP4 每 16 個共用一個 FP8 scale。Blackwell 世代的 GPU 可以直接做 FP4 矩陣乘法。",
     formula: ["1 位符號 + 2 位指數 + 1 位尾數", String.raw`$|x|\in\{0,\,0.5,\,1,\,1.5,\,2,\,3,\,4,\,6\}$`],
     applies: s => /mxfp4|nvfp4|^fp4$/.test(s.qm || ""), find: null,
-    related: ["mxfp4", "nvfp4", "int-dtype", "fp8"],
+    related: ["mxfp4", "nvfp4", "int-dtype", "fp8", "fp6", "mx-formats"],
   },
   {
     id: "safetensors", name: "safetensors", abbr: "", cat: "精度與檔案格式", diagram: "fmt-safetensors",
@@ -2023,7 +2023,7 @@ export const TERMS = [
     what: "GGUF 檔開頭是 magic 和版本，接著是一串 key-value metadata（架構名稱、層數、head 數、RoPE 設定、完整的 tokenizer 詞表和 chat template），然後是每個 tensor 的名稱、形狀、量化類型和位置，最後是對齊過的 tensor 資料。一個檔案就能執行，不需要另外的 config.json 或 tokenizer 檔。每個 tensor 可以用不同的量化類型（Q4_K、Q6_K、IQ4_XS…），資料可以直接 mmap。Ollama、LM Studio 也都用 GGUF。",
     formula: ["[magic + 版本] [metadata key-value] [tensor 資訊] [對齊後的 tensor 資料]"],
     applies: s => !!s.gguf, find: null,
-    related: ["kquant", "gguf-legacy", "iquant", "safetensors"],
+    related: ["kquant", "gguf-legacy", "iquant", "safetensors", "ggml-types"],
   },
   {
     id: "onnx", name: "ONNX", abbr: "", cat: "精度與檔案格式", diagram: "fmt-onnx",
@@ -2508,7 +2508,7 @@ export const TERMS = [
     traits: ["expert 大小：1 個神經元", "expert 數：一百萬以上", "怎麼選：product key 檢索"],
     sources: [["Mixture of A Million Experts", "https://arxiv.org/abs/2407.04153"]],
     applies: () => false, find: null,
-    related: ["fine-grained-moe", "engram", "moe-router"],
+    related: ["fine-grained-moe", "engram", "moe-router", "memory-layer"],
   },
   {
     id: "moe-attention", name: "MoE Attention", abbr: "attention 的 MoE", cat: "FFN 與 MoE", diagram: "moe-attention",
@@ -2632,6 +2632,460 @@ export const TERMS = [
     applies: () => false, find: null,
     related: ["lora", "moe", "modular-moe"],
   },
+
+  /* ---------- FFN 基礎與 residual 的變化 ---------- */
+  {
+    id: "ffn", name: "Feed-Forward Network", abbr: "FFN", cat: "FFN 與 MoE", diagram: ["ffn-flow", "ffn-params"],
+    aliases: ["Feed-Forward Network", "feed-forward network", "前饋網路", "FFN"],
+    summary: String.raw`每層的後半段：對每個 token 各自做「放大、激活、縮回」，不和其他 token 交換資訊。`,
+    what: String.raw`一層 Transformer 分成兩半：attention 讓 token 之間交換資訊，FFN 讓每個 token 自己處理拿到的資訊。最基本的 FFN 有三步：$W_1$ 把 hidden 放大到約 4 倍寬，中間過一個激活函數，$W_2$ 再縮回原本的寬度。
+
+放大是為了有更多神經元可以各自偵測不同的特徵。中間的激活函數不能省：沒有它，兩個矩陣相乘等於一個矩陣，放大就沒有意義。FFN 對每個位置使用同一組權重，位置之間完全獨立，所以很容易平行計算，也不需要 KV cache。它佔了一般模型大約三分之二的參數，想省參數或計算量時，通常先從這裡改，MoE 就是把這一段換成很多個 expert。`,
+    formula: [String.raw`$\mathrm{FFN}(x)=W_2\,\mathrm{act}(W_1x),\quad W_1\in\mathbb R^{4d\times d},\ W_2\in\mathbb R^{d\times 4d}$`, String.raw`$\text{參數}=2\times 4d\times d=8d^2$    同一層的 MHA（Q、K、V、O）是 $4d^2$，所以 FFN 約佔 2/3`],
+    traits: ["token 之間交換資訊：不會，每個位置獨立", "參數：約佔一般 dense 模型的三分之二", "推論狀態：不需要 cache"],
+    sources: [["Attention Is All You Need", "https://arxiv.org/abs/1706.03762"]],
+    applies: () => true, find: /^MLP$|^FFN|^Feed[- ]?Forward|^Expert$|^Shared Expert|^Intermediate/i,
+    params: s => [["中間寬度", s.I], ["激活函數", actName(s.act)]].filter(r => r[1]),
+    related: ["activation-fn", "glu", "moe", "ffn-memory", "parallel-block"],
+  },
+  {
+    id: "activation-fn", name: "Activation function", abbr: "", cat: "FFN 與 MoE", diagram: ["act-curves", "act-why"],
+    aliases: ["激活函數", "Activation function", "activation function", "ReLU", "GELU", "SiLU", "Swish"],
+    summary: String.raw`FFN 中間的非線性函數，決定每個神經元要不要反應、反應多強；常見的有 ReLU、GELU、SiLU。`,
+    what: String.raw`激活函數對每個數字各自運算，讓網路不再只是一個大矩陣。ReLU 最簡單：負的變成 0，正的照舊。它計算快，而且很多輸出剛好是 0；缺點是負的那一側完全沒有梯度，一直落在那裡的神經元學不到東西。
+
+GELU 和 SiLU 把轉折處變成平滑的曲線：在 0 附近慢慢關掉，而不是一刀切，稍微負的輸入還有一點輸出和梯度。GELU 用常態分布的累積機率 $\Phi(x)$ 當開關，SiLU 用 sigmoid $\sigma(x)$，兩條曲線很接近。實作上 GELU 常用 $\tanh$ 近似，載入權重時要用和訓練相同的版本，才能得到相同的輸出。`,
+    formula: [String.raw`$\mathrm{ReLU}(x)=\max(0,x)$`, String.raw`$\mathrm{GELU}(x)=x\,\Phi(x)$    $\Phi$ 是標準常態分布的累積機率`, String.raw`$\mathrm{SiLU}(x)=x\,\sigma(x)=\dfrac{x}{1+e^{-x}}$    也叫 Swish`],
+    traits: ["ReLU：最快，輸出有很多 0", "GELU：平滑，BERT、GPT-2 和多數影像 encoder 使用", "SiLU：平滑，SwiGLU 的 gate 使用"],
+    sources: [["GELU", "https://arxiv.org/abs/1606.08415"], ["Searching for Activation Functions", "https://arxiv.org/abs/1710.05941"]],
+    applies: () => true, find: /^(?:SiLU|ReLU²?|QuickGELU|GELU(?: \(.*\))?)$/,
+    params: s => [["這個模型用", actName(s.act)]].filter(r => r[1]),
+    related: ["ffn", "relu2", "glu", "situ"],
+  },
+  {
+    id: "relu2", name: "Squared ReLU", abbr: "ReLU²", cat: "FFN 與 MoE", diagram: "relu2",
+    aliases: ["Squared ReLU", "squared ReLU", "ReLU²"],
+    summary: String.raw`把 ReLU 的輸出再平方：不需要 gate，負的一側仍然剛好是 0。`,
+    what: String.raw`Primer 用自動搜尋的方式改進 Transformer，效果最明顯的改動之一就是把 ReLU 的輸出平方。平方後，小的正數變得更小，大的變得更大，等於讓神經元「用自己當自己的 gate」，和 GLU 把兩個投影相乘的想法接近，但不用多一個 $W_{gate}$ 矩陣。
+
+另外，負的輸入仍然輸出 0，所以保留了 ReLU 的稀疏性：很多神經元是 0，有機會跳過對應的計算。代價是數值範圍變大，低精度時要注意，有的模型會先把輸入限制在一個範圍內再平方。`,
+    formula: [String.raw`$\mathrm{ReLU}^2(x)=\max(0,x)^2$`, String.raw`$\mathrm{FFN}(x)=W_2\,\max(0,W_1x)^2$    只有兩個矩陣，沒有 gate`],
+    sources: [["Primer", "https://arxiv.org/abs/2109.08668"], ["ReLU Strikes Back", "https://arxiv.org/abs/2310.04564"]],
+    applies: s => s.act === "relu2", find: /^ReLU²$/,
+    related: ["activation-fn", "ffn", "glu"],
+  },
+  {
+    id: "parallel-block", name: "Parallel Attention + FFN", abbr: "", cat: "FFN 與 MoE", diagram: "parallel-block",
+    aliases: ["Parallel Attention + FFN", "parallel block", "Parallel block", "parallel residual"],
+    summary: String.raw`Attention 和 FFN 讀同一個輸入、同時計算，再一起加回 residual，而不是一前一後。`,
+    what: String.raw`一般的層先做 attention、加回 residual，FFN 再讀更新後的結果。平行 block 讓兩者讀同一個 $h$，最後一次加回去。
+
+好處是可以合併運算。兩者共用同一個 norm 時，輸入端的 Q、K、V 投影和 FFN 的放大投影可以合成一次矩陣乘法，輸出端也一樣，GPU 之間的同步次數也變少。PaLM 的報告指出，大規模訓練時速度最多快約 15%。代價是同一層的 FFN 看不到這一層 attention 剛拿到的資訊，要等到下一層才能用；層數夠多時影響不大，但小模型比較明顯。`,
+    formula: [String.raw`$\text{依序：}\ h'=h+\mathrm{Attn}(\mathrm{N}_1(h)),\quad h''=h'+\mathrm{FFN}(\mathrm{N}_2(h'))$`, String.raw`$\text{平行：}\ h'=h+\mathrm{Attn}(\mathrm{N}(h))+\mathrm{FFN}(\mathrm{N}(h))$`],
+    sources: [["PaLM", "https://arxiv.org/abs/2204.02311"], ["Parallel Attention and Feed-Forward Net Design", "https://arxiv.org/abs/2305.13297"]],
+    applies: s => !!s.parallel, find: null,
+    related: ["ffn", "residual", "prepost", "scmoe"],
+  },
+  {
+    id: "ffn-memory", name: "FFN as Key-Value Memory", abbr: "", cat: "FFN 與 MoE", diagram: "ffn-memory",
+    aliases: ["FFN as Key-Value Memory", "key-value memory", "Persistent memory"],
+    summary: String.raw`一種理解 FFN 的方式：第一個矩陣的每一列負責認出某種內容，第二個矩陣對應的欄負責寫入相關的知識。`,
+    what: String.raw`把 FFN 展開來看，$W_1$ 的第 $i$ 列 $k_i$ 和輸入 $x$ 做內積，得到「這個輸入有多符合第 $i$ 種樣式」；激活函數把不符合的壓成接近 0；再用這個分數乘上 $W_2$ 的第 $i$ 欄 $v_i$ 加總起來。這和 attention 的「比對 key、拿 value」是同一個形狀，只是 key 和 value 是訓練時學好的固定權重，不是來自前文。
+
+研究發現，許多 key 對應到人看得懂的樣式：淺層偏向字面（例如以某個字結尾），深層偏向語意；value 則會提高某些下一個字的機率。這也是「修改模型裡某個事實」這類研究常常從 FFN 下手的原因。反過來想，也可以把這些固定的 key 和 value 直接放進 attention，拿掉 FFN（persistent memory）。`,
+    formula: [String.raw`$\mathrm{FFN}(x)=\sum_{i=1}^{d_{ff}}\mathrm{act}(k_i^\top x)\;v_i$    $k_i$ 是 $W_1$ 的列，$v_i$ 是 $W_2$ 的欄`],
+    sources: [["Transformer Feed-Forward Layers Are Key-Value Memories", "https://arxiv.org/abs/2012.14913"], ["Augmenting Self-attention with Persistent Memory", "https://arxiv.org/abs/1907.01470"]],
+    applies: () => false, find: null,
+    related: ["ffn", "memory-layer", "attention", "engram"],
+  },
+  {
+    id: "memory-layer", name: "Memory Layer", abbr: "", cat: "FFN 與 MoE", diagram: "memory-layer",
+    aliases: ["Memory Layer", "Memory Layers", "memory layer"],
+    summary: String.raw`準備幾百萬組可以學習的 key 和 value，每個 token 只查出最像的幾組來用，參數很多但計算很少。`,
+    what: String.raw`一般的 FFN 每次都要用到全部的 key 和 value。Memory layer 把數量放大到上百萬組，但每個 token 只取分數最高的 $k$ 組，所以參數量可以很大，計算量幾乎不增加。
+
+直接和上百萬個 key 比對太慢，所以用 product key：把 query 切成兩半，各自和一組較小的 key（例如 1024 個）比對，兩邊的組合就能表示 $1024^2$ 個位置，不用逐一計算。Meta 的實驗把中間幾個 FFN 換成共用的記憶，發現對事實問答的幫助特別大。瓶頸在讀取：查到的位置很零散，速度取決於記憶體頻寬，而不是 GPU 的計算能力。`,
+    formula: [String.raw`$I=\mathrm{TopK}_i(q^\top k_i),\quad s=\mathrm{softmax}(q^\top K_I^\top)$    $K_I$ 是選出的 $k$ 個 key`, String.raw`$y=s\,V_I$    只加總選出的 $k$ 個 value`, String.raw`$k_{(a,b)}=[\,c^{(1)}_a;\,c^{(2)}_b\,]$    product key：兩組 $\sqrt N$ 個 key 組合出 $N$ 個`],
+    sources: [["Memory Layers at Scale", "https://arxiv.org/abs/2412.09764"]],
+    applies: () => false, find: null,
+    related: ["ffn-memory", "peer", "engram", "moe"],
+  },
+  {
+    id: "kan", name: "Kolmogorov–Arnold Network", abbr: "KAN", cat: "FFN 與 MoE", diagram: "kan",
+    aliases: ["Kolmogorov–Arnold Network", "Kolmogorov-Arnold Networks", "KAN"],
+    summary: String.raw`把 MLP 裡「固定的激活函數 + 可學的權重」反過來：每條連線自己學一條曲線，節點只負責相加。`,
+    what: String.raw`MLP 的可學參數是連線上的一個數字，激活函數固定放在節點上。KAN 把每條連線的數字換成一個一維的函數，用 spline（分段的平滑曲線）表示，節點只做加總。
+
+這樣每條連線都能畫出來看，在有明確公式的科學問題上，可以用較小的網路得到較高的準確度，有時還能看出背後的公式。但每條連線要存好幾個係數，而且每條曲線都不同，不能合成一次大矩陣乘法，論文提到訓練通常比同樣參數量的 MLP 慢約 10 倍。目前沒有主流的大型語言模型用它取代 FFN。`,
+    formula: [String.raw`$\text{MLP：}\ y_j=\mathrm{act}\Big(\sum_i w_{ji}\,x_i\Big)$`, String.raw`$\text{KAN：}\ y_j=\sum_i \phi_{ji}(x_i)$    每個 $\phi_{ji}$ 是一條學出來的曲線`],
+    sources: [["KAN", "https://arxiv.org/abs/2404.19756"]],
+    applies: () => false, find: null,
+    related: ["ffn", "activation-fn"],
+  },
+  {
+    id: "hyper-conn", name: "Hyper-Connections", abbr: "HC", cat: "Residual 與 Norm", diagram: "hyper-conn",
+    aliases: ["Hyper-Connections", "Hyper-Connection", "Wide Residual"],
+    summary: String.raw`把一條 residual stream 變成好幾條，每層怎麼讀、怎麼寫、怎麼互相混合，都由學到的權重決定。`,
+    what: String.raw`一般的 residual 只有一條，而且每層的輸出都用固定的倍率 1 加回去。Hyper-Connections 準備 $n$ 條同樣寬的 stream（常見 $n=4$），每個 sub-block 做三件事：用 $H_{pre}$ 把幾條加權合成一個輸入；用 $H_{post}$ 決定輸出要寫多少到每一條；用 $H_{res}$ 讓各條 stream 互相混合。
+
+一般的 residual 只是其中一種特例。有了不同的權重，某一條可以保留很早期的資訊，另一條專門給相鄰的層使用。Attention 和 FFN 的寬度沒有變，所以增加的計算不多，但 stream 本身的記憶體變成 $n$ 倍。主要的問題是 $H_{res}$ 沒有限制：連乘幾十層之後，訊號可能被放大或縮小很多，規模變大時訓練不穩定。後來的 mHC 加上限制，Gated Residual 則直接拿掉混合矩陣。`,
+    formula: [String.raw`$u=H_{pre}X,\quad X\in\mathbb R^{n\times d}$    讀：$n$ 條合成一條`, String.raw`$X\leftarrow H_{res}X+H_{post}^\top\,F(u)$    混合舊的 stream，再寫入新的輸出`],
+    traits: ["stream 數量：多條", "讀寫的權重：學出來的", "stream 之間混合：會，沒有限制"],
+    sources: [["Hyper-Connections", "https://arxiv.org/abs/2409.19606"]],
+    applies: s => !!s.streams, find: /^Wide Residual/,
+    notes: ["NemoChonk 的 Wide Residual 屬於同一類：有學到的讀取權重、每條 stream 各自的寫入量和保留率，但 stream 之間不互相混合。"],
+    related: ["residual", "mhc", "gr", "attnres"],
+  },
+  {
+    id: "attnres", name: "Attention Residuals", abbr: "AttnRes", cat: "Residual 與 Norm", diagram: ["attnres", "attnres-block"],
+    aliases: ["Attention Residuals", "Attention Residual", "AttnRes"],
+    summary: String.raw`每層不再直接拿累加的結果，而是用 attention 從前面各層的輸出裡挑出需要的部分。`,
+    what: String.raw`一般的 residual 把前面每一層的輸出都用 1 倍加在一起。層數越多，總和越大，每層的貢獻也被稀釋，後面的層無法只拿某一層的結果。Attention Residuals 把「沿著序列做 attention」的想法轉到「沿著深度」：第 $i$ 個 sub-block 有一個學到的 query $w_i$，和前面每一層輸出的 key 比對，softmax 之後加權平均，當作自己的輸入。權重加起來是 1，數值不會隨深度一直變大。$w_i$ 初始為 0，所以一開始是平均，再慢慢學會挑選。
+
+保留所有層的輸出太佔記憶體，所以實際上用 Block AttnRes：把層分成幾個區塊，區塊裡面照常累加，只對「每個區塊的總和」做 attention。這樣要保存的數量從層數 $L$ 變成區塊數 $N$。`,
+    formula: [String.raw`$h_i=\sum_{j=0}^{i-1}\alpha_{j\to i}\,v_j,\quad \alpha_{j\to i}=\mathrm{softmax}_j\big(w_i^\top\,\mathrm{RMSNorm}(v_j)\big)$`, String.raw`$v_0=\text{embedding},\quad v_i=F_i(\mathrm{RMSNorm}(h_i))$`, String.raw`$\text{Block AttnRes：}\ O(Ld)\to O(Nd)$    只保留 $N$ 個區塊的總和`],
+    traits: ["stream 數量：保留每個區塊的總和", "讀寫的權重：依內容用 softmax 決定", "stream 之間混合：不會，只在讀取時加權"],
+    sources: [["Attention Residuals", "https://arxiv.org/abs/2603.15031"]],
+    applies: s => !!s.kimi && !!s.blockSize, find: /^Attention Residual：/,
+    params: s => [["區塊大小", s.blockSize && `${s.blockSize} 層`]].filter(r => r[1]),
+    related: ["residual", "hyper-conn", "denseformer", "attention"],
+  },
+  {
+    id: "denseformer", name: "DenseFormer", abbr: "", cat: "Residual 與 Norm", diagram: "denseformer",
+    aliases: ["DenseFormer", "Depth-Weighted Average"],
+    summary: String.raw`每層做完後，把目前和所有更早的層的輸出，用一組學到的固定權重加權平均。`,
+    what: String.raw`DenseFormer 在每一層後面加一個步驟：下一層的輸入是「embedding 和到目前為止每一層輸出」的加權和，權重 $\alpha_{l,i}$ 是學出來的純量。初始時只有最新一層的權重是 1，其他都是 0，所以一開始和一般的 Transformer 完全相同。
+
+因為每個權重只是一個數字，參數非常少，$L$ 層大約是 $L^2/2$ 個，上千億參數的模型也只多幾千個。學到的權重有固定的樣式：不少層會直接重用很早期的輸出。它和 Attention Residuals 的差別是權重不看輸入內容，每個 token 都用同一組。`,
+    formula: [String.raw`$x_{l+1}=\sum_{i=0}^{l+1}\alpha_{l,i}\,y_i$    $y_0$ 是 embedding，$y_i$ 是第 $i$ 層的輸出`, String.raw`$\text{初始：}\ \alpha_{l,l+1}=1,\ \text{其他}=0$`],
+    traits: ["stream 數量：保留每一層的輸出", "讀寫的權重：學出來的固定數字", "stream 之間混合：不會，只在讀取時加權"],
+    sources: [["DenseFormer", "https://arxiv.org/abs/2402.02622"]],
+    applies: () => false, find: null,
+    related: ["attnres", "residual", "value-residual"],
+  },
+  {
+    id: "value-residual", name: "Value Residual", abbr: "ResFormer", cat: "Residual 與 Norm", diagram: "value-residual",
+    aliases: ["Value Residual", "value residual", "ResFormer", "SVFormer"],
+    summary: String.raw`把第 1 層 attention 的 value 直接送到後面每一層，和該層自己的 value 加權相加。`,
+    what: String.raw`一般的 residual 走的是 hidden 向量。ResFormer 發現，很深的層裡，token 原本的資訊已經被稀釋，不同 token 的表示變得很像。第 1 層的 value 直接來自 embedding，保留最完整的 token 資訊，所以在每一層 attention 裡，把它和目前這層的 value 混在一起，再依注意力分數加權平均。
+
+比例 $\lambda$ 可以固定，也可以讓模型學，甚至依輸入改變，參數都非常少。更進一步的 SVFormer 讓所有層都只用第 1 層的 value，這樣各層的 KV cache 只要存自己的 key，value 只存一份，cache 幾乎少一半，但品質會稍微下降。`,
+    formula: [String.raw`$V_l'=\lambda_{l,1}V_1+\lambda_{l,2}\,H_{l-1}W^V_l$`, String.raw`$\mathrm{Attn}_l=\mathrm{softmax}\!\big(Q_lK_l^\top/\sqrt d\big)\,V_l'$`, String.raw`$\text{SVFormer：}\ V_l'=V_1$    所有層共用，V 的 cache 只存一份`],
+    sources: [["Value Residual Learning", "https://arxiv.org/abs/2410.17897"]],
+    applies: () => false, find: null,
+    related: ["residual", "attention", "shared-kv", "denseformer"],
+  },
+  {
+    id: "residual-scaling", name: "Residual Scaling", abbr: "", cat: "Residual 與 Norm", diagram: "residual-scaling",
+    aliases: ["Residual Scaling", "ReZero", "LayerScale", "SkipInit", "residual multiplier"],
+    summary: String.raw`每層的輸出加回 residual 之前，先乘一個倍率（通常很小或從 0 開始），讓深層模型一開始就穩定。`,
+    what: String.raw`如果每層的輸出大小都差不多，加了 $L$ 次之後，residual 的變異數會變成約 $L$ 倍。更重要的是，訓練剛開始時每層的輸出都是雜訊，加越多層，訊號越亂。
+
+解法是在分支上乘一個倍率 $\alpha$。ReZero 和 SkipInit 用一個可以學的純量，從 0 開始，所以整個網路一開始等於什麼都沒做，再慢慢打開每一層。LayerScale 讓每個通道各有一個倍率，從很小的數字開始，深的 ViT 常用。也有不用學的做法：GPT-2 把 residual 分支輸出的初始權重除以 $\sqrt N$（$N$ 是 residual 分支的數量），Granite 在每層乘上固定的 residual multiplier，DeepNorm 則反過來放大 residual 主幹。`,
+    formula: [String.raw`$h\leftarrow h+\alpha\,F(\mathrm{Norm}(h))$`, String.raw`$\text{ReZero / SkipInit：}\ \alpha\in\mathbb R,\ \alpha_0=0$`, String.raw`$\text{LayerScale：}\ \alpha\in\mathbb R^{d},\ \alpha_0=\epsilon$    每個通道一個，$\epsilon$ 很小`],
+    traits: ["stream 數量：一條", "讀寫的權重：固定，或學出來的倍率", "stream 之間混合：沒有"],
+    sources: [["ReZero", "https://arxiv.org/abs/2003.04887"], ["SkipInit", "https://arxiv.org/abs/2002.10444"], ["LayerScale (CaiT)", "https://arxiv.org/abs/2103.17239"]],
+    applies: s => !!s.resMult || s.fullAlpha != null || s.family === "zaya", find: /^× 0?\.\d+$|^縮放 residual 與子層輸出$|^Residual：各乘 scale/,
+    params: s => [["residual multiplier", s.resMult]].filter(r => r[1]),
+    related: ["residual", "prepost", "stochastic-depth", "laurel"],
+  },
+  {
+    id: "stochastic-depth", name: "Stochastic Depth", abbr: "", cat: "Residual 與 Norm", diagram: "stochastic-depth",
+    aliases: ["Stochastic Depth", "stochastic depth", "LayerDrop", "DropPath"],
+    summary: String.raw`訓練時隨機跳過某些層，只走 residual；推論時用全部的層。`,
+    what: String.raw`每次訓練時，每一層都有一定的機率整個關掉，資料直接沿著 residual 通過。因為有 residual，少一層不會讓網路斷掉，只是少了一次修改。通常越深的層跳過的機率越高，因為淺層的特徵後面每一層都要用。
+
+這樣有三個效果：平均下來訓練的層數變少，速度較快；梯度走過的路較短，比較好訓練；每次訓練到的都是不同的子網路，避免各層太依賴彼此，減少 overfitting。推論時所有層都打開，每層的輸出要乘上訓練時保留的機率（或在訓練時先除以這個機率）。LayerDrop 把它用在 Transformer 上，訓練完可以直接拿掉一些層，得到較小的模型，不用重新訓練。`,
+    formula: [String.raw`$h_{l+1}=h_l+\frac{b_l}{p_l}F_l(h_l),\quad b_l\sim\mathrm{Bernoulli}(p_l)$    訓練；$b_l=0$ 就是跳過`, String.raw`$h_{l+1}=h_l+F_l(h_l)$    推論`, String.raw`$p_l=1-\tfrac{l}{L}(1-p_L)$    越深的層越常跳過`],
+    sources: [["Deep Networks with Stochastic Depth", "https://arxiv.org/abs/1603.09382"], ["LayerDrop", "https://arxiv.org/abs/1909.11556"]],
+    applies: () => false, find: null,
+    related: ["residual", "residual-scaling", "mod"],
+  },
+  {
+    id: "highway", name: "Highway Network", abbr: "", cat: "Residual 與 Norm", diagram: "highway",
+    aliases: ["Highway Network", "Highway Networks"],
+    summary: String.raw`Residual connection 的前身：用一個 gate 決定每個數字有多少走新的計算、多少直接通過。`,
+    what: String.raw`Highway Network 比 ResNet 早幾個月提出，想法來自 LSTM 的 gate。每層算出一個 0 到 1 的 $T(x)$：接近 1 時用新算出的結果，接近 0 時把輸入原封不動傳下去。Gate 的 bias 初始設成負數，所以一開始大部分的資訊直接通過，上百層也能訓練。
+
+ResNet 可以看成更簡單的版本：不要 gate，新的結果直接加上原本的輸入。這樣捷徑永遠打開，不會被 gate 關掉，也沒有多餘的參數，後來就成為標準。不過「用 gate 控制 residual」的想法在近年又回來了，例如 Gated Residual。`,
+    formula: [String.raw`$y=T(x)\odot H(x)+\big(1-T(x)\big)\odot x,\quad T(x)=\sigma(W_Tx+b_T)$`, String.raw`$\text{ResNet：}\ y=H(x)+x$    沒有 gate，捷徑永遠打開`],
+    sources: [["Highway Networks", "https://arxiv.org/abs/1505.00387"], ["Deep Residual Learning", "https://arxiv.org/abs/1512.03385"]],
+    applies: () => false, find: null,
+    related: ["residual", "gr", "gated-attn"],
+  },
+  {
+    id: "laurel", name: "LAuReL", abbr: "", cat: "Residual 與 Norm", diagram: "laurel",
+    aliases: ["LAuReL", "Learned Augmented Residual Layer"],
+    summary: String.raw`在 residual 的捷徑上加一點可以學的東西：兩個倍率，或一個很小的低秩矩陣。`,
+    what: String.raw`一般的 residual 捷徑什麼都不做，直接把 $x$ 傳下去。LAuReL 讓捷徑也能學，但只加很少的參數，有三種可以組合的做法：RW 替分支和捷徑各學一個倍率；LR 在捷徑上加一個低秩矩陣 $BA$（像 LoRA）；PA 再把更前面幾層的結果加進來。
+
+低秩矩陣負責簡單的線性修改，主要的 attention 和 FFN 就能專心學複雜的部分。論文在 10 億和 40 億參數的 LLM 上，只增加約 0.01% 到 0.1% 的參數，多項下游任務都有進步。`,
+    formula: [String.raw`$\text{RW：}\ x_{i+1}=\alpha f(x_i)+\beta x_i$`, String.raw`$\text{LR：}\ x_{i+1}=f(x_i)+x_i+BAx_i$    $A,B$ 的秩 $r\ll d$`, String.raw`$\text{PA：}\ x_{i+1}=f(x_i)+x_i+\sum_{j}\gamma_{i,j}\,h_i(x_{i-j})$`],
+    traits: ["stream 數量：一條", "讀寫的權重：學出來的倍率或低秩矩陣", "stream 之間混合：沒有"],
+    sources: [["LAuReL", "https://arxiv.org/abs/2411.07501"]],
+    applies: () => false, find: null,
+    related: ["residual", "residual-scaling", "lora", "denseformer"],
+  },
+
+  /* ---------- 其他 attention 變化：分數修正、早期的高效 attention、長期記憶 ---------- */
+  {
+    id: "selective-attn", name: "Selective Attention", abbr: "", cat: "Attention 與序列混合", diagram: "selective-attn",
+    aliases: ["Selective Attention", "selective attention"],
+    summary: String.raw`讓後面的 token 可以宣布前面某個 token「用不到了」，之後的 token 就不再分注意力給它。`,
+    what: String.raw`一般的 attention 裡，沒用的 token 還是會分到一點注意力，累積起來就成為雜訊。Selective Attention 直接拿第 0 個 head 的分數當作「遮蔽強度」：token $k$ 看過 token $j$、吸收了它的內容之後，就可以讓後面的 token 少看 $j$。
+
+每個 token 投的遮蔽票會一直累加成 $F$，再從所有 head 的分數裡扣掉。負的票歸零，因為只允許減少、不允許增加；第一個 token 和自己也不會被遮蔽。整個做法沒有新增參數。因為被遮蔽的 token 之後幾乎不會再用到，可以直接從 KV cache 刪除，記憶體也跟著減少。`,
+    formula: [String.raw`$S=\mathrm{ReLU}\big(\text{第 0 個 head 的分數}\big)$    不遮蔽第一個 token 和自己`, String.raw`$F_{i,j}=\sum_{k\le i-1}S_{k,j}$    到目前為止累積的遮蔽量`, String.raw`$\mathrm{Attn}=\mathrm{softmax}\!\Big(\frac{QK^\top}{\sqrt d}-F\Big)V$`],
+    sources: [["Selective Attention Improves Transformer", "https://arxiv.org/abs/2410.02703"]],
+    applies: () => false, find: null,
+    related: ["attention", "kv-eviction", "attention-sink", "diff-attn"],
+  },
+  {
+    id: "mta", name: "Multi-Token Attention", abbr: "MTA", cat: "Attention 與序列混合", diagram: "mta",
+    aliases: ["Multi-Token Attention"],
+    summary: String.raw`在 attention 分數上再做一次小範圍的卷積，讓相鄰幾個 token 的分數互相影響，可以找「同時出現的幾個詞」。`,
+    what: String.raw`一般的注意力分數只來自一個 query 和一個 key 的內積。想找「同時提到愛麗絲和兔子的句子」時，一個 head 只能找到愛麗絲，另一個 head 只能找到兔子，沒有地方表示「兩個都要在附近」。
+
+MTA 把整張分數表當成一張圖，用小的二維卷積沿著 query 和 key 兩個方向混合。這樣某個位置附近如果同時有好幾個高分，合起來就更高。還可以再沿著 head 的方向卷積，把找到愛麗絲的 head 和找到兔子的 head 合在一起。卷積 kernel 初始成「只看自己」，所以一開始和原本的 attention 相同，也能加到已經訓練好的模型上再微調。`,
+    formula: [String.raw`$\hat A=\frac{QK^\top}{\sqrt d}$    原本的分數`, String.raw`$A=\mathrm{softmax}\big(\mathrm{Conv2d}_\theta(\hat A)\big)$    沿 query、key 方向混合，不看未來的位置`],
+    sources: [["Multi-Token Attention", "https://arxiv.org/abs/2504.00927"]],
+    applies: () => false, find: null,
+    related: ["attention", "mha", "short-conv", "diff-attn"],
+  },
+  {
+    id: "linformer", name: "Linformer", abbr: "", cat: "Attention 與序列混合", diagram: "linformer",
+    aliases: ["Linformer"],
+    summary: String.raw`把 K、V 沿著序列方向壓成固定的 $k$ 個位置，每個 query 只要看 $k$ 個，而不是全部 $T$ 個。`,
+    what: String.raw`Linformer 觀察到注意力矩陣常常接近低秩，也就是說 $T$ 個位置裡有很多重複的資訊。所以用兩個學到的矩陣 $E$、$F$，把長度 $T$ 的 K、V 各自混合成 $k$ 個「代表位置」（例如 256 個），再照常做 attention，計算量從 $T^2$ 變成 $Tk$。
+
+問題在於 $E$、$F$ 的形狀和序列長度綁在一起，長度要事先決定；而且每個代表位置都混合了整段序列，包含後面的字，所以不能直接用在逐字生成的模型上。它主要用在 encoder。要注意它壓的是「位置的數量」，和 MLA 壓「每個向量的維度」不同。`,
+    formula: [String.raw`$\bar K=EK,\ \bar V=FV,\quad E,F\in\mathbb R^{k\times T}$    $T$ 個位置壓成 $k$ 個`, String.raw`$\mathrm{Attn}=\mathrm{softmax}\!\Big(\frac{Q\bar K^\top}{\sqrt d}\Big)\bar V$    $O(T^2)\to O(Tk)$`],
+    sources: [["Linformer", "https://arxiv.org/abs/2006.04768"]],
+    applies: () => false, find: null,
+    related: ["performer", "reformer", "mla", "compressed-attn"],
+  },
+  {
+    id: "performer", name: "Performer", abbr: "FAVOR+", cat: "Attention 與序列混合", diagram: "performer",
+    aliases: ["Performer", "FAVOR+", "random features"],
+    summary: String.raw`用隨機特徵近似 softmax，讓 attention 可以改變計算順序，變成和長度成正比。`,
+    what: String.raw`Softmax attention 必須先算出 $T\times T$ 的分數表，因為 $\exp(q^\top k)$ 不能把 $q$ 和 $k$ 拆開。Performer 找到一個函數 $\phi$，讓 $\phi(q)^\top\phi(k)$ 的平均剛好等於 $\exp(q^\top k)$。拆開之後，就能先把所有的 $\phi(k)v^\top$ 加總成一個固定大小的矩陣，每個 query 再去讀，也就是 linear attention。
+
+$\phi$ 用一組隨機的方向 $\omega$ 計算。FAVOR+ 有兩個重點：用指數而不是 $\sin$、$\cos$，所以值永遠是正的，不會出現負的注意力；讓隨機方向互相垂直，減少誤差。隨機方向越多越準，但也越貴。它的特別之處是「近似原本的 softmax」，其他的 linear attention 大多直接換成別的函數。`,
+    formula: [String.raw`$e^{q^\top k}=\mathbb E_{\omega\sim\mathcal N(0,I)}\big[\phi_\omega(q)\,\phi_\omega(k)\big],\quad \phi_\omega(x)=e^{\omega^\top x-\lVert x\rVert^2/2}$`, String.raw`$\mathrm{Attn}\approx\dfrac{\phi(Q)\big(\phi(K)^\top V\big)}{\phi(Q)\big(\phi(K)^\top\mathbf 1\big)}$    先算右邊的括號，$O(T)$`],
+    sources: [["Rethinking Attention with Performers", "https://arxiv.org/abs/2009.14794"]],
+    applies: () => false, find: null,
+    related: ["linear-attn", "linformer", "reformer"],
+  },
+  {
+    id: "reformer", name: "Reformer", abbr: "", cat: "Attention 與序列混合", diagram: "reformer",
+    aliases: ["Reformer", "LSH attention", "reversible layer"],
+    summary: String.raw`用雜湊把相似的 token 分到同一桶，只在桶內做 attention；並用可逆的 residual 省下訓練記憶體。`,
+    what: String.raw`Softmax 之後，大部分的注意力集中在少數幾個最像的 key 上，其他的幾乎是 0。Reformer 用 LSH（locality-sensitive hashing）：隨機旋轉向量，看它最靠近哪個方向，方向相同的分到同一桶。相似的向量很可能同桶，所以每個 token 只和同桶及相鄰的一段比較，計算量變成 $O(T\log T)$。為了讓 query 和 key 落在同一桶，兩者共用同一個投影。只雜湊一次可能分錯，所以會做好幾輪再合併。
+
+另一個貢獻是可逆的 residual：把 hidden 分成兩半交替更新，從輸出可以反推輸入，所以訓練時不用保存每一層的中間結果，記憶體和層數無關，代價是反向傳播時要重算。`,
+    formula: [String.raw`$\mathrm{bucket}(x)=\arg\max\,[\,xR;\,-xR\,]$    $R$ 是隨機矩陣`, String.raw`$y_1=x_1+\mathrm{Attn}(x_2),\quad y_2=x_2+\mathrm{FFN}(y_1)$`, String.raw`$x_2=y_2-\mathrm{FFN}(y_1),\quad x_1=y_1-\mathrm{Attn}(x_2)$    由輸出反推輸入`],
+    sources: [["Reformer", "https://arxiv.org/abs/2001.04451"]],
+    applies: () => false, find: null,
+    related: ["static-sparse", "moba", "kv-retrieval", "grad-checkpoint", "residual"],
+  },
+  {
+    id: "hyena", name: "Hyena", abbr: "", cat: "Attention 與序列混合", diagram: "hyena",
+    aliases: ["Hyena", "Hyena Hierarchy"],
+    summary: String.raw`不用 attention，改用和整段序列一樣長的卷積，再逐元素乘上由輸入算出的 gate。`,
+    what: String.raw`卷積可以混合不同的位置，但一般的卷積 kernel 很短，權重也和內容無關。Hyena 解決這兩點：kernel 和序列一樣長，但不直接存每個數字，而是用一個小網路依位置算出來，所以參數量和長度無關；每次卷積後，再乘上由輸入投影出的 gate，讓結果依內容改變。這兩步交替做幾次，就能表示類似 attention 的效果。
+
+長卷積可以用 FFT 計算，複雜度是 $O(T\log T)$。但逐字生成時，每個新 token 都要重新對整段前文做卷積，沒有固定大小的狀態，這點不如 Mamba。StripedHyena 和處理 DNA 的 Evo 系列就是把 Hyena 和少數 attention 層混合。`,
+    formula: [String.raw`$z^{(1)}=v,\quad z^{(n+1)}=x^{(n)}\odot\big(h^{(n)}*z^{(n)}\big)$    $v$、$x^{(n)}$ 是輸入的投影，$*$ 是長卷積`, String.raw`$h^{(n)}_t=\mathrm{window}(t)\cdot\mathrm{MLP}(\mathrm{PosEnc}(t))$    kernel 由位置算出來`],
+    sources: [["Hyena Hierarchy", "https://arxiv.org/abs/2302.10866"]],
+    applies: () => false, find: null,
+    related: ["short-conv", "mamba", "linear-attn"],
+  },
+  {
+    id: "log-linear", name: "Log-Linear Attention", abbr: "", cat: "Attention 與序列混合", diagram: "log-linear",
+    aliases: ["Log-Linear Attention", "log-linear attention"],
+    summary: String.raw`Linear attention 只留一個狀態，這裡留 $\log T$ 個：近的前文分得細，遠的分得粗。`,
+    what: String.raw`Linear attention 不管前文多長，都壓進同一個固定大小的狀態，太長就會混在一起。Log-linear attention 把前文依照 2 的次方切段：最近的幾個 token 一段，再往前 2 倍長的一段，更遠再 2 倍，每段各有一個狀態。序列有 $T$ 個 token，最多約 $\log_2 T$ 個狀態，100 萬個 token 也只要約 20 個。
+
+讀取時從每個狀態各讀一次，再用依輸入算出的權重 $\lambda$ 加總，讓 query 決定要看近的還是遠的。新 token 進來時，兩個一樣大的段可以合併成更大的一段，這正是 Fenwick tree 的結構，所以更新很快。它可以疊在 GDN、Mamba-2 等現有的方法上。`,
+    formula: [String.raw`$o_t=\sum_{\ell=0}^{\lceil\log_2 T\rceil}\lambda_t^{(\ell)}\,q_t^\top S_t^{(\ell)}$    每個 $S^{(\ell)}$ 是一段前文的狀態`, String.raw`$\text{狀態}=O(\log T),\quad\text{訓練計算}=O(T\log T)$`],
+    traits: ["遺忘：遠的前文合併成較粗的摘要", "寫入方式：沿用底層的方法（GDN、Mamba-2）", "狀態大小：隨長度的對數增加"],
+    sources: [["Log-Linear Attention", "https://arxiv.org/abs/2506.04761"]],
+    applies: () => false, find: null,
+    related: ["linear-attn", "gdn", "mamba2", "compressed-attn"],
+  },
+  {
+    id: "infini-attn", name: "Infini-attention", abbr: "", cat: "Attention 與序列混合", diagram: "infini-attn",
+    aliases: ["Infini-attention"],
+    summary: String.raw`同一層裡，近的前文用一般 attention，更早的前文壓進固定大小的記憶矩陣，再用 gate 混合。`,
+    what: String.raw`序列分段處理。每段裡照常做 attention；處理完的 K、V 不是直接丟掉，而是用 linear attention 的方式寫進記憶矩陣 $M$，下一段再用自己的 query 去讀。每個 head 有一個學到的純量 $\beta$，決定要多相信記憶、多相信目前這段。
+
+記憶的大小固定，和讀過多少內容無關，所以理論上可以處理無限長的輸入。寫入時可以先讀出舊的內容，只寫入差異（delta rule），避免重複寫入同一件事。論文觀察到 head 會自己分工：有的只看目前這段，有的只看記憶，有的兩者混合。它和 hybrid 模型的差別是兩種 attention 在同一層、共用同一組 Q、K、V，不用增加太多參數。`,
+    formula: [String.raw`$A_{mem}=\dfrac{\sigma(Q)M}{\sigma(Q)z}$    從記憶讀取，$\sigma=\mathrm{ELU}+1$`, String.raw`$M\leftarrow M+\sigma(K)^\top V,\quad z\leftarrow z+\textstyle\sum_t\sigma(K_t)$    處理完一段後寫入`, String.raw`$A=\mathrm{sigmoid}(\beta)\odot A_{mem}+(1-\mathrm{sigmoid}(\beta))\odot A_{dot}$`],
+    traits: ["遺忘：沒有主動遺忘，一直累加", "寫入方式：累加，或 delta rule", "狀態大小：固定"],
+    sources: [["Infini-attention", "https://arxiv.org/abs/2404.07143"]],
+    applies: () => false, find: null,
+    related: ["linear-attn", "chunked-attn", "ark", "test-time-memory"],
+  },
+  {
+    id: "test-time-memory", name: "Test-Time Training Memory", abbr: "TTT / Titans", cat: "Attention 與序列混合", diagram: ["ttt-state", "titans"],
+    aliases: ["Test-Time Training", "TTT layer", "TTT-Linear", "TTT-MLP", "Titans", "neural memory"],
+    summary: String.raw`把記憶做成一個小網路，讀文章時邊讀邊用梯度更新它的權重，用「學會」代替「存下來」。`,
+    what: String.raw`Linear attention 的狀態是一個矩陣，更新規則是固定的公式。TTT 把狀態換成一個小模型的權重 $W$：每讀一段，就出一個自我監督的小題目，算出 loss，用梯度下降更新 $W$。讀完一段文章，這個小模型就「學會」了這段內容，之後拿 query 去問它。小模型是線性時，和 DeltaNet 很接近；換成兩層 MLP，容量就更大。
+
+Titans 沿用這個想法，再加三個設計。用梯度的大小衡量「意外程度」，越出乎意料的內容記得越深；加上動量 $S_t$，讓意外事件之後的內容也能記住；加上遺忘率 $\alpha_t$，避免記憶被塞滿。它再把這個長期記憶和一般的 attention（短期記憶）組合起來。注意這裡更新的只有記憶的權重，模型的其他部分在推論時不變。`,
+    formula: [String.raw`$\text{TTT：}\ W_t=W_{t-1}-\eta\,\nabla\ell(W_{t-1};x_t),\quad z_t=f(x_t;W_t)$`, String.raw`$\text{Titans：}\ S_t=\eta_tS_{t-1}-\theta_t\nabla\ell(M_{t-1};x_t)$    動量加上目前的意外程度`, String.raw`$M_t=(1-\alpha_t)M_{t-1}+S_t,\quad \ell=\lVert M(k_t)-v_t\rVert^2$    $\alpha_t$ 是遺忘率`],
+    traits: ["遺忘：TTT 沒有，Titans 由輸入決定", "寫入方式：梯度下降", "狀態大小：固定，可以是 MLP 的權重"],
+    sources: [["Learning to (Learn at Test Time)", "https://arxiv.org/abs/2407.04620"], ["Titans", "https://arxiv.org/abs/2501.00663"]],
+    applies: () => false, find: null,
+    related: ["deltanet", "linear-attn", "infini-attn", "gdn"],
+  },
+
+  /* ---------- 其他精度：FP64、TF32、FP8 變體、FP6、MX、BFP、posit、低位元整數、ggml 型別 ---------- */
+  {
+    id: "fp64", name: "FP64", abbr: "float64", cat: "精度與檔案格式", diagram: "fp64-bits",
+    aliases: ["FP64", "float64", "F64", "雙精度"],
+    summary: String.raw`64-bit 浮點數，約 15–16 位有效數字；科學計算常用，語言模型幾乎用不到。`,
+    what: String.raw`FP64 有 11 位指數和 52 位尾數，大小是 FP32 的兩倍。模型的權重本來就有很多雜訊，多出來的精度沒有幫助，而且多數 GPU 的 FP64 速度遠低於 FP32，所以權重不會用它存。
+
+它偶爾出現在小地方：預先計算 RoPE 的頻率、累加大量的 loss、驗證數值誤差。Python 的浮點數和 NumPy 的預設都是 FP64，忘記轉型時，checkpoint 裡可能混進幾個 F64 的 tensor。`,
+    formula: [String.raw`$1+11+52=64\ \text{bit},\quad \max\approx1.8\times10^{308}$`],
+    sources: [["ml_dtypes 格式規格","https://github.com/jax-ml/ml_dtypes"]],
+    applies: () => false, find: null,
+    related: ["fp32", "bf16"],
+  },
+  {
+    id: "tf32", name: "TF32", abbr: "TensorFloat-32", cat: "精度與檔案格式", diagram: "tf32-bits",
+    aliases: ["TF32", "TensorFloat-32"],
+    summary: String.raw`NVIDIA Tensor Core 的內部計算格式：FP32 的範圍加上 FP16 的精度，實際只用 19 bit。`,
+    what: String.raw`TF32 有 8 位指數（和 FP32、BF16 相同）和 10 位尾數（和 FP16 相同），共 19 bit。它不是儲存格式：資料在記憶體裡仍然是 FP32，進入 Tensor Core 做矩陣乘法時才捨去多的尾數，結果再用 FP32 累加。
+
+所以它只加快計算，不節省記憶體。PyTorch 可以用 torch.set_float32_matmul_precision("high") 開啟，程式其他部分不用改。`,
+    formula: [String.raw`$1+8+10=19\ \text{bit}$    在記憶體裡仍佔 32 bit`],
+    sources: [["NVIDIA：TensorFloat-32","https://blogs.nvidia.com/blog/tensorfloat-32-precision-format/"]],
+    applies: () => false, find: null,
+    related: ["fp32", "bf16", "fp16"],
+  },
+  {
+    id: "fp8-variants", name: "FP8 variants", abbr: "FNUZ / FN / B11", cat: "精度與檔案格式", diagram: "fp8-ranges",
+    aliases: ["FNUZ", "E4M3FNUZ", "E5M2FNUZ", "F8_E4M3FNUZ", "F8_E5M2FNUZ", "E3M4", "E5M3"],
+    summary: String.raw`同樣叫 FP8，指數、偏移和特殊值的規則可能不同；同一個 byte 在不同格式裡代表不同的數字。`,
+    what: String.raw`FP8 只有 256 種組合，要不要留給無限大、NaN 和負零，影響很大，所以出現好幾種版本。名稱的後綴說明了規則：F 是只有有限值（沒有無限大），N 是 NaN 的編碼特殊，UZ 是只有一個零（沒有負零）。
+
+最常見的 E4M3 其實是 E4M3FN：拿掉無限大，最大值從 240 提高到 448。AMD MI300 使用 FNUZ 版本，指數的偏移多 1，同一個 byte 代表的數字剛好是一半，所以載入 NVIDIA 用的 FP8 權重時，要把 scale 乘以 2，並處理負零。此外還有把偏移改成 11 的 E4M3B11FNUZ、精度較高的 E3M4，以及沒有符號、只用來存 scale 的 E5M3。`,
+    formula: [String.raw`$x=(-1)^s\,2^{\,e-\text{bias}}\,(1.m)_2$    E4M3FN 的 bias 是 7，FNUZ 是 8`, String.raw`$\max:\ \text{E3M4}=15.5,\ \text{E4M3B11FNUZ}=30,\ \text{E4M3FNUZ}=240,\ \text{E4M3FN}=448,\ \text{E5M2}=57344$`],
+    sources: [["ml_dtypes 格式規格","https://github.com/jax-ml/ml_dtypes"],["8-bit Numerical Formats","https://arxiv.org/abs/2206.02915"],["FP8 Formats for Deep Learning","https://arxiv.org/abs/2209.05433"]],
+    applies: () => false, find: null,
+    related: ["fp8", "e8m0", "nvfp4"],
+  },
+  {
+    id: "fp6", name: "FP6", abbr: "E2M3 / E3M2", cat: "精度與檔案格式", diagram: "fp6-values",
+    aliases: ["FP6", "E2M3", "E3M2", "F6_E2M3", "F6_E3M2", "MXFP6"],
+    summary: String.raw`6-bit 浮點數，介於 FP8 和 FP4 之間；有重視精度的 E2M3 和重視範圍的 E3M2 兩種。`,
+    what: String.raw`E2M3 有 2 位指數、3 位尾數，最大 7.5，數字排得比較密；E3M2 有 3 位指數、2 位尾數，最大 28，範圍較大但較疏。兩者都沒有無限大和 NaN，實際使用時每 32 個數字共用一個 E8M0 scale，也就是 MXFP6，平均 6.25 bit。
+
+6 bit 不能剛好放進一個 byte，要把 4 個數字打包成 3 個 byte，處理起來比較麻煩。NVIDIA 主推的是 FP8 和 FP4，AMD MI350 系列則把 MXFP6 列為主要的低精度格式之一。`,
+    formula: [String.raw`$\text{E2M3：}\ 1+2+3,\ |x|\le 7.5$`, String.raw`$\text{E3M2：}\ 1+3+2,\ |x|\le 28$`, String.raw`$6+\tfrac{8}{32}=6.25$    MXFP6 平均每個數字的 bit`],
+    sources: [["ml_dtypes 格式規格","https://github.com/jax-ml/ml_dtypes"],["OCP Microscaling 規格","https://www.opencompute.org/documents/ocp-microscaling-formats-mx-v1-0-spec-final-pdf"]],
+    applies: () => false, find: null,
+    related: ["mx-formats", "fp8", "fp4"],
+  },
+  {
+    id: "e8m0", name: "E8M0", abbr: "UE8M0", cat: "精度與檔案格式", diagram: "e8m0-steps",
+    aliases: ["E8M0", "UE8M0", "F8_E8M0"],
+    summary: String.raw`只有 8 位指數、沒有符號和尾數的格式，只能表示 2 的次方，專門用來存 scale。`,
+    what: String.raw`E8M0 的 8 個 bit 全部用來存指數，能表示 $2^{-127}$ 到 $2^{127}$，沒有 0、沒有負數、沒有小數，還留一個編碼給 NaN。它不用來存權重，而是當作一組數字共用的 scale。
+
+好處是乘上 2 的次方只要把指數相加，硬體非常便宜，範圍也和 FP32 一樣大。代價是刻度很粗：相鄰兩個 scale 差 2 倍，所以一組數字常常無法剛好用滿格式的範圍，最多會浪費將近 1 bit。NVFP4 改用有尾數的 E4M3 當 scale，就是為了改善這一點。`,
+    formula: [String.raw`$s=2^{\,e-127},\quad e\in\{0,\dots,254\}$    $e=255$ 是 NaN`, String.raw`$\hat x=q\cdot 2^{\,e-127}$    乘法變成指數相加`],
+    sources: [["OCP Microscaling 規格","https://www.opencompute.org/documents/ocp-microscaling-formats-mx-v1-0-spec-final-pdf"],["ml_dtypes 格式規格","https://github.com/jax-ml/ml_dtypes"]],
+    applies: () => false, find: null,
+    related: ["mx-formats", "mxfp4", "nvfp4", "fp8-variants"],
+  },
+  {
+    id: "mx-formats", name: "Microscaling formats", abbr: "MX", cat: "精度與檔案格式", diagram: ["mx-family", "mxfp4"],
+    aliases: ["Microscaling", "MX formats", "MXFP8", "MXINT8"],
+    summary: String.raw`AMD、Arm、Intel、Meta、Microsoft、NVIDIA、Qualcomm 共同訂定的標準：每 32 個小數字共用一個 E8M0 scale。`,
+    what: String.raw`MX 標準（OCP Microscaling）定義一種共同的結構：32 個元素一組，加一個 8-bit 的 E8M0 scale，元素可以是 FP8、FP6、FP4 或 INT8，合起來就叫 MXFP8、MXFP6、MXFP4、MXINT8。
+
+分組很重要。如果整個 tensor 共用一個 scale，只要有一個特別大的數字，其他數字都會被擠到接近 0。縮小到 32 個一組，極端值只影響同組的鄰居。每組的 scale 分攤到每個數字只多 $8/32=0.25$ bit，很划算。ModelOpt 等工具也把它們當成一般的量化選項。NVFP4 沿用同樣的想法，但不屬於這個標準：它的組更小，scale 也更細。`,
+    formula: [String.raw`$\hat x_i=2^{\,e}\cdot q_i,\quad i=1,\dots,32$`, String.raw`$\text{平均 bit}=b+\tfrac{8}{32}$    MXFP8 8.25、MXFP6 6.25、MXFP4 4.25`],
+    sources: [["OCP Microscaling 規格","https://www.opencompute.org/documents/ocp-microscaling-formats-mx-v1-0-spec-final-pdf"],["Microscaling Data Formats for Deep Learning","https://arxiv.org/abs/2310.10537"]],
+    applies: () => false, find: null,
+    related: ["mxfp4", "e8m0", "fp6", "fp8", "nvfp4", "bfp"],
+  },
+  {
+    id: "bfp", name: "Block Floating Point", abbr: "BFP", cat: "精度與檔案格式", diagram: "bfp-share",
+    aliases: ["Block Floating Point", "MSFP", "Block FP16", "BFP8"],
+    summary: String.raw`一組數字共用同一個指數，每個數字只存自己的符號和尾數，用接近整數的成本得到浮點數的範圍。`,
+    what: String.raw`一般浮點數每個都帶自己的指數。Block floating point 找出一組裡最大的數字，用它的指數當作整組的指數，其他數字的尾數往右移來對齊。這樣組內的乘加都是整數運算，電路小很多，每組只要處理一次指數。
+
+代價是小的數字往右移之後，尾數的低位會被切掉，太小的直接變成 0。Microsoft 的 MSFP、AMD NPU 的 Block FP16（8 個數字共用一個 8 位指數，平均 9 bit）、Tenstorrent 的 BFP8 和 BFP4 都屬於這一類。MX 格式可以看成它的延伸：共用 scale 之外，每個元素還能有自己的小指數。`,
+    formula: [String.raw`$\hat x_i=m_i\cdot2^{E},\quad E=\max_j\lfloor\log_2|x_j|\rfloor$    $m_i$ 是整數尾數`, String.raw`$\text{Block FP16：}\ 8+\tfrac{8}{8}=9$    每個數字平均的 bit`],
+    sources: [["AMD Quark：BFP16","https://quark.docs.amd.com/latest/pytorch/tutorial_bfp16.html"],["Tenstorrent：Data Formats","https://docs.tenstorrent.com/pybuda/latest/dataformats.html"],["Microscaling Data Formats for Deep Learning","https://arxiv.org/abs/2310.10537"]],
+    applies: () => false, find: null,
+    related: ["mx-formats", "int-dtype", "e8m0"],
+  },
+  {
+    id: "posit", name: "Posit", abbr: "", cat: "精度與檔案格式", diagram: "posit-regime",
+    aliases: ["Posit", "posit"],
+    summary: String.raw`指數和尾數長度會變動的數字格式：接近 1 的數字精度高，非常大或非常小的數字精度低。`,
+    what: String.raw`一般浮點數的指數和尾數長度是固定的，所以不管數字大小，相對精度都一樣。Posit 多了一段長度可變的 regime：一串連續相同的 bit，越長代表數字離 1 越遠。接近 1 時 regime 很短，省下的 bit 都給尾數，精度就高；很大或很小時 regime 變長，尾數變少，換取更大的範圍。
+
+這很符合神經網路的需求，因為大部分的數字都在 1 附近。但每次計算前要先找出每一段在哪裡，電路比較複雜，主流 GPU 都不支援，目前停留在研究和少數 RISC-V 晶片。`,
+    formula: [String.raw`$x=(-1)^s\cdot16^{\,r}\cdot2^{\,e}\cdot(1.f)_2$    $r$ 由 regime 的長度決定，$e$ 有 2 bit`, String.raw`$\text{posit16：}\ \max=2^{56}\approx7\times10^{16}$    FP16 是 65504`],
+    sources: [["Posit Standard (2022)","https://posithub.org/docs/posit_standard-2.pdf"]],
+    applies: () => false, find: null,
+    related: ["fp16", "bf16", "fp8"],
+  },
+  {
+    id: "small-int", name: "INT1–INT3 / INT16 / INT32", abbr: "", cat: "精度與檔案格式", diagram: "int-widths",
+    aliases: ["INT2", "INT3", "INT16", "INT32", "UINT4", "UINT8", "I32"],
+    summary: String.raw`INT8、INT4 以外的整數：INT2、INT3 用在極低位元的權重；INT16、INT32 用在 bias、累加和索引。`,
+    what: String.raw`$b$ 個 bit 的整數有 $2^b$ 個等級。INT3 只有 8 個、INT2 只有 4 個、INT1 只有 2 個，直接四捨五入的誤差很大，通常要很小的分組、GPTQ 類的方法，或在訓練時就模擬量化（QAT）才能用。
+
+位元多的整數不用來壓縮權重，而是讓計算正確：INT8 乘 INT8 的結果要 16 bit，幾百個加起來更大，所以用 INT32 累加，bias 也存成 INT32。GPTQ、AWQ 的檔案裡常看到 I32，那是把 8 個 INT4 塞進一個 INT32，不是真的用 32 bit 存權重。有號的 INT4 是 −8 到 7，無號的 UINT4 是 0 到 15，後者要搭配 zero point。`,
+    formula: [String.raw`$\text{有號：}\ -2^{b-1}\ldots2^{b-1}-1,\quad\text{無號：}\ 0\ldots2^b-1$`, String.raw`$\text{INT8}\times\text{INT8}\to\text{INT16},\quad\sum\to\text{INT32}$`],
+    sources: [["ONNX 的資料型別","https://github.com/onnx/onnx/blob/main/onnx/onnx.proto"],["EfficientQAT","https://arxiv.org/abs/2407.11062"]],
+    applies: () => false, find: null,
+    related: ["int-dtype", "ternary", "gptq", "qat"],
+  },
+  {
+    id: "ternary", name: "Ternary weights", abbr: "1.58-bit", cat: "精度與檔案格式", diagram: "ternary-pack",
+    aliases: ["Ternary weights", "ternary", "三元權重", "BitNet", "1.58-bit", "TQ1_0", "TQ2_0", "PTQ1_0"],
+    summary: String.raw`每個權重只有 −1、0、+1 三種值，理論上只要 1.58 bit，矩陣乘法變成加法和減法。`,
+    what: String.raw`三種可能需要 $\log_2 3\approx1.58$ bit。乘以 −1、0、+1 就是減、跳過、加，不需要乘法器。但是把訓練好的模型直接改成三元，品質會崩壞，所以要像 BitNet b1.58 那樣，從訓練開始就用三元權重。
+
+ggml 有三種存法。TQ2_0 每個權重用 2 bit，浪費一點空間，但解開很快，平均 2.06 bit。TQ1_0 利用 $3^5=243<256$，把 5 個權重擠進一個 byte，平均 1.69 bit，解開時要做一點運算。PTQ1_0 的擠法和 TQ1_0 相同，但把共用 scale 的組從 256 縮小到 128，平均 1.75 bit，精度較好。`,
+    formula: [String.raw`$w\in\{-1,0,+1\}\cdot d,\quad \log_2 3\approx1.585$`, String.raw`$\text{TQ1\_0：}\ \tfrac{(48+4+2)\times 8}{256}=1.69\ \text{bit}$    每 256 個權重 54 bytes`, String.raw`$\text{PTQ1\_0：}\ \tfrac{(24+2+2)\times 8}{128}=1.75\ \text{bit}$`],
+    sources: [["The Era of 1-bit LLMs","https://arxiv.org/abs/2402.17764"],["BitNet b1.58 2B4T","https://arxiv.org/abs/2504.12285"],["ggml-common.h（區塊結構）","https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-common.h"]],
+    applies: s => !!s.gguf?.types?.some(t => /^P?TQ\d_0$/.test(t.dtype)), find: null,
+    related: ["ggml-lowbit", "ggml-types", "small-int", "qat"],
+  },
+  {
+    id: "ggml-lowbit", name: "ggml Q1_0 / Q2_0", abbr: "1-bit / 2-bit", cat: "精度與檔案格式", diagram: "ggml-lowbit",
+    aliases: ["Q1_0", "Q2_0"],
+    summary: String.raw`llama.cpp 較新的極低位元格式：Q1_0 每個權重只有正負號，Q2_0 有四個等級，都要搭配專門訓練的模型。`,
+    what: String.raw`Q1_0 把 128 個權重分成一組，共用一個 FP16 的 $d$，每個權重只存 1 bit：1 代表 $+d$，0 代表 $-d$，連 0 都不能表示，平均 1.125 bit。Q2_0 把 64 個分成一組，2 bit 對應 $-1$、$0$、$+1$、$+2$ 四個等級，平均 2.25 bit。
+
+它們的結構和 Q4_0 一樣簡單，沒有查表也沒有兩層 scale，所以解開很快。這和 IQ1_S、IQ2_XXS 的目標不同：I-quant 是替一般的模型想辦法減少誤差；Q1_0、Q2_0 是用來存「原本就訓練成 1-bit 或三元」的模型，拿一般的模型直接轉換，品質會很差。`,
+    formula: [String.raw`$\text{Q1\_0：}\ w=\pm d,\quad \tfrac{128+16}{128}=1.125\ \text{bit}$`, String.raw`$\text{Q2\_0：}\ w=(q-1)\,d,\ q\in\{0,1,2,3\},\quad \tfrac{128+16}{64}=2.25\ \text{bit}$`],
+    sources: [["ggml.h（型別編號）","https://github.com/ggml-org/llama.cpp/blob/master/ggml/include/ggml.h"],["ggml-common.h（區塊結構）","https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-common.h"],["Q1_0 的 pull request","https://github.com/ggml-org/llama.cpp/pull/21273"]],
+    applies: s => !!s.gguf?.types?.some(t => /^Q[12]_0$/.test(t.dtype)), find: null,
+    related: ["ggml-types", "ternary", "iquant", "gguf-legacy"],
+  },
+  {
+    id: "ggml-types", name: "ggml tensor types", abbr: "", cat: "精度與檔案格式", diagram: ["ggml-block", "cmp-ggml-types"],
+    aliases: ["ggml tensor types", "ggml_type", "GGML_TYPE"],
+    summary: String.raw`GGUF 檔案裡每個 tensor 標記的資料型別，目前有三十多種，從 1.125 bit 的 Q1_0 到 64 bit 的 F64。`,
+    what: String.raw`GGUF 的每個 tensor 都有自己的型別編號，所以同一個檔案可以混用。型別的名稱有規律：開頭的 F、BF 是浮點數，I 是整數，Q 是一般量化，IQ 是查表的 I-quant，TQ 是三元；中間的數字是大約的位元數；_0 表示只有 scale，_1 表示多一個 min，_K 表示 256 個權重一個 super-block。
+
+要分清楚「型別」和「配方」：Q4_K 是型別，Q4_K_M 是配方，意思是「大部分用 Q4_K，重要的幾層用 Q6_K」。所以檔名寫 Q4_K_M 的模型，平均會比 4.5 bit 大一點。平均位元可以直接從區塊大小算出來：區塊的 byte 數乘 8，除以權重個數。`,
+    formula: [String.raw`$\text{平均 bit}=\dfrac{8\times\text{區塊 bytes}}{\text{區塊內的權重數}}$`, String.raw`$\text{Q4\_K：}\ \tfrac{8\times144}{256}=4.5,\quad \text{MXFP4：}\ \tfrac{8\times17}{32}=4.25,\quad \text{NVFP4：}\ \tfrac{8\times36}{64}=4.5$`],
+    sources: [["ggml.h（型別編號）","https://github.com/ggml-org/llama.cpp/blob/master/ggml/include/ggml.h"],["ggml-common.h（區塊結構）","https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-common.h"],["llama-quantize 說明","https://github.com/ggml-org/llama.cpp/tree/master/tools/quantize"]],
+    applies: s => !!s.gguf, find: null,
+    notes: ["已經移除的型別：Q4_2、Q4_3，以及為 ARM 重新排列的 Q4_0_4_4、Q4_0_4_8、Q4_0_8_8；現在改成載入時自動重排 Q4_0。", "Q8_1 和 Q8_K 只在計算過程中使用，不會出現在一般的模型檔案裡。"],
+    related: ["gguf-format", "gguf-legacy", "kquant", "iquant", "ternary", "ggml-lowbit", "mxfp4", "nvfp4"],
+  },
 ];
 
 // 優缺點放在 tradeoffs.js，這裡併進每個術語（term.tradeoff = {vs, pros, cons}）
@@ -2694,7 +3148,7 @@ const NODE_TERMS = [
   [/^Short Convolution$|^ShortConv|^Convolution Layer$/, ["short-conv"]], [/^NoPE Self-Attention$|^Sparse NoPE Attention$/, ["nope"]],
   [/^Gate \/ up projections$|^Down projection$/, ["mxfp4"]],
   [/^Self-Attention$/, ["gqa"]], [/^Gated Attention$/, ["gated-attn"]], [/^Qwen Sparse Attention$/, ["qsa"]], [/^Gated DeltaNet$/, ["gdn"]],
-  [/^MoE$/, ["moe"]], [/^MLP$/, ["glu"]], [/^RoPE/, ["mrope", "partial-rope", "rope"]], [/^GR Read$/, ["gr"]], [/^N-gram Embedding/, ["ngram"]],
+  [/^MoE$/, ["moe"]], [/^MLP$/, ["glu", "ffn"]], [/^ReLU²$/, ["relu2"]], [/^(?:SiLU|ReLU|GELU(?: \(.*\))?)$/, ["activation-fn"]], [/^Attention Residual：/, ["attnres"]], [/^Wide Residual /, ["hyper-conn"]], [/^縮放 residual 與子層輸出$|^Residual：各乘 scale|^× 0?\.\d+$/, ["residual-scaling"]], [/^RoPE/, ["mrope", "partial-rope", "rope"]], [/^GR Read$/, ["gr"]], [/^N-gram Embedding/, ["ngram"]],
   [/^Patch Merger$/, ["merger"]], [/^Patch Embed/, ["vit"]], [/^Multi-modal Projector$/, ["projector"]], [/^DeepStack/, ["deepstack"]], [/^MTP/, ["mtp"]],
   [/^Position Embedding$/, ["abspos"]],
   [/^LM Head/, ["lmhead"]], [/^(Token |Word )?Embedding$/, ["embedding"]],

@@ -8,7 +8,8 @@
  */
 import { prod } from "./format.js";
 
-export const DTYPE_BITS = { BF16: 16, F16: 16, F32: 32, F64: 64, F8_E4M3: 8, F8_E5M2: 8, F8_E8M0: 8, I8: 8, U8: 8, I16: 16, I32: 32, I64: 64, BOOL: 8, F4: 4 };
+export const DTYPE_BITS = { BF16: 16, F16: 16, F32: 32, F64: 64, F8_E4M3: 8, F8_E5M2: 8, F8_E8M0: 8, I8: 8, U8: 8, I16: 16, I32: 32, I64: 64, BOOL: 8, F4: 4,
+  F6_E2M3: 6, F6_E3M2: 6, F8_E4M3FNUZ: 8, F8_E5M2FNUZ: 8, U16: 16, U32: 32, U64: 64, C64: 64 };
 export const bytesOfTensor = t => prod(t.shape) * (DTYPE_BITS[t.dtype] ?? 16) / 8;
 
 /* ModelOpt quantized_layers 的一項 → 格式；MXFP8 每 32 個共用一個 E8M0 scale */

@@ -26,6 +26,10 @@
   // 類別預設收合，選中的術語所在的類別自動打開
   let openCats = $state(new Set());
   $effect(() => { if (term && !openCats.has(term.cat)) openCats = new Set([...openCats, term.cat]); });
+  // 百科首頁的卡片：每類先列 CHIPS 個，按「還有 N 個」在原地展開
+  const CHIPS = 10;
+  let moreCats = $state(new Set());
+  const toggleMore = c => { const s = new Set(moreCats); s.has(c) ? s.delete(c) : s.add(c); moreCats = s; };
   const toggleCat = c => { const s = new Set(openCats); s.has(c) ? s.delete(c) : s.add(c); openCats = s; };
   const count = c => list.filter(t => t.cat === c).length;
 
@@ -151,11 +155,12 @@
           <div class="cats">
             {#each s.cats.filter(c => count(c)) as c}
               {@const ts = list.filter(t => t.cat === c)}
+              {@const all = moreCats.has(c)}
               <div class="cc" style:--cc="var(--{CAT_COLOR[c]})">
                 <button type="button" class="ct" onclick={() => { openCats = new Set([...openCats, c]); openGlossary({ term: groupsOf(c, list)[0][1][0].id }); }}><i class="sw"></i>{c}<span class="n">{ts.length}</span></button>
                 <div class="chips">
-                  {#each ts.slice(0, 10) as t}<button type="button" class="chip" class:used={applies(t, app.spec)} title={t.summary} onclick={() => openGlossary({ term: t.id })}>{shortName(t)}</button>{/each}
-                  {#if ts.length > 10}<button type="button" class="chip more" onclick={() => toggleCat(c)}>還有 {ts.length - 10} 個</button>{/if}
+                  {#each all ? ts : ts.slice(0, CHIPS) as t (t.id)}<button type="button" class="chip" class:used={applies(t, app.spec)} title={t.summary} onclick={() => openGlossary({ term: t.id })}>{shortName(t)}</button>{/each}
+                  {#if ts.length > CHIPS}<button type="button" class="chip more" aria-expanded={all} onclick={() => toggleMore(c)}>{all ? "收合" : `還有 ${ts.length - CHIPS} 個`}</button>{/if}
                 </div>
               </div>
             {/each}

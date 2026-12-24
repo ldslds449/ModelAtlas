@@ -78,7 +78,15 @@
   import FrontierFigs from "./FrontierFigs.svelte";
   import KvTech from "./KvTech.svelte";
   import MoeTech from "./MoeTech.svelte";
-  const MAP = { "kv-merging": KvTech, "kv-layer-merge": KvTech, "kivi": KvTech, "turboquant": KvTech, "kv-mixed-quant": KvTech, "fp4-kv": KvTech, "kv-lowrank": KvTech, "future-kv": KvTech, "rkv": KvTech, "dms": KvTech, "kv-retrieval": KvTech, "pic-cache": KvTech, "cachegen": KvTech, "lossless-kv": KvTech, "kv-pool": KvTech, "layerwise-kv": KvTech, "kv-restore": KvTech, "kv-ttl": KvTech, "cartridge": KvTech, "vattention": KvTech, "kv-isolation": KvTech, "kv-comm": KvTech, "cmp-kv-compress": KvTech,
+  import FfnTech from "./FfnTech.svelte";
+  import Dtypes from "./Dtypes.svelte";
+  import ResidualTech from "./ResidualTech.svelte";
+  import AttnMore from "./AttnMore.svelte";
+  const MAP = { "fp64-bits": Dtypes, "tf32-bits": Dtypes, "fp8-ranges": Dtypes, "fp6-values": Dtypes, "e8m0-steps": Dtypes, "mx-family": Dtypes, "bfp-share": Dtypes, "posit-regime": Dtypes, "int-widths": Dtypes, "ternary-pack": Dtypes, "ggml-lowbit": Dtypes, "ggml-block": Dtypes, "cmp-ggml-types": Dtypes, "cmp-block-formats": Dtypes, "cmp-gguf-presets": Dtypes,
+    "ffn-flow": FfnTech, "ffn-params": FfnTech, "act-curves": FfnTech, "act-why": FfnTech, "relu2": FfnTech, "parallel-block": FfnTech, "ffn-memory": FfnTech, "memory-layer": FfnTech, "kan": FfnTech, "cmp-ffn-types": FfnTech,
+    "hyper-conn": ResidualTech, "attnres": ResidualTech, "attnres-block": ResidualTech, "denseformer": ResidualTech, "value-residual": ResidualTech, "residual-scaling": ResidualTech, "stochastic-depth": ResidualTech, "highway": ResidualTech, "laurel": ResidualTech, "cmp-residual-types": ResidualTech,
+    "selective-attn": AttnMore, "mta": AttnMore, "linformer": AttnMore, "performer": AttnMore, "reformer": AttnMore, "hyena": AttnMore, "log-linear": AttnMore, "infini-attn": AttnMore, "ttt-state": AttnMore, "titans": AttnMore,
+    "kv-merging": KvTech, "kv-layer-merge": KvTech, "kivi": KvTech, "turboquant": KvTech, "kv-mixed-quant": KvTech, "fp4-kv": KvTech, "kv-lowrank": KvTech, "future-kv": KvTech, "rkv": KvTech, "dms": KvTech, "kv-retrieval": KvTech, "pic-cache": KvTech, "cachegen": KvTech, "lossless-kv": KvTech, "kv-pool": KvTech, "layerwise-kv": KvTech, "kv-restore": KvTech, "kv-ttl": KvTech, "cartridge": KvTech, "vattention": KvTech, "kv-isolation": KvTech, "kv-comm": KvTech, "cmp-kv-compress": KvTech,
     "expert-choice": MoeTech, "hash-routing": MoeTech, "moe-capacity": MoeTech, "router-z-loss": MoeTech, "soft-moe": MoeTech, "dynamic-k": MoeTech, "routing-free": MoeTech, "hetero-moe": MoeTech, "global-experts": MoeTech, "peer": MoeTech, "moe-attention": MoeTech, "mod": MoeTech, "scmoe": MoeTech, "head-parallel": MoeTech, "upcycling": MoeTech, "eplb": MoeTech, "expert-offload": MoeTech, "expert-pruning": MoeTech, "moe-quant": MoeTech, "routing-replay": MoeTech, "modular-moe": MoeTech, "lora-moe": MoeTech, "cmp-moe-serving": MoeTech,
     "dash-select": FrontierFigs, "vha-mix": FrontierFigs, "situ-curve": FrontierFigs, "rq-steps": FrontierFigs,
     attention: Attention, gqa: Gqa, kvcache: KvCache, mask: Mask, delta: Delta, qsa: Qsa, rope: Rope, mrope: Mrope,
