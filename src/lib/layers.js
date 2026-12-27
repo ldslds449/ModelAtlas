@@ -18,6 +18,7 @@ const ATTN = s => ({
     : { name: "Gated DeltaNet（線性）", color: "attn-3", find: /^GDN Layer$/ },
   deepseek_sparse_attention: { name: "Sparse MLA", color: "attn", find: /^Sparse MLA Decoder Layer$/ },
   mla_attention: { name: "MLA", color: "attn", find: /^MLA Decoder Layer$/ },
+  csa_attention: { name: "CSA（壓縮索引 + MLA）", color: "attn", find: /^CSA Decoder Layer$/ },
   cross_attention: { name: "視覺交叉注意力", color: "attn-3", find: /^Cross-Attention Decoder Layer$/ },
   lightning_attention: { name: "Lightning Attention", color: "attn-3", find: /^Lightning Decoder Layer$/ },
   minimax_sparse_attention: { name: "區塊稀疏注意力", color: "attn-3", find: /^Sparse Decoder Layer$/ },

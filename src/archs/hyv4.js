@@ -7,6 +7,7 @@
  *   - Latent MoE：512 個 expert 在 1536 維的 latent 空間計算，加上一個 shared expert
  *   - 第 2、12、22、32 層有 Engram（n-gram 雜湊查表）
  *   - DFly2 草稿器（model.dfly_layers）：5 層，共用目標模型 sparse 層的 KV cache 和 top-k 索引
+ *     Hy4.1 的 DFly2.1 拿掉 Hidden correction，改成在 logit 上修正（logit_correction，低秩投影到詞表），融合多兩組 gate，信心分數也多讀修正用的低秩特徵
  */
 import { makeKv } from "../lib/kvcache.js";
 import { k } from "../lib/keypointTopics.js";
@@ -97,7 +98,8 @@ function engram(s, layer, rows) {
 function dfly(s) {
   const d = s.dflash, { H } = s, n = d.block, x = ["B", n, H], P = "model.dfly_layers", L = P + ".{d}";
   const two = ["B", n, 2 * H], target = d.layers.map(i => i + 1).join("、");
-  return grp("DFly2 Draft", { kind: "layer", shape: ["B", n, s.V], sub: `speculative decoding 草稿器 · 一次草擬 ${n} 個 token · ${d.L} 層` }, [
+  const lc = d.logit;
+  return grp(lc ? "DFly2.1 Draft" : "DFly2 Draft", { kind: "layer", shape: ["B", n, s.V], sub: `speculative decoding 草稿器 · 一次草擬 ${n} 個 token · ${d.L} 層` }, [
     op("草稿區塊", { kind: "io", shape: ["B", n], sub: "已知 token + mask token" }),
     op("Token Embedding（共用）", { kind: "emb", shape: x }),
     grp("MTP fusion", { kind: "mm", shape: x, sub: "embedding 和目標模型的 hidden 合併" }, [
@@ -105,9 +107,9 @@ function dfly(s) {
         { label: "HIDDEN", c: [normGrp(s, "RMSNorm", P + ".mtp_fusion.hnorm", x)] }]),
       op("concat", { kind: "sh", shape: two }),
       lin("eh_proj", P + ".mtp_fusion.eh_proj", 2 * H, H, two, false),
-      op("× gate", { kind: "ew", shape: x, w: [[P + ".mtp_fusion.gate", [H]]] }),
+      op("× gate", { kind: "ew", shape: x, sub: d.gates.length > 1 ? `${d.gates.length} 組逐維的 gate` : undefined, w: d.gates.map(g => [P + ".mtp_fusion." + g, [H]]) }),
     ]),
-    grp("Hidden correction", { kind: "mlp", shape: x }, [
+    !lc && grp("Hidden correction", { kind: "mlp", shape: x }, [
       par([{ label: "EMB", c: [normGrp(s, "RMSNorm", P + ".hidden_correction.embed_norm", x)] },
         { label: "HIDDEN", c: [normGrp(s, "RMSNorm", P + ".hidden_correction.hidden_norm", x)] }]),
       op("concat", { kind: "sh", shape: two }),
@@ -122,8 +124,19 @@ function dfly(s) {
       res(normGrp(s, "RMSNorm", L + ".post_attention_layernorm", x), gatedMlp(s, x, L + ".mlp", d.I)),
     ]),
     normGrp(s, "Final RMSNorm", P + ".final_norm", x),
-    par([{ label: "TOKEN", c: [op("LM Head（共用）", { kind: "emb", shape: ["B", n, s.V] })] },
-      { label: "信心", c: [lin("confidence_head", P + ".confidence_head.proj", H, 1, x, true)] }]),
+    lc && grp("Logit correction（低秩特徵）", { kind: "mlp", shape: ["B", n, lc.rank], sub: `${2 * H} → ${lc.I} → ${lc.rank}` }, [
+      par([{ label: "EMB", c: [normGrp(s, "RMSNorm", P + ".logit_correction.embed_norm", x)] },
+        { label: "HIDDEN", c: [normGrp(s, "RMSNorm", P + ".logit_correction.hidden_norm", x)] }]),
+      op("concat", { kind: "sh", shape: two }),
+      par([{ label: "GATE", c: [lin("gate_proj", P + ".logit_correction.gate_proj", 2 * H, lc.I, two, false), op("SiLU", { kind: "ew", shape: ["B", n, lc.I] })] },
+        { label: "UP", c: [lin("up_proj", P + ".logit_correction.up_proj", 2 * H, lc.I, two, false)] }]),
+      op("gate ⊙ up", { kind: "ew", shape: ["B", n, lc.I] }),
+      lin("down_proj", P + ".logit_correction.down_proj", lc.I, lc.rank, ["B", n, lc.I], false),
+    ]),
+    par([{ label: "TOKEN", c: [op("LM Head（共用）", { kind: "emb", shape: ["B", n, s.V] }),
+        lc && op("+ logit 修正", { kind: "mm", shape: ["B", n, s.V], sub: `低秩特徵 ${lc.rank} → ${s.V}，每個位置有自己的倍率（${lc.slots} 個）`,
+          w: [[P + ".logit_correction.out_proj.weight", [s.V, lc.rank]], [P + ".logit_correction.slot_scale", [lc.slots]]] })] },
+      { label: "信心", c: [lin("confidence_head", P + ".confidence_head.proj", H + (d.confidenceLc ? lc.rank : 0), 1, d.confidenceLc ? ["B", n, H + lc.rank] : x, true)] }]),
   ]);
 }
 
@@ -161,7 +174,10 @@ export default {
       engramLayers: engramIds, engramRows, engram: { ngrams, heads: ngrams.length * c.engram_n_head_per_ngram, dim: dims },
       layerTypes: sliding.map(w => w ? "sliding_attention" : "deepseek_sparse_attention"),
       ffnTypes: (c.mlp_layer_types || []).slice(0, L).map(t => t === "dense" ? "dense" : "moe"),
-      dflash: dfL ? { L: dfL, block: cfg.dfly_block_size, I: cfg.dfly_intermediate_size ?? 3 * H, layers: cfg.dfly_target_kv_layers || [] } : null,
+      dflash: dfL ? { L: dfL, block: cfg.dfly_block_size, I: cfg.dfly_intermediate_size ?? 3 * H, layers: cfg.dfly_target_kv_layers || [],
+        gates: cfg.dfly_use_mtp_fuse012 ? ["gate", "gate1", "gate2"] : ["gate"],
+        logit: cfg.dfly_enable_logit_correction ? { rank: cfg.dfly_logit_correction_rank, I: cfg.dfly_logit_correction_intermediate_size, slots: cfg.dfly_logit_correction_num_slots } : null,
+        confidenceLc: !!(cfg.dfly_enable_logit_correction && cfg.dfly_confidence_head_with_lc) } : null,
     };
   },
   build(s) {
@@ -214,7 +230,7 @@ export default {
       k("cost", `sparse 層用壓縮索引（每 ${s.indexer.ratio} 個 token 一個 key）選出 ${s.topk} 個 token，長文的 attention 計算量不隨長度增加。`),
       k("arch", `Latent MoE：${s.moe.E} 個 expert 選 ${s.moe.k} 個，在 ${s.latent} 維的 latent 空間計算，再投影回 ${s.H} 維。`),
       k("arch", `${s.hc} 條 residual stream 的 identity Hyper-Connections（iHC）；第 ${s.engramLayers.map(i => i + 1).join("、")} 層加上 Engram（2-gram、3-gram 雜湊查表，${(Object.values(s.engramRows).reduce((a, b) => a + b, 0) * s.engram.dim / 1e9).toFixed(1)}B 參數，每個 token 只讀幾列）。`),
-      s.dflash && k("cost", `內建 DFly2 草稿器（${s.dflash.L} 層），共用主模型 sparse 層的 KV cache 和 top-k 索引，不另外占 KV 記憶體；一次草擬 ${s.dflash.block} 個 token 再由主模型驗證。`),
+      s.dflash && k("cost", `內建 ${s.dflash.logit ? "DFly2.1" : "DFly2"} 草稿器（${s.dflash.L} 層），共用主模型 sparse 層的 KV cache 和 top-k 索引，不另外占 KV 記憶體；一次草擬 ${s.dflash.block} 個 token 再由主模型驗證。`),
     ].filter(Boolean),
     train: [
       k("stable", "Sandwich norm：attention 和 FFN 的輸出各再做一次 RMSNorm，加上可學習的 attention sink 與輸出 gate。"),
