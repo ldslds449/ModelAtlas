@@ -135,6 +135,7 @@ export default {
     }
     // 每一層的種類：有 layer_types 就用，否則依 sliding window 的規則產生
     s.layerTypes = c.layer_types || (s.slidingPattern ? Array.from({ length: L }, (_, i) => (i + 1) % s.slidingPattern ? "sliding_attention" : "full_attention") : null);
+    if (mt === "smollm3" && c.no_rope_layers) s.layerTypes = c.no_rope_layers.map(on => on ? "full_attention" : "no_rope");
     if (v.dsa) {
       const mistral4 = mt === "mistral_large4_text";
       s.dsa = { heads: c.index_n_heads, width: c.index_head_dim, topk: c.index_topk, inputNorm: mistral4 };

@@ -25,6 +25,20 @@ const attnLayers = s => s.L - gdnLayers(s);
 
 export const CATEGORIES = ["Attention 與序列混合", "位置編碼", "FFN 與 MoE", "Residual 與 Norm", "Embedding 與輸出", "多模態", "模型架構與生成方式", "推論與服務", "KV cache", "Speculative decoding", "平行化", "訓練", "微調", "量化", "精度與檔案格式"];
 
+/** 沒有位置編碼的 attention 層數。混合架構（KDA、Mamba-2、GDN 等）的順序由遞迴層提供 */
+const nopeLayers = s => {
+  const count = f => s.layerTypes?.filter(f).length || 0;
+  if (s.family === "kda-hybrid" || (s.family === "youtu" && s.nope)) return count(t => t !== "linear_attention");
+  if (s.family === "nemotron") return count(t => t === "*");
+  if (s.family === "nemochonk") return count(t => t === "sparse_attention");
+  if (s.muse || s.family === "dory2" || (s.family === "olmicro" && !s.rope)) return count(t => t === "full_attention");
+  return count(t => t === "no_rope" || t.includes("/no-rope/"));
+};
+/** 沿用較早層 KV 的層數：Gemma 4 的 shared、DeepSeek V4.1 的 kvSources、Mistral Large 4 的 layerTypes */
+const sharedKvLayers = s => s.family === "gemma4" ? s.shared || 0
+  : s.kvSources ? s.ratios.filter((r, i) => r && !s.kvSources.includes(i)).length
+  : s.layerTypes?.filter(t => t.endsWith("/shared-kv")).length || 0;
+
 export const TERMS = [
   /* ---------- Attention 與序列混合 ---------- */
   {
@@ -796,10 +810,10 @@ export const TERMS = [
     id: "shared-kv", name: "Cross-Layer KV Sharing", abbr: "跨層 KV 共用", cat: "Attention 與序列混合", diagram: "shared-kv",
     aliases: ["Cross-Layer KV Sharing","跨層 KV 共用","Reuse KV"],
     summary: "後段 decoder 層共用前面同類 attention 層已算出的 K、V。",
-    what: "Gemma 4 E2B／E4B 的後段層仍各自計算 Q，但沿用前面同類層的 K、V。局部層使用局部層留下的 KV，全域層使用全域層留下的 KV。這能省下後段層的 K、V 投影與獨立的 KV cache。",
+    what: "Gemma 4 E2B／E4B 的後段層仍各自計算 Q，但沿用前面同類層的 K、V。局部層使用局部層留下的 KV，全域層使用全域層留下的 KV。這能省下後段層的 K、V 投影與獨立的 KV cache。DeepSeek V4.1 Flash 則讓多層共用同一份壓縮 KV，Mistral Large 4 讓部分層沿用較早層的 KV。",
     formula: ["$K_\\ell=K_j,\\quad V_\\ell=V_j,\\quad Q_\\ell=W_{Q,\\ell}h_\\ell$    $j$ 是較早的同類層"],
-    applies: s => s.family === "gemma4" && s.shared > 0, find: /^Reuse KV$/,
-    params: s => [["共用 KV 的層數", s.shared], ["產生自身 KV 的層數", s.L - s.shared]],
+    applies: s => sharedKvLayers(s) > 0, find: /^Reuse KV$|^沿用較早層的壓縮 KV$/,
+    params: s => { const n = sharedKvLayers(s); return [["共用 KV 的層數", n], ["產生自身 KV 的層數", (s.kvSources ? s.ratios.filter(Boolean).length : s.L) - n]]; },
     related: ["gqa","kvcache", "kv-layer-merge"],
   },
   {
@@ -858,8 +872,8 @@ export const TERMS = [
     summary: "在指定 attention 層省略顯式位置編碼，例如略過 Q、K 的 RoPE。",
     what: "使用 NoPE 的層可以直接用未旋轉的 Q、K 計算 attention。因果遮罩仍限制每個位置可以看哪些 token，輸入也可能保留前面層傳來的順序線索。混合架構可以讓一部分層使用 RoPE，另一部分層使用 NoPE。",
     formula: ["$z_{ij}=q_i^\\top k_j/\\sqrt d+M_{ij}$    $M$ 是因果遮罩，Q、K 未經 RoPE"],
-    applies: s => s.llama4 || s.muse || s.family === "dory2" || !!s.layerTypes?.includes("no_rope"), find: /^NoPE Self-Attention$/,
-    params: s => [["NoPE 層", s.layerTypes?.filter(t => t === "no_rope" || (s.muse && t === "full_attention")).length]],
+    applies: s => nopeLayers(s) > 0, find: /^NoPE Self-Attention$|^Sparse NoPE Attention$/,
+    params: s => [["NoPE 層", nopeLayers(s)]],
     related: ["rope","partial-rope","attention"],
   },
   {
