@@ -15,6 +15,8 @@ import { isResearch } from "./papers.js";
 const store = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_) {} };
 const read = k => { try { return localStorage.getItem(k); } catch (_) { return null; } };
 
+/** 論文庫的預設：view = map（整理：心智圖和分類；topic 是打開的主題）| list（清單，topic 是篩選）| methods（研究中的方法）；only = key 只看重點論文 */
+const LIB0 = { q: "", topic: "", from: "", to: "", sort: "new", group: "year", only: "", view: "map" };
 class App {
   id = $state("");
   cfg = $state.raw(null);
@@ -54,12 +56,14 @@ class App {
   /** 術語：hover 的 popover、drawer */
   hover = $state.raw(null);
   drawer = $state(null);
-  /** 目前的頁面："home"（入口）| "graph"（模型計算圖）| "glossary"（術語百科）| "papers"（論文導讀）| "trends"（最新趨勢） */
+  /** 目前的頁面："home"（入口）| "graph"（模型計算圖）| "glossary"（術語百科）| "papers"（論文庫）| "trends"（最新趨勢） */
   page = $state("home");
-  /** 內容頁選中的項目：術語百科 {term} 或 {cmp}（比較表）、論文導讀 {paper} 或 {term}（研究中的方法）、最新趨勢 {trend}；空物件 = 該頁的首頁 */
+  /** 內容頁選中的項目：術語百科 {term} 或 {cmp}（比較表）、論文庫 {paper} 或 {term}（研究中的方法）、最新趨勢 {trend}；空物件 = 該頁的首頁 */
   gSel = $state.raw({});
   /** 從入口頁帶進術語百科的搜尋字 */
   gq = $state("");
+  /** 論文庫的檢視方式、主題、搜尋和篩選（寫在網址裡，可以分享）；預設值見 LIB0 */
+  lib = $state({ ...LIB0 });
   focusReq = $state.raw(null);
   token = $state(read("hf_token") || "");
   /** 讀取時遇到 401 / 403：{what:"config"|"weights", status}；畫面上會出現授權說明和 token 輸入框 */
@@ -249,7 +253,7 @@ function setUrl(id, dir = "") {
     if (!u.protocol.startsWith("http")) return;
     const prev = u.searchParams.get("model");
     u.searchParams.set("model", id);
-    if (app.page === "graph") for (const k of ["page", ...SEL_KEYS]) u.searchParams.delete(k);
+    if (app.page === "graph") for (const k of ["page", ...SEL_KEYS, ...LIB_KEYS]) u.searchParams.delete(k);
     if (dir) u.searchParams.set("dir", dir); else u.searchParams.delete("dir");
     if (app.configSrc === "hf" && PRESETS[id] && !dir) u.searchParams.set("src", "hf"); else u.searchParams.delete("src");
     // 使用者換模型（包括從入口頁、術語百科第一次打開模型）時新增一筆歷史，上一頁才回得去；照網址打開時（fromHistory）只取代
@@ -263,6 +267,7 @@ function setUrl(id, dir = "") {
 
 /** 計算圖以外的頁面，和它們在網址裡的選取參數 */
 const PAGES = ["glossary", "papers", "trends"], SEL_KEYS = ["term", "cmp", "paper", "trend"];
+const readLib = q => Object.fromEntries(Object.entries(LIB0).map(([k, d]) => [k, q.get(k) || d]));
 const TABS = ["graph", "notes", "tensors", "trace"];
 /** 把畫面設定寫進網址（App.svelte 的 $effect 呼叫）；預設值不寫，網址保持短 */
 export function writeViewUrl() {
@@ -286,7 +291,8 @@ export function openFromUrl() {
   app.page = PAGES.includes(q.get("page")) ? q.get("page") : id ? "graph" : "home";
   const key = SEL_KEYS.find(k => q.get(k));
   app.gSel = key ? { [key]: q.get(key) } : {};
-  if (app.page === "glossary" && isResearch(app.gSel.term)) app.page = "papers";   // 移到論文導讀的方法，舊網址照樣能開
+  if (app.page === "papers") app.lib = readLib(q);
+  if (app.page === "glossary" && isResearch(app.gSel.term)) app.page = "papers";   // 移到論文庫的方法，舊網址照樣能開
   app.drawer = null;
   fromHistory = true;
   try {
@@ -349,7 +355,7 @@ export async function focusGraph(re, vision = false) {
 }
 export const canFind = (re, vision = false) => !!(re && findInGraph(app.graph, re, vision));
 
-/** 打開術語：和目前頁面同一類的直接切過去（術語百科、論文導讀的方法），其他情況用側邊抽屜 */
+/** 打開術語：和目前頁面同一類的直接切過去（術語百科、論文庫的方法），其他情況用側邊抽屜 */
 export function openTerm(id) {
   app.hover = null;
   if (app.page === "glossary" || (app.page === "papers" && isResearch(id))) openGlossary({ term: id }); else app.drawer = id;
@@ -367,7 +373,7 @@ function pushParams(set, push = true, state = null) {
 }
 export function goHome() {
   app.drawer = null; app.page = "home";
-  pushParams(Object.fromEntries(["page", ...SEL_KEYS, "model", "dir", "file", "src", ...VIEW_KEYS].map(k => [k, null])));
+  pushParams(Object.fromEntries(["page", ...SEL_KEYS, ...LIB_KEYS, "model", "dir", "file", "src", ...VIEW_KEYS].map(k => [k, null])));
 }
 /** 回到計算圖：已經有模型就直接顯示，沒有就開預設的內建模型 */
 export function goGraph() {
@@ -378,6 +384,8 @@ export function goGraph() {
   writeViewUrl();
 }
 const NO_SEL = Object.fromEntries(SEL_KEYS.map(k => [k, null]));
+const LIB_KEYS = Object.keys(LIB0), NO_LIB = Object.fromEntries(LIB_KEYS.map(k => [k, null]));
+const libParams = () => Object.fromEntries(LIB_KEYS.map(k => [k, app.lib[k] === LIB0[k] ? null : app.lib[k]]));
 /** 打開內容頁的某一項；空物件是該頁的首頁 */
 function openPage(page, sel) {
   app.drawer = null; app.hover = null;
@@ -387,12 +395,19 @@ function openPage(page, sel) {
   const prev = history.state?.tocDepth;
   const tocDepth = empty(sel) ? null : here && empty(cur) ? 1 : here && prev ? prev + 1 : null;
   app.page = page; app.gSel = sel;
-  if (!same) pushParams({ ...NO_SEL, page, ...sel }, true, tocDepth ? { tocDepth } : null);
+  if (!same) pushParams({ ...NO_SEL, ...(page === "papers" && empty(sel) ? libParams() : NO_LIB), page, ...sel }, true, tocDepth ? { tocDepth } : null);
 }
-/** 術語百科：sel = {term} 或 {cmp}。還在研究階段的方法放在論文導讀，會自動轉過去 */
+/** 術語百科：sel = {term} 或 {cmp}。還在研究階段的方法放在論文庫，會自動轉過去 */
 export const openGlossary = (sel = {}) => openPage(isResearch(sel.term) ? "papers" : "glossary", sel);
-/** 論文導讀：sel = {paper: arXiv id} 或 {term: 研究中的方法} */
-export const openPapers = (sel = {}) => openPage("papers", sel);
+/** 論文庫：sel = {term: 研究中的方法} 或空物件；lib 是檢視方式和篩選（沒寫的用預設值）。舊網址的 paper=<arXiv id> 會打開它所屬的主題 */
+export function openPapers(sel = {}, lib = null) {
+  if (lib) app.lib = { ...LIB0, ...lib };
+  // 已經在論文庫首頁時，換主題也要能按上一頁回來
+  if (lib && app.page === "papers" && !SEL_KEYS.some(k => app.gSel[k] || sel[k])) pushParams(libParams());
+  else openPage("papers", sel);
+}
+/** 篩選改變時更新網址，不新增瀏覽紀錄 */
+export function writeLibUrl() { if (app.page === "papers" && !SEL_KEYS.some(k => app.gSel[k])) pushParams(libParams(), false); }
 /** 最新趨勢：sel = {trend}，會捲到那一則 */
 export const openTrends = (sel = {}) => openPage("trends", sel);
 /** 「← 目錄」：從目錄點進來的就退回去（保留原本的捲動位置），否則打開目錄 */

@@ -8,7 +8,7 @@
   import { TERMS, TERM_BY_ID, CATEGORIES, applies } from "../lib/glossary.js";
   import { COMPARISONS, COMPARISON_BY_ID, comparisonsFor } from "../lib/comparisons.js";
   import { SECTIONS, CAT_COLOR, groupsOf, shortName, searchGlossary, sectionOf } from "../lib/glossaryNav.js";
-  import { CORE_TERMS, isResearch, notesFor } from "../lib/papers.js";
+  import { CORE_TERMS, isResearch, notesFor, paperUrl } from "../lib/papers.js";
   import TermCard from "./TermCard.svelte";
   import CompareTable from "./CompareTable.svelte";
   import Toggle from "./Toggle.svelte";
@@ -21,7 +21,7 @@
   const term = $derived(app.gSel.term ? TERM_BY_ID.get(app.gSel.term) : null);
   const table = $derived(app.gSel.cmp ? COMPARISON_BY_ID.get(app.gSel.cmp) : null);
   const list = $derived(onlyThis && app.spec ? CORE_TERMS.filter(t => applies(t, app.spec)) : CORE_TERMS);
-  // 搜尋連研究中的方法一起找（標「論文」，點了會到論文導讀）
+  // 搜尋連研究中的方法一起找（標「論文」，點了會到論文庫）
   const pool = $derived(onlyThis && app.spec ? TERMS.filter(t => applies(t, app.spec)) : TERMS);
   const results = $derived(searchGlossary(q, pool).slice(0, 60));
   $effect(() => { q; active = 0; });
@@ -144,7 +144,7 @@
       {#if notesFor(term.id).length}
         <div class="also">
           <span>相關論文：</span>
-          {#each notesFor(term.id) as p}<button type="button" class="btn sm" onclick={() => openPapers({ paper: p.id })}>{p.name}（{p.date.slice(0, 4)}）</button>{/each}
+          {#each notesFor(term.id) as p}<a class="btn sm" href={paperUrl(p.id)} target="_blank" rel="noopener noreferrer" title={p.title}>{p.name}（{p.date.slice(0, 4)}）</a>{/each}
         </div>
       {/if}
       <div class="pn">
@@ -158,7 +158,7 @@
     {:else}
       <header class="intro">
         <h1>術語百科</h1>
-        <p>{CORE_TERMS.length} 個成熟、常用或正熱門的術語，{COMPARISONS.length} 張比較表，每個都有白話說明、圖解和優缺點。還在研究階段的方法放在<button type="button" class="link" onclick={() => openPapers({})}>論文導讀</button>。在任何頁面按 <kbd>/</kbd> 搜尋。</p>
+        <p>{CORE_TERMS.length} 個成熟、常用或正熱門的術語，{COMPARISONS.length} 張比較表，每個都有白話說明、圖解和優缺點。還在研究階段的方法放在<button type="button" class="link" onclick={() => openPapers({})}>論文庫</button>。在任何頁面按 <kbd>/</kbd> 搜尋。</p>
         {#if app.spec}<p class="cur">目前載入的模型是 <b>{app.id}</b>；目錄裡粗體的術語是它用到的。<button type="button" class="link" onclick={goGraph}>回到計算圖</button></p>{/if}
       </header>
       {#each SECTIONS as s}

@@ -57,7 +57,7 @@
       <nav class="top" aria-label="主要頁面">
         <button type="button" aria-current={app.page === "graph" ? "page" : undefined} onclick={goGraph}>模型計算圖</button>
         <button type="button" aria-current={app.page === "glossary" ? "page" : undefined} onclick={() => openGlossary(app.page === "glossary" ? app.gSel : {})}>術語百科</button>
-        <button type="button" aria-current={app.page === "papers" ? "page" : undefined} onclick={() => openPapers(app.page === "papers" ? app.gSel : {})}>論文導讀</button>
+        <button type="button" aria-current={app.page === "papers" ? "page" : undefined} onclick={() => openPapers(app.page === "papers" ? app.gSel : {})}>論文庫</button>
         <button type="button" aria-current={app.page === "trends" ? "page" : undefined} onclick={() => openTrends(app.page === "trends" ? app.gSel : {})}>最新趨勢</button>
       </nav>
       {#if app.page === "graph"}<ModelPicker />{/if}

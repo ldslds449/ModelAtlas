@@ -29,7 +29,7 @@ import { validateGraph } from "../src/lib/graph/ir.js";
 import { quantInfo, logicalize } from "../src/lib/quant.js";
 import { TERMS, TERM_BY_ID } from "../src/lib/glossary.js";
 import { COMPARISONS } from "../src/lib/comparisons.js";
-import { PAPERS, PAPER_BY_ID, PATHS, TOPICS, RESEARCH } from "../src/lib/papers.js";
+import { PAPERS, PAPER_BY_ID, LIBRARY, LIB_BY_ID, TOPICS, RESEARCH } from "../src/lib/papers.js";
 import { TRENDS, STAGES } from "../src/lib/trends.js";
 import { lintText, termTexts, plainWarnings } from "./glossary-style.mjs";
 
@@ -156,19 +156,22 @@ if (opt.hf) {
   }
   if (!opt.ids.length) { checkGlossary(); checkReading(); }
 }
-// 論文導讀和最新趨勢：連到的術語、論文、模型要存在，論文要有 arXiv 資料，用詞照用詞表
+// 論文庫和最新趨勢：連到的術語、論文、模型要存在，論文要有 arXiv 資料，用詞照用詞表
 function checkReading() {
-  const bad = [], stage = new Set(Object.keys(STAGES)), topic = new Set(TOPICS.map(t => t.id));
+  const bad = [], stage = new Set(Object.keys(STAGES));
   const lint = (where, texts) => { for (const x of texts) for (const p of lintText(x)) bad.push(`${where}：${p}`); };
   for (const id of RESEARCH) if (!TERM_BY_ID.has(id)) bad.push(`papers.js 的 RESEARCH：沒有術語 ${id}`);
   if (PAPER_BY_ID.size !== PAPERS.length) bad.push("papers.js：有重複的論文 id");
   for (const p of PAPERS) {
     if (!p.title) bad.push(`論文 ${p.id}：沒有標題，先跑 node tools/paper-meta.mjs`);
-    if (!topic.has(p.topic)) bad.push(`論文 ${p.id}：沒有主題 ${p.topic}`);
     for (const t of p.terms) if (!TERM_BY_ID.has(t)) bad.push(`論文 ${p.id}：沒有術語 ${t}`);
-    lint(`論文 ${p.id}`, [p.name, p.one, p.problem, p.idea, p.result]);
+    lint(`論文 ${p.id}`, [p.name, p.one]);
   }
-  for (const r of PATHS) { lint(`閱讀路線 ${r.title}`, [r.title, r.desc]); for (const id of r.papers) if (!PAPER_BY_ID.has(id)) bad.push(`閱讀路線 ${r.title}：沒有論文 ${id}`); }
+  // 分類：每篇論文剛好在一個分支
+  const placed = TOPICS.flatMap(t => t.branches.flatMap(b => b.ids));
+  for (const id of new Set(placed)) { if (!LIB_BY_ID.has(id)) bad.push(`paperMap.js：沒有論文 ${id}`); if (placed.filter(x => x === id).length > 1) bad.push(`paperMap.js：論文 ${id} 放了兩次`); }
+  for (const p of LIBRARY) if (!p.topic) bad.push(`論文 ${p.id} ${p.name}：還沒分類，加進 paperMap.js 的某個分支`);
+  for (const t of TOPICS) lint(`論文主題 ${t.id}`, [t.title, t.sum, ...t.branches.flatMap(b => [b.title, b.desc])]);
   for (const t of TRENDS) {
     if (!stage.has(t.stage)) bad.push(`趨勢 ${t.id}：沒有階段 ${t.stage}`);
     if (!t.sources.length) bad.push(`趨勢 ${t.id}：沒有來源`);
@@ -177,8 +180,8 @@ function checkReading() {
     for (const x of t.models) if (!fs.existsSync(path.join(ROOT, "models", x + ".json"))) bad.push(`趨勢 ${t.id}：沒有模型 ${x}`);
     lint(`趨勢 ${t.id}`, [t.title, t.one, t.why, t.now, t.open]);
   }
-  if (bad.length) { console.log(`${C.bad("✗")} 論文導讀、最新趨勢`); for (const b of bad) console.log("    " + C.bad("✗ " + b)); failed++; }
-  else console.log(`${C.ok("✓")} 論文 ${PAPERS.length} 篇、趨勢 ${TRENDS.length} 則`);
+  if (bad.length) { console.log(`${C.bad("✗")} 論文庫、最新趨勢`); for (const b of bad) console.log("    " + C.bad("✗ " + b)); failed++; }
+  else console.log(`${C.ok("✓")} 論文 ${LIBRARY.length} 篇（${PAPERS.length} 篇重點）、趨勢 ${TRENDS.length} 則`);
 }
 // 術語：每一筆都要有「為什麼需要它」「優缺點」「用途」，有 diagram 的要真的有註冊，用詞照 tools/glossary-style.mjs
 function checkGlossary() {

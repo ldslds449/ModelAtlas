@@ -1,8 +1,8 @@
 <!-- 最新趨勢（?page=trends，&trend=<id> 捲到那一則）。內容在 lib/trends.js；「內建模型」的數字由 config 現算 -->
 <script>
-  import { app, openTrends, openPapers, openTerm, loadPreset } from "../lib/app.svelte.js";
+  import { app, openTrends, openTerm, loadPreset } from "../lib/app.svelte.js";
   import { TRENDS, STAGES, UPDATED } from "../lib/trends.js";
-  import { PAPER_BY_ID, TERM_BY_ID } from "../lib/papers.js";
+  import { PAPER_BY_ID, TERM_BY_ID, paperUrl } from "../lib/papers.js";
   import { PRESETS } from "../lib/presets.js";
   import { shortName } from "../lib/glossaryNav.js";
   import { usage } from "../lib/libraryStats.js";
@@ -49,7 +49,7 @@
           </div>
         {/if}
         <div class="lnk"><h3>相關術語</h3><p>{#each t.terms.map(i => TERM_BY_ID.get(i)) as x}<button type="button" onclick={() => openTerm(x.id)}>{shortName(x)}</button>{/each}</p></div>
-        {#if t.papers.length}<div class="lnk"><h3>論文筆記</h3><p>{#each t.papers.map(i => PAPER_BY_ID.get(i)) as x}<button type="button" onclick={() => openPapers({ paper: x.id })}>{x.name}</button>{/each}</p></div>{/if}
+        {#if t.papers.length}<div class="lnk"><h3>論文</h3><p>{#each t.papers.map(i => PAPER_BY_ID.get(i)) as x}<a href={paperUrl(x.id)} target="_blank" rel="noopener noreferrer">{x.name}</a>{/each}</p></div>{/if}
         {#if t.models.length}<div class="lnk"><h3>看計算圖</h3><p>{#each t.models.filter(m => PRESETS[m]) as m}<button type="button" onclick={() => loadPreset(m)}>{m.split("/")[1]}</button>{/each}</p></div>{/if}
       </aside>
     </article>
@@ -88,6 +88,7 @@
   .bar .n{font-variant-numeric:tabular-nums;color:var(--muted)}
   .lnk p{margin:4px 0 0;display:flex;flex-wrap:wrap;gap:6px 14px;line-height:1.5}
   .lnk button{overflow-wrap:anywhere}
+  .lnk a{color:inherit;text-decoration-color:var(--edge);text-underline-offset:3px}
   .foot{margin:0;color:var(--muted);font-size:var(--fs-label);line-height:1.7;border-top:1px solid var(--line);padding-top:14px}
   @media (max-width:820px){ article{grid-template-columns:minmax(0,1fr)} nav ol{columns:1} }
   @media (pointer:coarse){ .lnk p{gap:12px 16px} nav li{padding:8px 0} }

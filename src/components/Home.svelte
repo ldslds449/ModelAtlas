@@ -1,9 +1,9 @@
-<!-- 入口頁（沒有 model / page 參數時）：四個主題：模型計算圖、術語百科、論文導讀、最新趨勢 -->
+<!-- 入口頁（沒有 model / page 參數時）：四個主題：模型計算圖、術語百科、論文庫、最新趨勢 -->
 <script>
   import { app, loadPreset, openGlossary, openPapers, openTrends } from "../lib/app.svelte.js";
   import { PRESETS } from "../lib/presets.js";
   import { TERMS } from "../lib/glossary.js";
-  import { CORE_TERMS, PAPERS, PAPER_BY_ID, METHODS, PATHS } from "../lib/papers.js";
+  import { CORE_TERMS, LIBRARY, TOPICS } from "../lib/papers.js";
   import { TRENDS, STAGES, UPDATED } from "../lib/trends.js";
   import { COMPARISONS } from "../lib/comparisons.js";
   import { SECTIONS, CAT_COLOR } from "../lib/glossaryNav.js";
@@ -25,13 +25,15 @@
   const POPULAR = ["kvcache", "gqa", "mla", "moe", "rope", "sliding", "linear-attn", "prefill-decode", "flash-attention", "speculative", "kquant", "lora"]
     .map(id => TERMS.find(t => t.id === id)).filter(Boolean);
   let q = $state("");
+  let pq = $state("");
+  const searchPapers = e => { e.preventDefault(); openPapers({}, pq.trim() ? { view: "list", q: pq.trim(), sort: "rel" } : {}); };
   function search(e) { e.preventDefault(); app.gq = q.trim(); openGlossary({}); }
 </script>
 
 <div class="home">
   <header class="hero">
     <h1>看懂一個 LLM 由什麼組成</h1>
-    <p>選一個模型，看它的計算圖、權重和記憶體；也可以從術語開始，用白話和圖解了解每個設計，再接著讀論文和最近的趨勢。</p>
+    <p>選一個模型，看它的計算圖、權重和記憶體；也可以從術語開始，用白話和圖解了解每個設計，或直接查論文和最近的趨勢。</p>
   </header>
 
   <div class="two">
@@ -82,14 +84,18 @@
     <section class="pane" aria-labelledby="h-papers">
       <div class="ph">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2.5h8.5L19 7v14.5H6zM14.5 2.5V7H19M9 11.5h7M9 14.5h7M9 17.5h4" /></svg>
-        <h2 id="h-papers">論文導讀</h2>
+        <h2 id="h-papers">論文庫</h2>
       </div>
-      <p class="lead">{PAPERS.length} 篇重點論文，每篇用三段話說明問題、做法和結果；另外整理了 {METHODS.length} 個還在研究階段的方法。</p>
-      <div class="lbl">閱讀路線</div>
-      <ul class="lines">
-        {#each PATHS as p}<li><button type="button" onclick={() => openPapers({ paper: p.papers[0] })}><b>{p.title}</b><span>{p.papers.map(i => PAPER_BY_ID.get(i).name).join(" → ")}</span></button></li>{/each}
+      <p class="lead">{LIBRARY.length} 篇論文，依主題和分支整理成心智圖，點論文直接到 arXiv；也可以搜尋、篩選和匯出。</p>
+      <form class="gs" onsubmit={searchPapers} role="search">
+        <input class="input" type="search" bind:value={pq} placeholder="搜尋論文，例如 MLA、speculative" aria-label="搜尋論文" />
+        <button class="btn" type="submit">搜尋</button>
+      </form>
+      <div class="lbl">依主題瀏覽</div>
+      <ul class="lines tps">
+        {#each TOPICS as t}<li><button type="button" onclick={() => openPapers({}, { topic: t.id })}><b>{t.title}</b><span>{t.branches.map(b => b.title).slice(0, 4).join("、")}{t.branches.length > 4 ? "…" : ""}</span></button></li>{/each}
       </ul>
-      <button type="button" class="btn sm all" onclick={() => openPapers({})}>看全部論文</button>
+      <button type="button" class="btn sm all" onclick={() => openPapers({}, {})}>打開心智圖</button>
     </section>
 
     <section class="pane" aria-labelledby="h-trends">
@@ -125,6 +131,8 @@
   .org{font-size:var(--fs-meta);color:var(--muted);align-self:center}
   .note{grid-column:1/-1;font-size:var(--fs-label);color:var(--muted);line-height:1.5}
   .lines{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+  .tps{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));column-gap:20px}
+  .tps li{border-top:1px solid var(--line)}
   .lines li + li{border-top:1px solid var(--line)}
   .lines button{all:unset;box-sizing:border-box;cursor:pointer;width:100%;padding:8px 2px;display:flex;flex-direction:column;gap:2px}
   .lines button:hover b{text-decoration:underline;text-underline-offset:3px}
