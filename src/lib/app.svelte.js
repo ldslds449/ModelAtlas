@@ -266,7 +266,7 @@ function setUrl(id, dir = "") {
 }
 
 /** 計算圖以外的頁面，和它們在網址裡的選取參數 */
-const PAGES = ["glossary", "papers", "trends"], SEL_KEYS = ["term", "cmp", "paper", "trend"];
+const PAGES = ["glossary", "papers", "trends"], SEL_KEYS = ["term", "cmp", "paper", "trend", "area"];
 const readLib = q => Object.fromEntries(Object.entries(LIB0).map(([k, d]) => [k, q.get(k) || d]));
 const TABS = ["graph", "notes", "tensors", "trace"];
 /** 把畫面設定寫進網址（App.svelte 的 $effect 呼叫）；預設值不寫，網址保持短 */
@@ -408,7 +408,7 @@ export function openPapers(sel = {}, lib = null) {
 }
 /** 篩選改變時更新網址，不新增瀏覽紀錄 */
 export function writeLibUrl() { if (app.page === "papers" && !SEL_KEYS.some(k => app.gSel[k])) pushParams(libParams(), false); }
-/** 最新趨勢：sel = {trend}，會捲到那一則 */
+/** 最新趨勢：sel = {trend} 會打開它的面向並捲到那一則，{area} 是一個面向，空物件是總覽 */
 export const openTrends = (sel = {}) => openPage("trends", sel);
 /** 「← 目錄」：從目錄點進來的就退回去（保留原本的捲動位置），否則打開目錄 */
 export function backToToc() {

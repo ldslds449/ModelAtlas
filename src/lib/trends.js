@@ -1,7 +1,7 @@
 /*
  * 最新趨勢（?page=trends）。這一頁會過期：更新內容時一起改 UPDATED，並確認每個來源還對得上。
  *   stage：spread（已經普及）| rising（正在擴散）| early（還在早期）——這是整理時的判斷，不是統計
- *   area：領域（AREAS），頁面依領域分組；同一領域照這裡的順序
+ *   area：面向（AREAS），頁面依面向分頁；同一面向照這裡的順序
  *   chart：{title, unit（沒寫是 %）, rows: [[名稱, 數值, 補充說明]]}
  *   why：為什麼會發生；now：目前看到什麼（要有來源）；open：還不確定的地方
  *   count：要在內建模型裡統計的術語（頁面會現算有幾個模型用到）
@@ -9,13 +9,21 @@
  */
 export const UPDATED = "2026-12-27";
 export const STAGES = { spread: "已經普及", rising: "正在擴散", early: "還在早期" };
-export const AREAS = { arch: "模型結構", infer: "推論與硬體", train: "訓練", agent: "Agent", trust: "評測與安全" };
+/** 面向：頁面的分頁，順序就是顯示順序。[名稱, 這一面在看什麼] */
+export const AREAS = {
+  models: ["模型動向", "發布了什麼樣的模型：多大、多強、放在哪裡跑，以及使用者看得到的規格。"],
+  arch: ["模型結構", "模型裡面怎麼改：attention、MoE、residual，以及不同的生成方式。"],
+  infer: ["推論與服務", "模型訓練好之後，怎麼跑得更快、更省，並同時服務更多人。"],
+  train: ["訓練", "怎麼把能力教給模型：預訓練、RL 和蒸餾。"],
+  agent: ["Agent", "讓模型長時間自己做事，需要哪些記憶、工具和成本控制。"],
+  trust: ["評測與安全", "怎麼知道模型真的變好，以及怎麼防止它被騙或說一套做一套。"],
+};
 
 const ROUNDUP = ["Sebastian Raschka：2026 年 12 月 LLM 研究整理", "https://magazine.sebastianraschka.com/p/roundup-looped-transformers-qwen4"];
 const SURVEY = ["survey：The Evolution of Attention in Large Language Models（2026-09）", "https://arxiv.org/abs/2609.39661"];
 const ax = (title, id) => [title, `https://arxiv.org/abs/${id}`];
 
-const ALL = [
+export const ALL = [
   { id: "hybrid-attention", area: "arch", stage: "spread", title: "不再每一層都看全部前文",
     one: "多數層改用便宜的 attention，只留少數層做完整的查找。",
     why: "agent 和長文件讓 context 越來越長，每層都做 full attention，計算量和 KV cache 都太貴。大部分的層其實只需要附近的內容或一份摘要，精確查找交給少數幾層就夠。",
@@ -116,14 +124,6 @@ const ALL = [
     open: "分開之後要搬 KV cache，網路太慢就會抵消好處。agent 會反覆送來新內容，prefill 和 decode 交錯出現，原本的分法也要重新設計。",
     count: [], terms: ["pd-disagg", "prefill-decode", "ttft", "chunked-prefill", "kv-pool"], papers: ["2407.00079", "2401.09670", "2606.17104", "2602.14516"],
     models: [], sources: [ax("Mooncake", "2407.00079"), ax("Prefill/Decode-Aware Evaluation on Emerging AI Accelerators", "2606.17104"), ax("PDD：跨資料中心的 prefill / decode 分離", "2609.13161"), ax("AMPD", "2602.14516")] },
-  { id: "local-models", area: "infer", stage: "rising", title: "筆電上的模型，大約落後前沿 11 個月",
-    one: "小型開放模型一直在進步，寫程式追得近，記知識差得遠。",
-    why: "量化、MoE 和蒸餾讓 40B 以下的模型放得進筆電。寫程式和推理可以靠訓練補上，但記住的事實和參數量關係很大。",
-    now: "Epoch AI 在 2026 年 12 月 22 日的分析：能放進 48 GB 筆電的開放模型，平均落後前沿 11.2 個月（90% 信賴區間 9.8–12.2）。寫程式和理工推理大約落後 5–7 個月，不查資料的事實問答則落後約 28 個月。",
-    chart: { title: "落後前沿幾個月（Epoch AI）", unit: "個月", rows: [["FrontierCode 2.0", 5], ["Terminal-Bench 4.1", 6.4], ["CritPt v2", 6.7], ["SimpleQA Verified", 28.5]] },
-    open: "差距可能在擴大：同一份分析的趨勢線從 2024 年 1 月的 6.3 個月變成 2026 年 12 月的 16.2 個月。但創紀錄的小模型不多，這個速度的誤差比較大；其中兩項寫程式和推理的數字，Epoch 說只是下限。",
-    count: [], terms: ["quant", "distillation", "qat", "moe"], papers: ["2404.14219", "2408.11796", "2312.11514"],
-    models: ["google/gemma-4-31B-it", "meta-models/Muse-Glimmer-1.5-30B-INT4"], sources: [["Epoch AI：Frontier AI performance arrives in laptop-sized open models approximately 11 months later（2026-12-22）", "https://epoch.ai/data-insights/laptop-open-models-eci-gap"]] },
   { id: "opd", area: "train", stage: "rising", title: "學生自己作答，老師逐字批改",
     one: "On-policy distillation 用老師的即時評分，把多種能力合進同一個模型。",
     why: "RL 只在最後知道對或錯，訊號很少。數學、程式、agent 混在一起練，又常互相干擾。讓學生先自己寫，老師再對每個 token 給意見，訊號就密集得多。",
@@ -131,13 +131,6 @@ const ALL = [
     open: "進步到底是不是來自老師，還有爭議。2026 年 8 月的一篇論文發現，不看老師、只壓低機率很小的 token，效果也差不多，不過實驗以小模型為主。",
     count: [], terms: ["distillation", "grpo", "sft"], papers: ["2606.30406", "2601.18734", "2604.00626", "2608.31046"],
     models: ["XiaomiMiMo/MiMo-V2.6-Flash-MOPD"], sources: [ax("MOPD", "2606.30406"), ax("OPSD", "2601.18734"), ax("Does On-Policy Distillation Really Distill?", "2608.31046"), ax("A Survey of On-Policy Distillation", "2604.00626")] },
-  { id: "effort", area: "train", stage: "spread", title: "想多久，變成可以調的選項",
-    one: "同一個模型提供幾種思考強度，簡單的問題少想一點。",
-    why: "想得久通常比較準，但也比較慢、比較貴。以前要在推理模型和一般模型之間二選一，現在希望一個模型就能兼顧。",
-    now: "gpt-oss 在 system prompt 寫 low、medium 或 high 就能切換。DeepSeek-V4 有最高強度的模式，Kimi K3 則在 RL 階段直接練多種強度。常見的做法是訓練時把強度寫進 prompt，想太長就扣分。",
-    open: "選項不一定真的控制「怎麼想」：一份針對 gpt-oss 的研究認為，它比較像思考長度的上限，怎麼分配早在訓練時就定了。各家的級數和意思也不同，不能直接比較。",
-    count: [], terms: ["reasoning", "grpo", "chat-template"], papers: ["2607.24653", "2606.19348", "2408.03314"],
-    models: ["openai/gpt-oss-120b", "moonshotai/Kimi-K3"], sources: [["Sebastian Raschka：Controlling Reasoning Effort in LLMs（2026-07）", "https://magazine.sebastianraschka.com/p/controlling-reasoning-effort-in-llms"], ax("Kimi K3", "2607.24653"), ax("DeepSeek-V4", "2606.19348"), ax("Effort as Ceiling, Not Dial", "2605.16938")] },
   { id: "harness", area: "agent", stage: "rising", title: "模型外面那一層，也決定 agent 好不好用",
     one: "同一個模型換一套執行程式（harness），解得出來的問題就不一樣。",
     why: "agent 不只是模型，還要有人管理工具、權限、context 和重試。任務越長，這些細節影響越大。",
@@ -180,5 +173,63 @@ const ALL = [
     open: "這種性質也許可以訓練回來，已有論文在刻意弄壞的模型上恢復大部分效果。Looped 模型在內部多想幾圈會不會更難監督，目前的結果是看任務，沒有一致的結論。",
     count: [], terms: ["reasoning", "looped", "grpo"], papers: ["2603.28590", "2610.29734", "2610.28303", "2305.04388"],
     models: [], sources: [ax("MonitorBench", "2603.28590"), ax("Reward Misspecification Degrades CoT Monitorability", "2610.28303"), ax("Monitorability Is Trainable", "2610.29734"), ax("On the CoT Monitorability of Looped Language Models", "2610.02741")] },
+  { id: "big-open", area: "models", stage: "spread", title: "開放模型破兆參數，但每次只用一小部分",
+    one: "總參數一年半變成四倍，每個 token 實際用到的只有百分之幾。",
+    why: "MoE 讓總參數和計算量分開算：參數多可以記更多東西，每個 token 卻只經過少數 expert，生成速度不會等比例變慢。",
+    now: "依各家論文，DeepSeek-V3 是 671B（每次用 37B），Kimi K2 是 1T（32B），DeepSeek-V4-Pro 是 1.6T（49B），Kimi K3 到了 2.8T（104B）。也就是每次只動用約 3–6%。",
+    chart: { title: "總參數（兆）", unit: "兆", rows: [["DeepSeek-V3（2024-12）", 0.67], ["Kimi K2（2025-07）", 1], ["DeepSeek-V4-Pro（2026-04）", 1.6], ["Kimi K3（2026-07）", 2.8]] },
+    open: "權重公開，不代表自己跑得動：2.8T 個參數用 4-bit 存也要約 1.4 TB。多數人會用到的，可能還是 API 或較小的版本。",
+    count: ["moe", "latent-moe"], terms: ["moe", "latent-moe", "expert-offload"], papers: ["2412.19437", "2507.20534", "2606.19348", "2607.24653"],
+    models: ["moonshotai/Kimi-K3", "deepseek-ai/DeepSeek-V4-Pro"], sources: [ax("DeepSeek-V3", "2412.19437"), ax("Kimi K2", "2507.20534"), ax("DeepSeek-V4", "2606.19348"), ax("Kimi K3", "2607.24653")] },
+  { id: "open-gap", area: "models", stage: "spread", title: "最強的開放模型，大約落後閉源 4 個月",
+    one: "差距以月計算，不是以年計算，但也沒有完全追上。",
+    why: "做法很快就會寫成論文、放出權重，後來的團隊可以直接從已知有效的配方開始。",
+    now: "Epoch AI 在 2026 年 5 月的分析：1 月以來，最強的開放權重模型平均落後閉源前沿 4 個月，能力指數差 8 分。它在前一年 10 月算出來的是約 3 個月。Kimi K3 的論文也自己寫明，整體表現仍不如最強的閉源模型。",
+    open: "數字看怎麼定義「追上」：如果要求分數確實超過，差距就變成 6 個月。Epoch 也提醒可能低估，因為開放模型在不公開的評測上通常比較差。",
+    count: [], terms: ["distillation", "scaling-laws"], papers: ["2607.24653", "2501.12948"],
+    models: ["zai-org/GLM-5.4", "moonshotai/Kimi-K3"], sources: [["Epoch AI：Open models lag state-of-the-art closed models by 4 months（2026-05-29）", "https://epoch.ai/data-insights/open-closed-eci-gap"], ax("Kimi K3", "2607.24653")] },
+  { id: "million-context", area: "models", stage: "rising", title: "百萬 token context 成為旗艦規格",
+    one: "不只是支援得了，而是便宜到可以經常使用。",
+    why: "agent 做長任務時，程式碼、工具輸出和對話紀錄會一直累積。context 夠長，就不必那麼常摘要或丟掉內容。",
+    now: "DeepSeek-V4、Kimi K3、Nemotron 3 Ultra 都支援 100 萬 token。關鍵是 attention 變便宜：DeepSeek-V4-Pro 在 100 萬 token 時，每個 token 的計算量是 V3.2 的 27%，KV cache 是 10%。",
+    open: "放得進去，不代表真的用得到：以前的研究發現，資訊放在中間時容易被漏掉，實際能用的長度也常比標示的短。比較新模型時，要看長 context 評測，不能只看規格。",
+    count: [], terms: ["rope-scaling", "dsa", "kda", "compressed-attn"], papers: ["2606.19348", "2607.24653", "2606.15007", "2307.03172", "2404.06654"],
+    models: ["deepseek-ai/DeepSeek-V4-Pro", "nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16"], sources: [ax("DeepSeek-V4", "2606.19348"), ax("Kimi K3", "2607.24653"), ax("Nemotron 3 Ultra", "2606.15007"), ax("Lost in the Middle", "2307.03172"), ax("RULER", "2404.06654")] },
+  { id: "local-models", area: "models", stage: "rising", title: "筆電上的模型，大約落後前沿 11 個月",
+    one: "小型開放模型一直在進步，寫程式追得近，記知識差得遠。",
+    why: "量化、MoE 和蒸餾讓 40B 以下的模型放得進筆電。寫程式和推理可以靠訓練補上，但記住的事實和參數量關係很大。",
+    now: "Epoch AI 在 2026 年 12 月 22 日的分析：能放進 48 GB 筆電的開放模型，平均落後前沿 11.2 個月（90% 信賴區間 9.8–12.2）。寫程式和理工推理大約落後 5–7 個月，不查資料的事實問答則落後約 28 個月。",
+    chart: { title: "落後前沿幾個月（Epoch AI）", unit: "個月", rows: [["FrontierCode 2.0", 5], ["Terminal-Bench 4.1", 6.4], ["CritPt v2", 6.7], ["SimpleQA Verified", 28.5]] },
+    open: "差距可能在擴大：同一份分析的趨勢線從 2024 年 1 月的 6.3 個月變成 2026 年 12 月的 16.2 個月。但創紀錄的小模型不多，這個速度的誤差比較大；其中兩項寫程式和推理的數字，Epoch 說只是下限。",
+    count: [], terms: ["quant", "distillation", "qat", "moe"], papers: ["2404.14219", "2408.11796", "2312.11514"],
+    models: ["google/gemma-4-31B-it", "meta-models/Muse-Glimmer-1.5-30B-INT4"], sources: [["Epoch AI：Frontier AI performance arrives in laptop-sized open models approximately 11 months later（2026-12-22）", "https://epoch.ai/data-insights/laptop-open-models-eci-gap"]] },
+  { id: "effort", area: "models", stage: "spread", title: "想多久，變成可以調的選項",
+    one: "同一個模型提供幾種思考強度，簡單的問題少想一點。",
+    why: "想得久通常比較準，但也比較慢、比較貴。以前要在推理模型和一般模型之間二選一，現在希望一個模型就能兼顧。",
+    now: "gpt-oss 在 system prompt 寫 low、medium 或 high 就能切換。DeepSeek-V4 有最高強度的模式，Kimi K3 則在 RL 階段直接練多種強度。常見的做法是訓練時把強度寫進 prompt，想太長就扣分。",
+    open: "選項不一定真的控制「怎麼想」：一份針對 gpt-oss 的研究認為，它比較像思考長度的上限，怎麼分配早在訓練時就定了。各家的級數和意思也不同，不能直接比較。",
+    count: [], terms: ["reasoning", "grpo", "chat-template"], papers: ["2607.24653", "2606.19348", "2408.03314"],
+    models: ["openai/gpt-oss-120b", "moonshotai/Kimi-K3"], sources: [["Sebastian Raschka：Controlling Reasoning Effort in LLMs（2026-07）", "https://magazine.sebastianraschka.com/p/controlling-reasoning-effort-in-llms"], ax("Kimi K3", "2607.24653"), ax("DeepSeek-V4", "2606.19348"), ax("Effort as Ceiling, Not Dial", "2605.16938")] },
+  { id: "kv-squeeze", area: "infer", stage: "rising", title: "KV cache 壓到 4-bit 以下，而且不解開就能算",
+    one: "以前壓縮是為了省空間，現在連讀取和計算都直接用壓縮後的資料。",
+    why: "context 一長，KV cache 會比權重更早用完記憶體，decode 時也一直在讀它。只壓不算，每次還是得先解開。",
+    now: "TurboQuant 報告每個數值用 3.5 bit 時品質沒有下降。NVFP4-MLA 連 attention 計算都用 FP4，cache 縮小約 3 倍，並在 DeepSeek-R1 和 Kimi K3 上維持平均準確率。更激進的 2KB Token 讓所有層共用一份 2 KB 的編碼，原本 Qwen3-4B 一個 token 要 147 KB。",
+    open: "2KB Token 只在 4B 和 8B 的模型上測過。壓縮造成的損失也看任務，平均分數沒掉，不代表每種用途都安全。",
+    count: [], terms: ["kv-quant", "turboquant", "fp4-kv", "kv-lowrank", "mla"], papers: ["2504.19874", "2612.40502"],
+    models: [], sources: [ax("TurboQuant", "2504.19874"), ax("NVFP4-MLA", "2611.18972"), ax("The 2KB Token", "2612.40502")] },
+  { id: "session-serving", area: "infer", stage: "early", title: "排程的單位，從一次請求變成整個任務",
+    one: "使用者等的是 agent 做完整件事，不是某一次回應。",
+    why: "agent 每一輪都會重送整段對話，速度幾乎取決於 KV cache 有沒有命中。只看單一請求來排程，很容易把等一下就要用的 cache 清掉。",
+    now: "HexAGenT 依整個流程會不會超時來決定先做誰；Atrium 把 prefill 和 decode 兩邊的 GPU 與主機記憶體當成同一份 cache 管理，命中率達到理論上限的 99% 以上。RampMeter 發現一次短暫的流量尖峰就可能讓服務長時間變慢，因此改為限制新任務進場。",
+    open: "這些多半是 2026 年的新論文，常用的推論框架會不會採用還不清楚。agent 接下來要做什麼，系統也很難事先知道。",
+    count: [], terms: ["continuous-batching", "prefix-caching", "prefix-cache-eviction", "cache-aware-routing", "kv-pool"], papers: ["2605.16637", "2612.38356", "2612.38927"],
+    models: [], sources: [ax("HexAGenT", "2605.16637"), ax("Atrium", "2612.38356"), ax("RampMeter", "2612.38927")] },
+  { id: "fp4-training", area: "train", stage: "early", title: "連預訓練都開始用 4-bit",
+    one: "不是訓練完才壓縮，而是從頭就用 FP4 計算。",
+    why: "新的 GPU 算 FP4 比 FP8 快，預訓練又是最花錢的階段。精度能再降一半，同樣的預算就能多訓練一些。",
+    now: "Nemotron 3 Ultra（550B，每次用 55B）的報告把 NVFP4 預訓練列為關鍵技術，用在 20 兆個 token 的訓練上。另一份比較用 8B dense 和 30B MoE、最多 1 兆個 token，整理出哪些技巧真的必要。",
+    open: "還不能全部都用 4-bit：同一份比較發現，要保留部分高精度的層，準確率才回得來。目前公開的大規模例子也很少。",
+    count: ["nvfp4"], terms: ["nvfp4", "mixed-precision", "qat", "fp4"], papers: ["2606.15007", "2610.24343"],
+    models: ["nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16"], sources: [ax("Nemotron 3 Ultra", "2606.15007"), ax("NVFP4 訓練配方比較", "2610.24343")] },
 ];
 export const TRENDS = Object.keys(AREAS).flatMap(a => ALL.filter(t => t.area === a));

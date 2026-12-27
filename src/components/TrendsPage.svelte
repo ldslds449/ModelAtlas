@@ -1,4 +1,4 @@
-<!-- 最新趨勢（?page=trends，&trend=<id> 捲到那一則）。內容在 lib/trends.js；「內建模型」的數字由 config 現算 -->
+<!-- 最新趨勢（?page=trends 是總覽，&area=<面向> 是一個分頁，&trend=<id> 打開它的面向並捲到那一則）。內容在 lib/trends.js；「內建模型」的數字由 config 現算 -->
 <script>
   import { app, openTrends, openTerm, loadPreset } from "../lib/app.svelte.js";
   import { TRENDS, STAGES, AREAS, UPDATED } from "../lib/trends.js";
@@ -10,22 +10,40 @@
 
   const stats = new Map(TRENDS.filter(t => t.count.length).map(t => [t.id, usage(t.count)]));
   const total = [...stats.values()][0].total;
+  const list = a => TRENDS.filter(t => t.area === a);
+  const keys = Object.keys(AREAS);
+  const area = $derived(TRENDS.find(t => t.id === app.gSel.trend)?.area ?? (AREAS[app.gSel.area] ? app.gSel.area : ""));
+  const at = $derived(keys.indexOf(area));
+  let top = $state();
+  // 從頁面下方切換面向時，回到分頁列
+  const go = a => { openTrends(a ? { area: a } : {}); tick().then(() => { if (top.getBoundingClientRect().top < 0) top.scrollIntoView({ block: "start" }); }); };
   $effect(() => { const id = app.gSel.trend; if (id) tick().then(() => document.getElementById("tr-" + id)?.scrollIntoView({ block: "start" })); });
 </script>
 
 <main class="tp">
   <header>
     <h1>最新趨勢</h1>
-    <p>LLM 的結構、推論、訓練和 agent 正在往哪裡走，共 {TRENDS.length} 則。整理於 {UPDATED}，每一則都附來源；「已經普及」這類階段是整理時的判斷。</p>
+    <p>LLM 正在往哪裡走，分成 {keys.length} 個面向，共 {TRENDS.length} 則。整理於 {UPDATED}，每一則都附來源；「已經普及」這類階段是整理時的判斷。</p>
   </header>
 
-  <nav aria-label="趨勢目錄">
-    {#each Object.entries(AREAS) as [a, name]}<section><h2>{name}</h2><ul>
-      {#each TRENDS.filter(t => t.area === a) as t}<li><button type="button" onclick={() => openTrends({ trend: t.id })}>{t.title}</button><span class="st {t.stage}">{STAGES[t.stage]}</span></li>{/each}
-    </ul></section>{/each}
+  <nav class="tabs" aria-label="面向" bind:this={top}>
+    <button type="button" aria-current={area ? undefined : "page"} onclick={() => go("")}>總覽</button>
+    {#each keys as a}<button type="button" aria-current={a === area ? "page" : undefined} onclick={() => go(a)}>{AREAS[a][0]}<span>{list(a).length}</span></button>{/each}
   </nav>
 
-  {#each TRENDS as t (t.id)}
+  {#if !area}
+    <div class="ov">
+      {#each keys as a}
+        <section>
+          <h2><button type="button" onclick={() => go(a)}>{AREAS[a][0]}</button></h2>
+          <p class="sum">{AREAS[a][1]}</p>
+          <ul>{#each list(a) as t}<li><button type="button" onclick={() => openTrends({ trend: t.id })}>{t.title}</button><span class="st {t.stage}">{STAGES[t.stage]}</span></li>{/each}</ul>
+        </section>
+      {/each}
+    </div>
+  {:else}
+  <p class="lead">{AREAS[area][1]}</p>
+  {#each list(area) as t (t.id)}
     {@const s = stats.get(t.id)}
     <article id="tr-{t.id}">
       <div class="txt">
@@ -54,24 +72,36 @@
       </aside>
     </article>
   {/each}
+  <div class="pn">
+    {#if at > 0}<button type="button" onclick={() => go(keys[at - 1])}>← {AREAS[keys[at - 1]][0]}</button>{:else}<span></span>{/if}
+    {#if at < keys.length - 1}<button type="button" onclick={() => go(keys[at + 1])}>{AREAS[keys[at + 1]][0]} →</button>{/if}
+  </div>
   <p class="foot">「內建模型」的數字來自這個網站收錄的 {total} 個模型，包含同一模型的不同大小和量化版本，不代表整個市場的比例。</p>
+  {/if}
 </main>
 
 <style>
   .tp{display:flex;flex-direction:column;gap:32px;max-width:1100px;min-width:0;padding-bottom:40px}
   h1{white-space:normal;margin:0 0 6px;font-size:1.5rem;font-weight:600}
   header p{margin:0;color:var(--muted);line-height:1.7;max-width:46em}
-  nav{columns:2;column-gap:40px}
-  nav section{break-inside:avoid;padding-bottom:18px}
-  nav h2{font-size:var(--fs-ui)}
-  nav ul{margin:4px 0 0;padding:0;list-style:none}
-  nav li{padding:4px 0;line-height:1.5}
+  .ov{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 48px}
+  .ov section{border-top:1px solid var(--line);padding-top:16px}
+  .ov ul{margin:8px 0 0;padding:0;list-style:none}
+  .ov li{padding:4px 0;line-height:1.5}
+  .ov .st{margin-left:8px}
+  .sum,.lead{margin:2px 0 0;color:var(--muted);line-height:1.7}
+  .lead{margin:-12px 0 -8px}
+  .pn{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding-top:16px}
   button{all:unset;cursor:pointer;text-decoration:underline;text-decoration-color:var(--edge);text-underline-offset:3px}
   button:hover{text-decoration-color:currentColor}
   button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--r-sm)}
+  .tabs{display:flex;flex-wrap:wrap;gap:4px 22px;border-bottom:1px solid var(--line);scroll-margin-top:8px}
+  .tabs button{padding:8px 0;text-decoration:none;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+  .tabs button:hover{color:var(--fg)}
+  .tabs [aria-current]{color:var(--fg);font-weight:600;border-color:var(--accent)}
+  .tabs span{margin-left:5px;font-size:var(--fs-label);font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
   .st{font-size:var(--fs-label);color:var(--muted);white-space:nowrap}
   .st.spread{color:var(--ok)} .st.rising{color:var(--emb)} .st.early{color:var(--warn)}
-  nav .st{margin-left:8px}
   aside .st{font-weight:600}
   article{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px 40px;border-top:1px solid var(--line);padding-top:24px;scroll-margin-top:8px}
   h2{margin:0;font-size:1.25rem;font-weight:600;line-height:1.4}
@@ -92,6 +122,6 @@
   .lnk button{overflow-wrap:anywhere}
   .lnk a{color:inherit;text-decoration-color:var(--edge);text-underline-offset:3px}
   .foot{margin:0;color:var(--muted);font-size:var(--fs-label);line-height:1.7;border-top:1px solid var(--line);padding-top:14px}
-  @media (max-width:820px){ article{grid-template-columns:minmax(0,1fr)} nav{columns:1} }
-  @media (pointer:coarse){ .lnk p{gap:12px 16px} nav li{padding:8px 0} }
+  @media (max-width:820px){ article{grid-template-columns:minmax(0,1fr)} .ov{grid-template-columns:minmax(0,1fr)} }
+  @media (pointer:coarse){ .lnk p{gap:12px 16px} .ov li{padding:8px 0} .tabs button{padding:11px 0} }
 </style>

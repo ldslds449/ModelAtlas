@@ -4,7 +4,7 @@
   import { PRESETS } from "../lib/presets.js";
   import { TERMS } from "../lib/glossary.js";
   import { CORE_TERMS, LIBRARY, TOPICS } from "../lib/papers.js";
-  import { TRENDS, STAGES, UPDATED } from "../lib/trends.js";
+  import { TRENDS, AREAS, UPDATED } from "../lib/trends.js";
   import { COMPARISONS } from "../lib/comparisons.js";
   import { SECTIONS, CAT_COLOR } from "../lib/glossaryNav.js";
   import ModelPicker from "./ModelPicker.svelte";
@@ -103,9 +103,9 @@
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 20.5h17M4.5 16l5-5.5 4 3.5 6-8M15.5 6h4v4" /></svg>
         <h2 id="h-trends">最新趨勢</h2>
       </div>
-      <p class="lead">LLM 的結構、推論和訓練正在往哪裡走。每一則都附來源，也寫明還不確定的地方。整理於 {UPDATED}。</p>
+      <p class="lead">模型、結構、推論、訓練、agent 和安全，各自正在往哪裡走。每一則都附來源，也寫明還不確定的地方。整理於 {UPDATED}。</p>
       <ul class="lines">
-        {#each TRENDS.slice(0, 6) as t}<li><button type="button" onclick={() => openTrends({ trend: t.id })}><b>{t.title}</b><span>{STAGES[t.stage]}</span></button></li>{/each}
+        {#each Object.keys(AREAS).map(a => TRENDS.find(t => t.area === a)) as t}<li><button type="button" onclick={() => openTrends({ trend: t.id })}><b>{t.title}</b><span>{AREAS[t.area][0]}</span></button></li>{/each}
       </ul>
       <button type="button" class="btn sm all" onclick={() => openTrends({})}>看全部 {TRENDS.length} 則</button>
     </section>
