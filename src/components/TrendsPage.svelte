@@ -66,7 +66,7 @@
             {#each s.rows as r}<div class="bar"><span>{shortName(r.term)}</span><i><b style:width="{r.n / s.total * 100}%"></b></i><span class="n">{r.n} 個</span></div>{/each}
           </div>
         {/if}
-        <div class="lnk"><h3>相關術語</h3><p>{#each t.terms.map(i => TERM_BY_ID.get(i)) as x}<button type="button" onclick={() => openTerm(x.id)}>{shortName(x)}</button>{/each}</p></div>
+        {#if t.terms.length}<div class="lnk"><h3>相關術語</h3><p>{#each t.terms.map(i => TERM_BY_ID.get(i)) as x}<button type="button" onclick={() => openTerm(x.id)}>{shortName(x)}</button>{/each}</p></div>{/if}
         {#if t.papers.length}<div class="lnk"><h3>論文</h3><p>{#each t.papers.map(i => PAPER_BY_ID.get(i)) as x}<a href={paperUrl(x.id)} target="_blank" rel="noopener noreferrer">{x.name}</a>{/each}</p></div>{/if}
         {#if t.models.length}<div class="lnk"><h3>看計算圖</h3><p>{#each t.models.filter(m => PRESETS[m]) as m}<button type="button" onclick={() => loadPreset(m)}>{m.split("/")[1]}</button>{/each}</p></div>{/if}
       </aside>
