@@ -1,13 +1,14 @@
 <!--
   論文庫（?page=papers）：把論文整理成主題 → 分支，論文直接連到 arXiv。
     整理（預設）：全部主題的心智圖；topic=<id> 是一個主題的心智圖和分類。
-    清單：搜尋、篩選、排序、匯出。研究中的方法：RESEARCH 列出的術語，?term=<id> 是其中一個。
-  分類在 lib/paperMap.js，論文在 lib/papers.js，檢視狀態在 app.lib（寫進網址）。
+    清單：搜尋、標籤、篩選、排序、匯出。研究中的方法：RESEARCH 列出的術語，?term=<id> 是其中一個。
+  分類在 lib/paperMap.js，標籤在 lib/paperTags.js，論文在 lib/papers.js，檢視狀態在 app.lib（寫進網址）。
 -->
 <script>
   import { tick } from "svelte";
   import { app, openPapers, openGlossary, openTerm, openTrends, backToToc, writeLibUrl } from "../lib/app.svelte.js";
-  import { LIBRARY, LIB_BY_ID, PAPERS, TOPICS, METHODS, isResearch, papersOf, paperUrl, bibtex, TERM_BY_ID } from "../lib/papers.js";
+  import { LIBRARY, LIB_BY_ID, TOPICS, METHODS, isResearch, papersOf, paperUrl, bibtex, TERM_BY_ID } from "../lib/papers.js";
+  import { TAG_GROUPS, TAG_BY_ID } from "../lib/paperTags.js";
   import { TRENDS } from "../lib/trends.js";
   import { SECTIONS, groupsOf, shortName, searchGlossary } from "../lib/glossaryNav.js";
   import TermCard from "./TermCard.svelte";
@@ -15,6 +16,7 @@
   import MindMap from "./MindMap.svelte";
 
   let top = $state(), said = $state("");
+  let tagsOpen = $state(innerWidth > 620);
   const topicOf = id => TOPICS.find(t => t.id === id);
   const year = p => p.date.slice(0, 4), ym = p => p.date.slice(0, 7);
   // 沒有一句話定位的論文顯示原標題，去掉和名稱重複的部分
@@ -51,7 +53,7 @@
   const low = l => l.filter(Boolean).join(" \n").toLowerCase();
   const INDEX = new Map(LIBRARY.map(p => [p.id, [
     low([p.name, p.title, p.id]),
-    low([p.author, p.date, p.one, topicOf(p.topic)?.title, p.branch, ...p.refs.flatMap(t => [TERM_BY_ID.get(t).name, TERM_BY_ID.get(t).abbr])]),
+    low([p.author, p.date, p.one, topicOf(p.topic)?.title, p.branch, ...p.refs.flatMap(t => [TERM_BY_ID.get(t).name, TERM_BY_ID.get(t).abbr]), ...p.tags.flatMap(t => [TAG_BY_ID.get(t).name, TAG_BY_ID.get(t).also])]),
   ]]));
   const words = $derived(app.lib.q.trim().toLowerCase().split(/\s+/).filter(Boolean));
   function score(p) {
@@ -65,7 +67,13 @@
     }
     return s;
   }
-  const inFilter = (p, skipTopic = false) => (skipTopic || !app.lib.topic || p.topic === app.lib.topic) && (!app.lib.from || year(p) >= app.lib.from) && (!app.lib.to || year(p) <= app.lib.to) && (!app.lib.only || p.key);
+  // 標籤可以選好幾個，要全部符合；旁邊的數字是「再加這個標籤」會剩幾篇
+  const tags = $derived(app.lib.tag.split(",").filter(t => TAG_BY_ID.has(t)));
+  const toggleTag = id => app.lib.tag = (tags.includes(id) ? tags.filter(t => t !== id) : [...tags, id]).join(",");
+  const goTag = id => { show({ view: "list", tag: id }, false); tick().then(() => { if (top.getBoundingClientRect().top < 0) top.scrollIntoView({ block: "start" }); }); };
+  const tagCount = l => { const n = {}; for (const p of l) for (const t of p.tags) n[t] = (n[t] || 0) + 1; return n; };
+  const allTags = tagCount(LIBRARY);
+  const inFilter = (p, skipTopic = false) => (skipTopic || !app.lib.topic || p.topic === app.lib.topic) && (!app.lib.from || year(p) >= app.lib.from) && (!app.lib.to || year(p) <= app.lib.to) && (!app.lib.only || p.key) && tags.every(t => p.tags.includes(t));
   const matched = $derived(LIBRARY.filter(p => inFilter(p, true)).map(p => ({ p, s: words.length ? score(p) : 0 })).filter(r => r.s >= 0));
   const counts = $derived(Object.fromEntries(TOPICS.map(t => [t.id, matched.filter(r => r.p.topic === t.id).length])));
   const ranked = $derived(app.lib.sort === "rel" && words.length > 0);
@@ -75,6 +83,7 @@
     if (ranked) l.sort((a, b) => b.s - a.s);
     return l.map(r => r.p);
   });
+  const rowTags = $derived(tagCount(rows));
   const groups = $derived.by(() => {
     if (ranked) return [["", rows]];
     if (app.lib.group === "topic") return TOPICS.map(t => [t.title, rows.filter(p => p.topic === t.id)]).filter(([, l]) => l.length);
@@ -83,8 +92,8 @@
   });
   const methods = $derived(words.length ? searchGlossary(app.lib.q, METHODS).filter(r => r.kind === "term").map(r => r.item) : METHODS);
   const cats = $derived(SECTIONS.flatMap(s => s.cats).map(c => [c, groupsOf(c, methods).flatMap(([, l]) => l)]).filter(([, l]) => l.length));
-  const dirty = $derived(!!(app.lib.q || app.lib.topic || app.lib.from || app.lib.to || app.lib.only));
-  const clear = () => Object.assign(app.lib, { q: "", topic: "", from: "", to: "", only: "", sort: "new" });
+  const dirty = $derived(!!(app.lib.q || app.lib.topic || app.lib.from || app.lib.to || app.lib.only || tags.length));
+  const clear = () => Object.assign(app.lib, { q: "", topic: "", tag: "", from: "", to: "", only: "", sort: "new" });
   // 在「整理」輸入搜尋字會切到清單、找全部主題；開始搜尋時改用相關度排序，清空就回到新到舊
   function onSearch(e) {
     const had = !!app.lib.q.trim(), q = e.currentTarget.value;
@@ -111,8 +120,11 @@
     <section><h2>相關趨勢</h2><p class="tl">{#each inTrends as t}<button type="button" class="lk" onclick={() => openTrends({ trend: t.id })}>{t.title}</button>{/each}</p></section>
   {/if}
 {/snippet}
-{#snippet row(p)}
-  <li id="p-{p.id}" class:mark={p === mark}><a class="r" href={paperUrl(p.id)} target="_blank" rel="noopener noreferrer"><span class="yr">{ym(p)}</span><span class="nm" class:key={p.key}>{p.name}</span><span class="d">{p.one || rest(p)}</span></a></li>
+{#snippet tagPicker(count, on, pick)}
+  <div class="tags">{#each TAG_GROUPS.map(g => ({ ...g, tags: g.tags.filter(t => count[t.id] || on?.includes(t.id)) })).filter(g => g.tags.length) as g}<div class="tg" role="group" aria-label="標籤：{g.title}"><span class="gl">{g.title}</span>{#each g.tags as t (t.id)}<button type="button" class="tag" aria-pressed={on ? on.includes(t.id) : undefined} onclick={() => pick(t.id)}>{t.name}<span>{count[t.id] || 0}</span></button>{/each}</div>{/each}</div>
+{/snippet}
+{#snippet row(p, tagged = false)}
+  <li id="p-{p.id}" class:mark={p === mark}><a class="r" href={paperUrl(p.id)} target="_blank" rel="noopener noreferrer"><span class="yr">{ym(p)}</span><span class="nm" class:key={p.key}>{p.name}</span><span class="d">{p.one || rest(p)}</span></a>{#if tagged && p.tags.length}<p class="pt">{#each p.tags as t}<button type="button" aria-pressed={tags.includes(t)} onclick={() => toggleTag(t)}>{TAG_BY_ID.get(t).name}</button>{/each}</p>{/if}</li>
 {/snippet}
 
 <main class="pp" bind:this={top}>
@@ -133,7 +145,7 @@
     </header>
     <search class="bar">
       <div class="line">
-        <input class="input q" type="search" value={app.lib.q} oninput={onSearch} placeholder="搜尋標題、第一作者、術語或 arXiv id" aria-label="搜尋論文" />
+        <input class="input q" type="search" value={app.lib.q} oninput={onSearch} placeholder="搜尋標題、第一作者、術語、標籤或 arXiv id" aria-label="搜尋論文" />
         <div class="seg" role="group" aria-label="檢視方式">
           <button type="button" aria-pressed={view === "map"} onclick={() => show({ view: "map" }, false)}>整理</button>
           <button type="button" aria-pressed={view === "list"} onclick={() => show({ view: "list" })}>清單</button>
@@ -147,8 +159,12 @@
           <label>到 <select class="input" bind:value={app.lib.to} aria-label="到哪一年"><option value="">現在</option>{#each YEARS as y}<option>{y}</option>{/each}</select></label>
           <label>排序 <select class="input" bind:value={app.lib.sort}><option value="new">新到舊</option><option value="old">舊到新</option><option value="rel" disabled={!words.length}>相關度</option></select></label>
           <label>分組 <select class="input" bind:value={app.lib.group} disabled={ranked} title={ranked ? "依相關度排序時不分組" : undefined}><option value="year">年份</option><option value="topic">主題</option><option value="none">不分組</option></select></label>
-          <label class="ck"><input type="checkbox" checked={!!app.lib.only} onchange={e => app.lib.only = e.currentTarget.checked ? "key" : ""} />只看重點論文（{PAPERS.length}）</label>
+          <label class="ck"><input type="checkbox" checked={!!app.lib.only} onchange={e => app.lib.only = e.currentTarget.checked ? "key" : ""} />只看重點論文（{LIBRARY.filter(p => p.key).length}）</label>
         </div>
+        <details class="tagbox" bind:open={tagsOpen}>
+          <summary>標籤{#if tags.length}：{tags.map(t => TAG_BY_ID.get(t).name).join(" ＋ ")}{/if}</summary>
+          {@render tagPicker(rowTags, tags, toggleTag)}
+        </details>
       {/if}
     </search>
 
@@ -182,6 +198,11 @@
     {:else if view === "map"}
       <MindMap root="LLM 論文" nodes={overview} label="全部主題的心智圖" />
       <section>
+        <h2>用標籤找</h2>
+        <p class="desc">標籤會跨主題。點了之後還可以再加其他標籤縮小範圍。</p>
+        {@render tagPicker(allTags, null, goTag)}
+      </section>
+      <section>
         <h2>每個主題在解決什麼</h2>
         <ul class="topics">
           {#each TOPICS as t}<li><button type="button" onclick={() => goTopic(t.id)}><b>{t.title}</b><span class="yr">{size(t)} 篇</span><span class="d">{t.sum}</span></button></li>{/each}
@@ -211,7 +232,7 @@
         {/if}
       </div>
       {#each groups as [g, l] (g)}
-        {#if l.length}<section>{#if g}<h3>{g}<span>{l.length}</span></h3>{/if}<ul class="rows">{#each l as p (p.id)}{@render row(p)}{/each}</ul></section>{/if}
+        {#if l.length}<section>{#if g}<h3>{g}<span>{l.length}</span></h3>{/if}<ul class="rows">{#each l as p (p.id)}{@render row(p, true)}{/each}</ul></section>{/if}
       {/each}
       {#if words.length}
         <p class="empty">{rows.length ? "還要找別的？" : `沒有符合「${app.lib.q}」的論文。`}<button type="button" class="lk" onclick={() => { app.gq = app.lib.q; openGlossary({}); }}>到術語百科搜尋</button>
@@ -239,6 +260,19 @@
   .line select{color:var(--fg);font-size:var(--fs-label);padding:5px 8px;max-width:15em}
   .ck{cursor:pointer}
   .ck input{accent-color:var(--accent);margin:0}
+  .tagbox summary{cursor:pointer;font-size:var(--fs-label);color:var(--muted);width:fit-content}
+  .tagbox[open] summary{margin-bottom:8px}
+  .tags{display:flex;flex-direction:column;gap:8px}
+  .tg{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .gl{flex:0 0 3em;font-size:var(--fs-label);color:var(--muted)}
+  .tag{font:inherit;font-size:var(--fs-label);line-height:1.4;cursor:pointer;border:1px solid var(--line);background:none;color:var(--fg);border-radius:var(--r-sm);padding:3px 8px}
+  .tag span{margin-left:5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .tag:hover{border-color:var(--edge)}
+  .tag[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)} .tag[aria-pressed="true"] span{color:inherit}
+  .pt{display:flex;flex-wrap:wrap;gap:2px 12px;margin:-4px 0 0;padding:0 4px 8px calc(4.6em * .93 + 23px)}
+  .pt button{all:unset;cursor:pointer;font-size:var(--fs-label);color:var(--muted)}
+  .pt button:hover{color:var(--fg);text-decoration:underline;text-underline-offset:3px} .pt [aria-pressed="true"]{color:var(--fg);font-weight:600}
+  .tag:focus-visible,.pt button:focus-visible,.tagbox summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--r-sm)}
   .tools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:var(--fs-label);color:var(--muted);border-top:1px solid var(--line);padding-top:12px;margin-bottom:-6px}
   .sp{flex:1}
   .said{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:20;pointer-events:none}
@@ -289,7 +323,8 @@
     .d{grid-column:2}
     .topics button{grid-template-columns:minmax(0,1fr) auto} .topics .d{grid-column:1/-1}
     .card{padding:14px}
+    .gl{flex-basis:100%}
     .line label{flex:1 1 calc(50% - 14px)} .line select{flex:1;min-width:0;max-width:none}
   }
-  @media (pointer:coarse){ .tabs{gap:14px 18px} .tm{gap:12px 14px} .ck input{width:20px;height:20px} }
+  @media (pointer:coarse){ .tabs{gap:14px 18px} .tm{gap:12px 14px} .tag{padding:8px 11px} .pt{gap:10px 16px} .ck input{width:20px;height:20px} }
 </style>

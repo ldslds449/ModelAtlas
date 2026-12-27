@@ -16,7 +16,7 @@ const store = (k, v) => { try { if (v == null) localStorage.removeItem(k); else 
 const read = k => { try { return localStorage.getItem(k); } catch (_) { return null; } };
 
 /** 論文庫的預設：view = map（整理：心智圖和分類；topic 是打開的主題）| list（清單，topic 是篩選）| methods（研究中的方法）；only = key 只看重點論文 */
-const LIB0 = { q: "", topic: "", from: "", to: "", sort: "new", group: "year", only: "", view: "map" };
+const LIB0 = { q: "", topic: "", tag: "", from: "", to: "", sort: "new", group: "year", only: "", view: "map" };
 class App {
   id = $state("");
   cfg = $state.raw(null);

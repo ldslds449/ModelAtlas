@@ -3,12 +3,12 @@
  *
  *   node tools/paper-meta.mjs          只補還沒有的
  *   node tools/paper-meta.mjs --all    全部重新取得
- * 要抓哪些：papers.js 的 P("id", …) 和 EXTRA，以及 glossary.js 裡引用的 arXiv 連結。
+ * 要抓哪些：papers.js 的 P("id", …)、N("id", …) 和 EXTRA，以及 glossary.js 裡引用的 arXiv 連結。
  */
 import fs from "node:fs";
 const at = f => new URL(`../src/lib/${f}`, import.meta.url);
 const read = f => fs.readFileSync(at(f), "utf8");
-const ids = new Set([...read("papers.js").matchAll(/\bP\("(\d{4}\.\d{4,5})"/g)].map(m => m[1]));
+const ids = new Set([...read("papers.js").matchAll(/\b[PN]\("(\d{4}\.\d{4,5})"/g)].map(m => m[1]));
 for (const m of (read("papers.js").match(/const EXTRA = \{[\s\S]*?\};/) || [""])[0].matchAll(/\d{4}\.\d{4,5}/g)) ids.add(m[0]);
 for (const m of read("glossary.js").matchAll(/arxiv\.org\/(?:abs|pdf|html)\/(\d{4}\.\d{4,5})/g)) ids.add(m[1]);
 const keep = o => Object.fromEntries(Object.entries(o).filter(([id]) => ids.has(id)));

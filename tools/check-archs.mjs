@@ -29,6 +29,7 @@ import { validateGraph } from "../src/lib/graph/ir.js";
 import { quantInfo, logicalize } from "../src/lib/quant.js";
 import { TERMS, TERM_BY_ID } from "../src/lib/glossary.js";
 import { COMPARISONS } from "../src/lib/comparisons.js";
+import { TAGS, TAG_GROUPS, deadRules } from "../src/lib/paperTags.js";
 import { PAPERS, PAPER_BY_ID, LIBRARY, LIB_BY_ID, TOPICS, RESEARCH } from "../src/lib/papers.js";
 import { TRENDS, STAGES } from "../src/lib/trends.js";
 import { lintText, termTexts, plainWarnings } from "./glossary-style.mjs";
@@ -172,6 +173,11 @@ function checkReading() {
   for (const id of new Set(placed)) { if (!LIB_BY_ID.has(id)) bad.push(`paperMap.js：沒有論文 ${id}`); if (placed.filter(x => x === id).length > 1) bad.push(`paperMap.js：論文 ${id} 放了兩次`); }
   for (const p of LIBRARY) if (!p.topic) bad.push(`論文 ${p.id} ${p.name}：還沒分類，加進 paperMap.js 的某個分支`);
   for (const t of TOPICS) lint(`論文主題 ${t.id}`, [t.title, t.sum, ...t.branches.flatMap(b => [b.title, b.desc])]);
+  // 標籤：id 不重複、規則都指得到論文、每個標籤至少三篇才值得留
+  if (new Set(TAGS.map(t => t.id)).size !== TAGS.length) bad.push("paperTags.js：有重複的標籤 id");
+  for (const r of deadRules(LIBRARY)) bad.push(`paperTags.js 的規則沒有指到任何論文：${r}`);
+  for (const t of TAGS) if (LIBRARY.filter(p => p.tags.includes(t.id)).length < 3) bad.push(`標籤 ${t.name}：不到三篇`);
+  lint("論文標籤", [...TAG_GROUPS.map(g => g.title), ...TAGS.map(t => t.name)]);
   for (const t of TRENDS) {
     if (!stage.has(t.stage)) bad.push(`趨勢 ${t.id}：沒有階段 ${t.stage}`);
     if (!t.sources.length) bad.push(`趨勢 ${t.id}：沒有來源`);
@@ -181,7 +187,7 @@ function checkReading() {
     lint(`趨勢 ${t.id}`, [t.title, t.one, t.why, t.now, t.open]);
   }
   if (bad.length) { console.log(`${C.bad("✗")} 論文庫、最新趨勢`); for (const b of bad) console.log("    " + C.bad("✗ " + b)); failed++; }
-  else console.log(`${C.ok("✓")} 論文 ${LIBRARY.length} 篇（${PAPERS.length} 篇重點）、趨勢 ${TRENDS.length} 則`);
+  else console.log(`${C.ok("✓")} 論文 ${LIBRARY.length} 篇（${PAPERS.filter(p => p.key).length} 篇重點）、趨勢 ${TRENDS.length} 則`);
 }
 // 術語：每一筆都要有「為什麼需要它」「優缺點」「用途」，有 diagram 的要真的有註冊，用詞照 tools/glossary-style.mjs
 function checkGlossary() {

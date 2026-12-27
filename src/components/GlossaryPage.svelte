@@ -144,7 +144,8 @@
       {#if notesFor(term.id).length}
         <div class="also">
           <span>相關論文：</span>
-          {#each notesFor(term.id) as p}<a class="btn sm" href={paperUrl(p.id)} target="_blank" rel="noopener noreferrer" title={p.title}>{p.name}（{p.date.slice(0, 4)}）</a>{/each}
+          {#each notesFor(term.id).toSorted((a, b) => b.key - a.key || b.date.localeCompare(a.date)).slice(0, 8) as p}<a class="btn sm" href={paperUrl(p.id)} target="_blank" rel="noopener noreferrer" title={p.title}>{p.name}（{p.date.slice(0, 4)}）</a>{/each}
+          {#if notesFor(term.id).length > 8}<button type="button" class="link" onclick={() => openPapers({}, { view: "list", q: shortName(term), sort: "rel" })}>在論文庫找更多</button>{/if}
         </div>
       {/if}
       <div class="pn">
