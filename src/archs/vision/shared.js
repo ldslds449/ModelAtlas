@@ -9,6 +9,7 @@ LM_PREFIX.gemma4_unified = "model.language_model.";
 LM_PREFIX.mllama = "model.language_model.";
 LM_PREFIX.mistral_large4 = "model.language_model.";
 LM_PREFIX.glm5_next = "model.language_model.";
+LM_PREFIX.glm_loop = "model.language_model.";
 LM_PREFIX.kimi_k31 = "language_model.model.";
 LM_PREFIX.kimi_k3 = "language_model.model.";
 LM_PREFIX.kimi_k25 = "language_model.model.";

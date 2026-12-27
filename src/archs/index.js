@@ -8,6 +8,7 @@
  *     build(s) → 圖（src/lib/graph/ir.js 的節點）
  *     kv?(s) → {perTok, full, ...}               KV cache（bf16、每 token 的 bytes）
  *     keyPoints?(s, {kv, graph, total, active, moe}) → {infer: [], train: []}   重點整理（推論 / 訓練），每點用 k(子分類, 文字)，子分類見 lib/keypointTopics.js
+ *     runs?(s, 權重名稱) → 每產生 1 個 token 這個權重用幾次（預設 1；有 s.loop 時核心層是輪數），用在計算量
  *     layers?(s) → 每層類型條（預設由 src/lib/layers.js 從 s.layerTypes / s.ffnTypes 產生）
  *     sections?(s, helpers) → [[標題, [[k, v], ...]], ...]   架構細節（不給就用通用的）
  *   }
@@ -41,6 +42,9 @@ import ergo from "./ergo.js";
 import nemochonk from "./nemochonk.js";
 import olmicro from "./olmicro.js";
 import zaya from "./zaya.js";
+import glmLoop from "./glmLoop.js";
+import dory2 from "./dory2.js";
+import sageNcp from "./sageNcp.js";
 import renamedDecoder from "./renamedDecoder.js";
 import draft from "./draft.js";
 import draftReference from "./draftReference.js";
@@ -48,7 +52,7 @@ import { mistralWeights } from "./mistralWeights.js";
 import { renamePaths, op } from "../lib/graph/ir.js";
 import { jointSchemaHead } from "../lib/graph/blocks.js";
 
-export const ARCHS = [draft, qwen4, qwenHybrid, gpt2, bert, lfm, nemotron, deepseek4, hyv4, gemma4, t5, classicDecoder, step, mimo, kdaHybrid, ling, youtu, ernie55, longcat, minimax, inkling, ergo, draftReference, nemochonk, olmicro, zaya, renamedDecoder, decoder];
+export const ARCHS = [draft, qwen4, qwenHybrid, gpt2, bert, lfm, nemotron, deepseek4, hyv4, gemma4, t5, classicDecoder, step, mimo, kdaHybrid, ling, youtu, ernie55, longcat, minimax, inkling, ergo, draftReference, nemochonk, olmicro, zaya, glmLoop, dory2, sageNcp, renamedDecoder, decoder];
 export const archOf = s => ARCHS.find(a => a.id === s.family) || decoder;
 
 /** 量化方法的簡稱（術語「這個模型用到」用）：gptq、awq、nf4、fp4、int8（bitsandbytes）、fp8、mxfp4、compressed-tensors…；沒有量化是 null */

@@ -3,7 +3,7 @@ import { attnGrp, gatedMlp, lin, mlp2, normGrp } from "../../lib/graph/blocks.js
 
 export default {
   id: "hybrid-vision",
-  match: (vc, cfg) => ["glm5_next_vision", "glm_ocr_vision"].includes(vc.model_type) || ["kimi_k25", "kimi_k3", "kimi_k31"].includes(cfg.model_type),
+  match: (vc, cfg) => ["glm5_next_vision", "glm_loop_vision", "glm_ocr_vision"].includes(vc.model_type) || ["kimi_k25", "kimi_k3", "kimi_k31"].includes(cfg.model_type),
   spec(c, cfg) {
     const k25 = cfg.model_type === "kimi_k25", kimi = k25 || ["kimi_k3", "kimi_k31"].includes(cfg.model_type), H = c.vt_hidden_size ?? c.hidden_size;
     const nh = c.vt_num_attention_heads ?? c.num_heads;

@@ -15,6 +15,13 @@ const kb = b => fmtBytes(b);
 /** KV cache（bf16、每 token 的 bytes），由架構檔的 kv() 提供；encoder（BERT）沒有 */
 export function kvInfo(s){ const A=archOf(s); return A.kv ? A.kv(s) : null; }
 
+/** 每產生 1 個 token，這個權重平均會用幾次：循環模型的核心層跑好幾輪；架構檔可以用 runs(s, 名稱) 自己寫（Sage-NCP 的 predictor 每 4 個 token 才跑一次） */
+function runsOf(A, s, name) {
+  if (A.runs) return A.runs(s, name);
+  const m = s.loop && !/visual|vision/.test(name) && /(?:^|\.)layers\.(\d+)\./.exec(name);
+  return m && +m[1] >= s.loop.core_start && +m[1] < s.loop.core_end ? s.loop.num_passes : 1;
+}
+
 /**
  * 回傳 {infer: {sub, text}[], train: {sub, text}[]}
  * tensors：和摘要卡同一份權重清單（有實際 header 時用實際的），讓兩邊的參數量、啟用參數一致；沒給就用模板推算
@@ -30,7 +37,8 @@ export function keyPoints(s, graph, cfg = null, tensors = null){
   const P = Array.isArray(r) ? { infer: [...r], train: [] } : { infer: [...(r.infer || [])], train: [...(r.train || [])] };
 
   // 推論：計算量、權重記憶體
-  const gf = (2 * active / 1e9).toFixed(active > 5e9 ? 0 : active > 5e8 ? 1 : 2);
+  const gflops = n => (2 * n / 1e9).toFixed(n > 5e9 ? 0 : n > 5e8 ? 1 : 2), gf = gflops(active);
+  const computed = active + list.reduce((a, t) => a + (runsOf(A, s, t.name) - 1) * prod(t.shape) * (s.moe && /\.experts\./.test(t.name) ? s.moe.k / s.moe.E : 1), 0);
   if (s.joint) {
     const j = s.joint;
     P.infer.unshift(k("use", `不生成文字：LM Head 換成 Joint Schema Head（width ${j.width}，${j.routing_layers} 層 Evidence Routing + ${j.layers} 層 Field Decoder），一次 forward 替每一題的每個選項打分數，同一題的選項做 softmax 得到機率。`),
@@ -44,7 +52,7 @@ export function keyPoints(s, graph, cfg = null, tensors = null){
     P.train.unshift(k("obj", "Readout 輸出答案代碼的 logit，訓練目標應是正確代碼的 cross-entropy（model card 沒寫訓練細節）。"));
   } else P.infer.unshift(k("cost", s.family === "bert" ? `每個輸入 token 約 2 × ${fmtP(active)} ≈ ${gf} GFLOPs，另加 attention 兩兩比對的計算（和長度平方成正比）。`
     : s.canvas ? `一次 forward 同時處理 ${s.canvas} 個 token，每個約 2 × ${fmtP(active)} ≈ ${gf} GFLOPs；要重複好幾個去噪步驟才定案，每個輸出 token 的計算量是這個數字乘上步數。`
-    : `每產生 1 個 token 約 2 × ${fmtP(active)} ≈ ${gf} GFLOPs${ms ? "（只算啟用的 expert）" : ""}，另加 attention 對前文的計算（隨 context 變長）。`));
+    : `每產生 1 個 token 約 2 × ${fmtP(computed)} ≈ ${gflops(computed)} GFLOPs${ms ? "（只算啟用的 expert）" : ""}${s.loop ? `，循環的層以跑滿 ${s.loop.num_passes} 輪計算` : ""}，另加 attention 對前文的計算（隨 context 變長）。`));
   const q = quantInfo(cfg), sp = splitQuantizable(list, q);
   const int4 = SCHEMES.find(x => x.id === "int4");
   P.infer.push(k("mem", q ? `權重以 ${q.label} 存放約 ${kb(sp.qBytes + sp.rest * 2)}（BF16 是 ${kb(total * 2)}）。`

@@ -48,13 +48,13 @@ export function quantInfo(cfg) {
     q.bpw = four ? 4 + (qc.bnb_4bit_use_double_quant ? 8 / 64 + 32 / (64 * 256) : 32 / 64) : 8;
     q.rows.push(["方法", "bitsandbytes"], ["權重", four ? `${t}（4-bit，每 64 個一組 absmax）` : "INT8（每列一個 scale，離群值用 FP16）"],
       four && ["計算 dtype", qc.bnb_4bit_compute_dtype || "float32"]);
-  } else if (m === "fp8") {
-    const b = qc.weight_block_size;
-    q.bits = 8; q.short = "FP8";
-    q.label = `FP8 ${String(qc.fmt || "e4m3").toUpperCase()}${b ? ` · block ${b.join("×")}` : " · per-tensor"}`;
+  } else if (m === "fp8" || m === "mxfp8") {   // mxfp8（GLM-5.4）：同樣是 weight_scale_inv，只是每 1×32 個權重共用一個 E8M0 scale
+    const b = qc.weight_block_size, mx = m === "mxfp8";
+    q.bits = 8; q.short = mx ? "MXFP8" : "FP8";
+    q.label = `${mx ? "MXFP8" : "FP8"} ${String(qc.fmt || "e4m3").toUpperCase()}${b ? ` · block ${b.join("×")}` : " · per-tensor"}`;
     q.bpw = 8 + (b ? (qc.scale_fmt === "ue8m0" ? 8 : 32) / (b[0] * b[1]) : 0);
     if (["fp4", "mxfp4"].includes(qc.expert_dtype)) q.expertBpw = 4 + 8 / 32;
-    q.rows.push(["方法", "FP8"], ["格式", String(qc.fmt || "e4m3").toUpperCase()], ["scale", b ? `每 ${b.join("×")} 一個` : "每個 tensor 一個"],
+    q.rows.push(["方法", mx ? "MXFP8（OCP microscaling）" : "FP8"], ["格式", String(qc.fmt || "e4m3").toUpperCase()], ["scale", b ? `每 ${b.join("×")} 一個` : "每個 tensor 一個"],
       q.expertBpw && ["Routed experts", "FP4 E2M1 · block 32"],
       ["activation", qc.activation_scheme === "static" ? "static FP8" : "dynamic FP8"]);
   } else if (m === "mxfp4") {

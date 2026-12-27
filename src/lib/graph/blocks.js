@@ -265,9 +265,10 @@ export function lmHead(s, x, { path = "lm_head.weight", note = "" } = {}) {
  *   makeLayer(type, start, count, path)  畫 count 個連續、同種類的層；path 是權重名稱裡的層號（"{i}" 或實際數字）
  *   special     不能合併、要單獨畫的層（例如只有某一層才有額外結構）
  *   prefix      權重名稱裡層的前綴，例如 "model.layers"
+ *   offset      types 只是整個模型的一段時，第一層的層號（循環模型的前段 / 核心 / 後段分開畫）
  * 如果種類有週期（例如 3 GDN + 1 Attention），完整週期合併成「Layer Block × n」。
  */
-export function layerStack(types, makeLayer, { special = new Set(), prefix = "model.layers", x = null } = {}) {
+export function layerStack(types, makeLayer, { special = new Set(), prefix = "model.layers", x = null, offset = 0 } = {}) {
   const Ln = types.length;
   // 週期：先找整串都重複的；找不到時允許前面最多 4 層不規則（例如前兩層的結構不同），
   // 但後面那段要是真的交錯（週期 ≥ 2）；後面全部同一種時照原本的方式畫成一列「× n」
@@ -282,9 +283,9 @@ export function layerStack(types, makeLayer, { special = new Set(), prefix = "mo
     return rs;
   };
   // 層號：單層直接寫數字；多層用 {i}，起點不是 0 時寫成 {L起點+i}（expectedTensors 會算成起點 + i）
-  const draw = r => makeLayer(r.type, r.start, r.count, r.count > 1 ? (r.start ? `{L${r.start}+i}` : "{i}") : String(r.start));
-  const drawRel = r => makeLayer(r.type, r.start, r.count, r.count > 1 ? "{i}" : String(r.start));   // Layer Block 裡：之後由 fixIdx 換算
-  if (P === 1 && !A && !special.size) return [makeLayer(types[0], 0, Ln, "{i}")];
+  const draw = r => { const at = r.start + offset; return makeLayer(r.type, at, r.count, r.count > 1 ? (at ? `{L${at}+i}` : "{i}") : String(at)); };
+  const drawRel = r => makeLayer(r.type, r.start + offset, r.count, r.count > 1 ? "{i}" : String(r.start));   // Layer Block 裡：之後由 fixIdx 換算
+  if (P === 1 && !A && !special.size) return [makeLayer(types[0], offset, Ln, offset ? `{L${offset}+i}` : "{i}")];
   if (!P) return runsOf(0, Ln).map(draw);
   const out = runsOf(0, A).map(draw);
   let i = A;
@@ -295,7 +296,7 @@ export function layerStack(types, makeLayer, { special = new Set(), prefix = "mo
     let n = 0; while (i + n * P < Ln && plain(i + n * P)) n++;
     if (n === 1) out.push(...runsOf(i, i + P).map(draw));
     else out.push(grp("Layer Block", { kind: "layer", repeat: n, rvar: "blk", per: P, shape: x,
-      sub: `第 ${i + 1}～${i + n * P} 層 · 每組 ${P} 層` }, runsOf(i, i + P).map(drawRel).map(fixIdx(P, i, prefix))));
+      sub: `第 ${offset + i + 1}～${offset + i + n * P} 層 · 每組 ${P} 層` }, runsOf(i, i + P).map(drawRel).map(fixIdx(P, i + offset, prefix))));
     i += n * P;
   }
   return out;
