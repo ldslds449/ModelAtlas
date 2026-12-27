@@ -327,8 +327,8 @@ export const TRADEOFFS = {
   },
   mtp: {
     vs: "只預測下一個 token",
-    pros: ["推論時當 speculative decoding 的草稿，接受率高時速度快很多", "訓練時多一個目標，表示更有前瞻性"],
-    cons: ["多一個模組的參數和訓練計算", "草稿被拒絕時白算；batch 很大時加速有限"],
+    pros: ["模型自帶草稿器，和主模型一起訓練，接受率高（DeepSeek-V3 是 85%–90%）", "共用 embedding 和 LM head，多出來的參數很少", "訓練時多一個目標，推論時不想用可以直接丟掉"],
+    cons: ["訓練時多算一個 block 和一次 LM head", "猜得越遠接受率越低，模組加多了收益遞減", "草稿被拒絕時白算；batch 很大、GPU 已經滿載時加速有限"],
   },
   quant: {
     vs: "BF16 權重",

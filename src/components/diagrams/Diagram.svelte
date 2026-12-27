@@ -80,9 +80,10 @@
   import MoeTech from "./MoeTech.svelte";
   import FfnTech from "./FfnTech.svelte";
   import Dtypes from "./Dtypes.svelte";
+  import Mtp from "./Mtp.svelte";
   import ResidualTech from "./ResidualTech.svelte";
   import AttnMore from "./AttnMore.svelte";
-  const MAP = { "fp64-bits": Dtypes, "tf32-bits": Dtypes, "fp8-ranges": Dtypes, "fp6-values": Dtypes, "e8m0-steps": Dtypes, "mx-family": Dtypes, "bfp-share": Dtypes, "posit-regime": Dtypes, "int-widths": Dtypes, "ternary-pack": Dtypes, "ggml-lowbit": Dtypes, "ggml-block": Dtypes, "cmp-ggml-types": Dtypes, "cmp-block-formats": Dtypes, "cmp-gguf-presets": Dtypes,
+  const MAP = { "mtp-chain": Mtp, "cmp-mtp-types": Mtp, "fp64-bits": Dtypes, "tf32-bits": Dtypes, "fp8-ranges": Dtypes, "fp6-values": Dtypes, "e8m0-steps": Dtypes, "mx-family": Dtypes, "bfp-share": Dtypes, "posit-regime": Dtypes, "int-widths": Dtypes, "ternary-pack": Dtypes, "ggml-lowbit": Dtypes, "ggml-block": Dtypes, "cmp-ggml-types": Dtypes, "cmp-block-formats": Dtypes, "cmp-gguf-presets": Dtypes,
     "ffn-flow": FfnTech, "ffn-params": FfnTech, "act-curves": FfnTech, "act-why": FfnTech, "relu2": FfnTech, "parallel-block": FfnTech, "ffn-memory": FfnTech, "memory-layer": FfnTech, "kan": FfnTech, "cmp-ffn-types": FfnTech,
     "hyper-conn": ResidualTech, "attnres": ResidualTech, "attnres-block": ResidualTech, "denseformer": ResidualTech, "value-residual": ResidualTech, "residual-scaling": ResidualTech, "stochastic-depth": ResidualTech, "highway": ResidualTech, "laurel": ResidualTech, "cmp-residual-types": ResidualTech,
     "selective-attn": AttnMore, "mta": AttnMore, "linformer": AttnMore, "performer": AttnMore, "reformer": AttnMore, "hyena": AttnMore, "log-linear": AttnMore, "infini-attn": AttnMore, "ttt-state": AttnMore, "titans": AttnMore,

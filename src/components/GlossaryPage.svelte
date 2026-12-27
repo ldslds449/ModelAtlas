@@ -26,7 +26,7 @@
   // 類別預設收合，選中的術語所在的類別自動打開
   let openCats = $state(new Set());
   $effect(() => { if (term && !openCats.has(term.cat)) openCats = new Set([...openCats, term.cat]); });
-  // 百科首頁的卡片：每類先列 CHIPS 個，按「還有 N 個」在原地展開
+  // 百科首頁的卡片：每類先列 CHIPS 個，按「還有 N 個」在原地展開，有小分組的類別會依小分組列出
   const CHIPS = 10;
   let moreCats = $state(new Set());
   const toggleMore = c => { const s = new Set(moreCats); s.has(c) ? s.delete(c) : s.add(c); moreCats = s; };
@@ -61,6 +61,9 @@
 </script>
 
 <svelte:window onkeydown={globalKey} />
+
+{#snippet chip(t)}<button type="button" class="chip" class:used={applies(t, app.spec)} title={t.summary} onclick={() => openGlossary({ term: t.id })}>{shortName(t)}</button>{/snippet}
+{#snippet more(c, n)}<button type="button" class="chip more" aria-expanded={moreCats.has(c)} onclick={() => toggleMore(c)}>{moreCats.has(c) ? "收合" : `還有 ${n - CHIPS} 個`}</button>{/snippet}
 
 <div class="gp" class:has>
   <aside class="nav" aria-label="術語目錄">
@@ -154,14 +157,22 @@
           <h2>{s.title}<span>{s.desc}</span></h2>
           <div class="cats">
             {#each s.cats.filter(c => count(c)) as c}
-              {@const ts = list.filter(t => t.cat === c)}
+              {@const gs = groupsOf(c, list)}
+              {@const ts = gs.flatMap(([, l]) => l)}
               {@const all = moreCats.has(c)}
               <div class="cc" style:--cc="var(--{CAT_COLOR[c]})">
-                <button type="button" class="ct" onclick={() => { openCats = new Set([...openCats, c]); openGlossary({ term: groupsOf(c, list)[0][1][0].id }); }}><i class="sw"></i>{c}<span class="n">{ts.length}</span></button>
-                <div class="chips">
-                  {#each all ? ts : ts.slice(0, CHIPS) as t (t.id)}<button type="button" class="chip" class:used={applies(t, app.spec)} title={t.summary} onclick={() => openGlossary({ term: t.id })}>{shortName(t)}</button>{/each}
-                  {#if ts.length > CHIPS}<button type="button" class="chip more" aria-expanded={all} onclick={() => toggleMore(c)}>{all ? "收合" : `還有 ${ts.length - CHIPS} 個`}</button>{/if}
-                </div>
+                <button type="button" class="ct" onclick={() => { openCats = new Set([...openCats, c]); openGlossary({ term: ts[0].id }); }}><i class="sw"></i>{c}<span class="n">{ts.length}</span></button>
+                {#if all && gs.length > 1}
+                  {#each gs as [g, l]}
+                    <div class="grp"><div class="gh">{g}<span>{l.length}</span></div><div class="chips">{#each l as t (t.id)}{@render chip(t)}{/each}</div></div>
+                  {/each}
+                  <div class="chips">{@render more(c, ts.length)}</div>
+                {:else}
+                  <div class="chips">
+                    {#each all ? ts : ts.slice(0, CHIPS) as t (t.id)}{@render chip(t)}{/each}
+                    {#if ts.length > CHIPS}{@render more(c, ts.length)}{/if}
+                  </div>
+                {/if}
               </div>
             {/each}
           </div>
@@ -241,6 +252,9 @@
   .ct{all:unset;cursor:pointer;display:flex;align-items:center;gap:6px;font-weight:600}
   .ct:hover{text-decoration:underline;text-underline-offset:3px}
   .chips{display:flex;flex-wrap:wrap;gap:4px}
+  .grp{display:flex;flex-direction:column;gap:4px}
+  .gh{font-size:var(--fs-meta);color:var(--muted)}
+  .gh span{margin-left:6px;font-variant-numeric:tabular-nums}
   .chip{all:unset;cursor:pointer;font-size:var(--fs-label);padding:2px 8px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--bg)}
   .chip:hover{border-color:var(--cc)}
   .chip.used{border-color:var(--cc);font-weight:600}

@@ -76,6 +76,9 @@ function fromMistralParams(cfg) {
 }
 /** LongCat 的視覺設定叫 visual_config */
 const fromVisualConfig = cfg => cfg.model_type === "pro_v" && cfg.visual_config && !cfg.vision_config ? { ...cfg, vision_config: cfg.visual_config } : cfg;
+/** config 裡的 MTP 模組數；各家欄位名稱不同。Inkling 2 的 mtp_config 是 DSpark 類的區塊草稿器，沒有 num_nextn_predict_layers，不算 */
+export const mtpCount = c => c.use_mtp === false ? 0
+  : c.mtp_num_hidden_layers ?? c.mtp_num_layers ?? c.mtp?.n_layers ?? c.num_mtp_modules ?? c.num_mtp_layers ?? c.num_nextn_predict_layers ?? c.mtp_config?.num_nextn_predict_layers ?? 0;
 export function toSpec(cfg) {
   cfg = fromVisualConfig(fromMistralParams(flattenThinker(cfg)));
   const { c, mt } = mergeText(cfg);
@@ -84,6 +87,7 @@ export function toSpec(cfg) {
   const ctx = { mt, arch, warnings: [] };
   const s = A.spec(c, cfg, ctx);
   Object.assign(s, { family: A.id, arch, mt, warnings: ctx.warnings, cfgType: cfg.model_type || mt, dtype: configDtype(cfg), qm: quantKind(cfg.quantization_config || c.quantization_config || cfg.compression_config) });
+  s.mtp ??= mtpCount(c);
   // Cloudflare Clef：joint_head_config.json（模型檔把它放進 config）→ 用 Joint Schema Head 取代 LM Head
   if (cfg.joint_head_config) s.joint = { ...cfg.joint_head_config };
   if (cfg.unused) s.unused = cfg.unused;
@@ -120,6 +124,9 @@ function swapReadout(g, s) {
 }
 export function buildGraph(s) {
   const g = archOf(s).build(s);
+  // 模板沒有自己畫 MTP 時，在最後補一個說明節點
+  if (s.mtp > 0 && !s.joint && !g.c.some(n => /MTP/.test(n.label || "")))
+    g.c.push(op(`MTP 模組 × ${s.mtp}`, { kind: "io", sub: "多預測後面的 token，可當推測解碼的草稿器；權重不計入主模型，未畫出" }));
   if (s.lmPrefix) renamePaths(g, p => {
     if (p.startsWith("model.")) return s.lmPrefix + p.slice(6);
     if (p === "lm_head.weight" && s.lmHead) return s.lmHead;

@@ -10,6 +10,19 @@ import { EVO } from "./evolution.js";
 
 export const COMPARISONS = [
   {
+    id: "mtp-types", title: "MTP 的做法：平行、逐級、重複同一層、外接草稿器", cat: "Speculative decoding", diagram: "cmp-mtp-types",
+    intro: "都是多預測幾個 token，差別在後面的預測看不看得到前一個猜測、每一步有沒有自己的權重，以及草稿器放在哪裡。",
+    cols: ["怎麼往後猜", "看得到前一個草稿", "每一步的權重", "主要目的", "代表模型"],
+    rows: [
+      { name: "平行 head（Meta 2024）", cells: ["多個 head 從同一個 hidden 各猜一個位置", "看不到", "各自獨立", "訓練品質，也能加速", "論文裡的 7B / 13B 模型"] },
+      { term: "mtp", name: "逐級 MTP", cells: ["一級接一級，每級一個 Transformer block", "看得到", "每級各自獨立", "訓練品質 + 草稿", "DeepSeek-V3（1 級）、Step-3.5（3 級）"] },
+      { term: "mtp", name: "重複同一層", cells: ["同一個 MTP block 跑好幾次", "看得到", "共用", "草稿", "Qwen3-Next、NemoChonk"] },
+      { term: "mtp", name: "重用主模型的最後一層", cells: ["把主模型的最後一層再跑一次", "看得到", "和主模型共用", "草稿，幾乎不加參數", "ERNIE 5.5（ECHO）"] },
+      { term: "mtp", name: "外接 assistant", cells: ["4 層小模型，讀目標模型的 KV cache", "看得到", "另一個 checkpoint", "草稿", "Gemma 4"] },
+      { term: "eagle1", cells: ["小模型預測下一個 hidden", "看得到", "共用，事後訓練", "草稿", "事後加到現有模型"] },
+    ],
+  },
+  {
     id: "attn-range", title: "Attention 的可見範圍：Full、Sliding、Sparse、Linear…", cat: "Attention 與序列混合", diagram: "cmp-attn-range",
     intro: "每個 token 能看到哪些前文，決定了計算量、KV cache 和長距離查找能力。$T$ 是序列長度，$w$ 是視窗，$k$ 是選出的位置數，$B$ 是區塊大小。",
     cols: ["每個 token 看得到", "Prefill 計算", "Decode 每步", "KV cache / 狀態", "遠距離精確查找", "代表模型"],

@@ -6,6 +6,14 @@
  */
 const E = (term, name, year, why, main = false) => ({ ...(term ? { term } : {}), ...(name ? { name } : {}), year, why, ...(main ? { main: true } : {}) });
 export const EVO = {
+  "mtp-types": { steps: [
+    E("speculative", null, "2022–2023", "decode 一步只出一個 token → 用小模型先猜、大模型驗證，但要另外準備小模型"),
+    E("eagle1", null, "2024", "獨立的小模型猜不準 → 讀大模型的 hidden 來猜，但要在模型訓練完之後另外訓練"),
+    E(null, "平行 head", "2024", "只預測下一個 token 的訓練訊號太短 → 訓練時同時預測後面 4 個（Meta）"),
+    E("mtp", "逐級 MTP", "2024", "平行 head 看不到前一個 token → 改成一級接一級，和主模型一起訓練（DeepSeek-V3）", true),
+    E("mtp", "重複同一層", "2025", "每多猜一步就要多一個模組 → 同一個 MTP block 重複使用（Qwen3-Next）"),
+  ], now: "許多開放權重的大型 MoE 模型直接附 1–3 個 MTP 模組，vLLM、SGLang 可以拿來做推測解碼。" },
+
   "attn-range": { steps: [
     E("global-attention", "Full attention", "2017", "Transformer 的原始設計：每個 token 都能看到全部前文，但計算量是 $O(T^2)$，KV cache 隨長度成長", true),
     E("static-sparse", null, "2019–2020", "長文的 $O(T^2)$ 太貴 → 只看附近、固定間隔和少數全域 token（Sparse Transformer、Longformer、BigBird）"),

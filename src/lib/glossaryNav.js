@@ -16,10 +16,23 @@ export const CAT_COLOR = { "Attention 與序列混合": "attn", "位置編碼": 
   "平行化": "edge", "訓練": "accent", "微調": "err", "量化": "warn", "精度與檔案格式": "mlp-2" };
 // 術語很多的類別再分小組（沒列到的放在「其他」）
 const SUB = {
+  "推論與服務": [
+    ["階段與效能指標", ["prefill-decode", "ttft", "roofline"]],
+    ["排程與加速", ["continuous-batching", "chunked-prefill", "pd-disagg", "flash-attention"]],
+    ["取樣：基本方法", ["sampling", "greedy", "beam-search", "temperature"]],
+    ["取樣：截斷候選", ["top-k", "top-p", "min-p", "typical-p", "top-n-sigma", "xtc"]],
+    ["取樣：避免重複與控制變化", ["rep-penalty", "dry", "mirostat"]],
+    ["輸入與輸出格式", ["chat-template", "constrained-decoding"]],
+  ],
+  "Speculative decoding": [
+    ["基本概念與內建草稿器", ["speculative", "mtp"]],
+    ["讀 hidden 的草稿器：EAGLE", ["eagle1", "eagle2", "eagle3", "eagle31", "eagle4", "p-eagle"]],
+    ["一次猜一整塊", ["dflash", "dflash2", "dspark", "lilicorr"]],
+  ],
   "Attention 與序列混合": [
     ["基本概念", ["attention", "global-attention", "kvcache", "cross-attention", "qknorm", "softcap", "gated-attn", "attention-sink", "selective-attn", "mta"]],
     ["Head 與 KV 怎麼分配", ["mha", "gqa", "mqa", "mla", "gta", "gla-latent", "mfa", "tpa", "vha", "shared-kv", "moh", "duo-attn", "hybrid-heads", "diff-attn"]],
-    ["可見範圍與稀疏", ["sliding", "chunked-attn", "static-sparse", "reformer", "linformer", "nsa", "dsa", "msa", "moba", "qsa", "dash", "compressed-attn"]],
+    ["可見範圍與稀疏", ["sliding", "chunked-attn", "static-sparse", "reformer", "linformer", "nsa", "dsa", "kpool-indexer", "msa", "moba", "qsa", "dash", "compressed-attn"]],
     ["Linear attention 與 SSM", ["linear-attn", "performer", "retnet", "lightning", "gated-linear-attn", "deltanet", "gdn", "kda", "ark", "mamba", "mamba2", "rwkv", "log-linear", "short-conv", "hyena"]],
     ["長期記憶", ["infini-attn", "test-time-memory"]],
   ],
@@ -43,10 +56,15 @@ const SUB = {
     ["檔案格式", ["safetensors", "gguf-format", "pytorch-pickle", "onnx", "trt-engine"]],
   ],
   "KV cache": [
-    ["配置與重用", ["paged-attention", "vattention", "prefix-caching", "pic-cache", "prefix-cache-eviction", "kv-ttl", "kv-preemption", "kv-isolation"]],
-    ["淘汰與合併 token", ["kv-eviction", "streaming-llm", "h2o", "snapkv", "pyramidkv", "future-kv", "rkv", "dms", "kv-merging", "quest", "kv-retrieval", "cartridge"]],
-    ["量化與壓縮", ["kv-quant", "kivi", "turboquant", "kv-mixed-quant", "fp4-kv", "kv-lowrank", "kv-layer-merge", "lossless-kv"]],
-    ["搬移與共用", ["kv-offload", "kv-tier-policy", "layerwise-kv", "kv-restore", "kv-pool", "cachegen", "cache-aware-routing", "kv-comm"]],
+    ["記憶體配置", ["paged-attention", "vattention", "kv-preemption"]],
+    ["前綴重用與保留", ["prefix-caching", "pic-cache", "prefix-cache-eviction", "kv-ttl", "kv-isolation"]],
+    ["淘汰 token", ["kv-eviction", "streaming-llm", "h2o", "snapkv", "pyramidkv", "future-kv", "rkv", "dms"]],
+    ["全部保留，只讀相關的", ["quest", "kv-retrieval"]],
+    ["合併或濃縮 token", ["kv-merging", "cartridge"]],
+    ["量化", ["kv-quant", "kivi", "turboquant", "kv-mixed-quant", "fp4-kv"]],
+    ["低秩、跨層與無損壓縮", ["kv-lowrank", "kv-layer-merge", "lossless-kv"]],
+    ["搬到 CPU / SSD 與載回", ["kv-offload", "kv-tier-policy", "layerwise-kv", "kv-restore"]],
+    ["跨機器、跨模型共用", ["kv-pool", "cachegen", "cache-aware-routing", "kv-comm"]],
   ],
 };
 

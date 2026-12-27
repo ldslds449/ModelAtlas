@@ -629,6 +629,22 @@ export const TERMS = [
     related: ["mtp","dflash","dflash2","dspark","lilicorr","eagle1","eagle2","eagle3","eagle31","eagle4","p-eagle"],
   },
   {
+    id: "mtp", name: "Multi-Token Prediction", abbr: "MTP", cat: "Speculative decoding", diagram: ["mtp-chain", "mtp-qwen3-next", "mtp-gemma4"],
+    aliases: ["Multi-Token Prediction", "MTP"],
+    summary: "除了下一個 token，再用附加的小模組預測更後面的 token；訓練時多一個目標，推論時當推測解碼的草稿器。",
+    what: "DeepSeek-V3 的做法最常見：主模型後面接 D 個 MTP 模組，第 k 個模組多預測往後第 k 個 token。每個模組先把上一級的 hidden 和下一個已知 token 的 embedding 各自做 RMSNorm，串接後用一個線性層投影回原本的寬度，再過一個 Transformer block；embedding 和 LM head 都和主模型共用。因為每一級都讀到前一個 token，預測是一環接一環的，不是各猜各的。訓練時把各級的 loss 平均後乘上權重 λ，加到主 loss。推論時可以整個丟掉，主模型照常運作；也可以拿來產生草稿，由主模型一次驗證。DeepSeek-V3 用 D = 1，論文測得第二個 token 的接受率是 85%–90%，生成速度約 1.8 倍。Meta 2024 年的版本則是多個 head 從同一個 hidden 平行預測。Qwen3-Next 重複使用同一個 MTP block 來延長草稿。Gemma 4 把草稿器放在另外的 assistant checkpoint，直接讀目標模型的 KV cache，不用自己 prefill。",
+    formula: [String.raw`$h_i'^{\,k}=M_k\,[\,\mathrm{RMSNorm}(h_i^{k-1});\ \mathrm{RMSNorm}(\mathrm{Emb}(t_{i+k}))\,]$    $h_i^0$：主模型的 hidden，$M_k$：$2d\to d$`,
+      String.raw`$h_i^k=\mathrm{TRM}_k(h_i'^{\,k}),\quad P_{i+k+1}^k=\mathrm{OutHead}(h_i^k)$`,
+      String.raw`$\mathcal L=\mathcal L_{\text{main}}+\frac{\lambda}{D}\sum_{k=1}^{D}\mathcal L_{\text{MTP}}^k$    DeepSeek-V3：$D=1$，$\lambda$ 從 0.3 降到 0.1`,
+      String.raw`一輪平均輸出 $1+p+p^2+\cdots+p^D$ 個 token    $p$：每個草稿的接受率；$D=1$、$p=0.88$ → 1.88 個`],
+    sources: [["Better & Faster LLMs via Multi-token Prediction", "https://arxiv.org/abs/2404.19737"], ["DeepSeek-V3 技術報告 2.2 節", "https://arxiv.org/abs/2412.19437"], ["Qwen3-Next MTP 實作", "https://docs.vllm.ai/en/latest/api/vllm/model_executor/models/qwen3_next_mtp/"], ["Gemma 4 MTP", "https://gemma.ai/get-started/capabilities/mtp/"]],
+    applies: s => (s.family === "gemma4" && !s.canvas) || s.mtp > 0, find: /^MTP|（MTP）$/,
+    params: s => s.family === "gemma4" ? [["草稿權重", "配對的 assistant checkpoint"], ["KV cache", "沿用目標模型"]]
+      : [["MTP 模組數", s.mtp], s.mtpDepth && ["重複次數", s.mtpDepth], ["權重", "不計入主模型的參數量"]].filter(Boolean),
+    notes: ["模組數讀自 config。微調或量化後重新發布的 checkpoint 有時沒有附上 MTP 權重，要用之前先確認。", "Qwen4 的 MTP 裡 attention 也換成 QSA，多步預測重用 top-k 索引，降低草稿成本。"],
+    related: ["speculative", "eagle1", "dspark", "kvcache"],
+  },
+  {
     id: "dflash", name: "DFlash", cat: "Speculative decoding", diagram: "dflash",
     aliases: ["DFlash"],
     summary: "用區塊擴散草稿器一次平行預測整段 token。",
@@ -727,18 +743,6 @@ export const TERMS = [
     what: "將已知位置的輸入與多個填入可學習共享 hidden state 的未來位置一起送進草稿器，一次輸出多個候選，再由目標模型驗證。",
     source: "https://arxiv.org/abs/2602.01469",
     related: ["speculative","eagle1","eagle2","eagle3","eagle31","eagle4"],
-  },
-  {
-    id: "mtp", name: "Multi-Token Prediction", abbr: "MTP", cat: "Speculative decoding", diagram: ["mtp-gemma4", "mtp-qwen3-next"],
-    aliases: ["Multi-Token Prediction", "MTP"],
-    summary: "用附加模組預測後續 token，可當作推測解碼的草稿器。",
-    what: "Gemma 4 以配對的 assistant checkpoint 發布草稿器。四層草稿 Transformer 自回歸提案，逐步產生 query 並讀取目標模型相應的局部或全域 KV cache，草稿器可以跳過自己的 prefill。Qwen3-Next 在主 checkpoint 內提供 mtp.* 權重。它對 hidden 與已知 token 的 embedding 分別做 RMSNorm，串接後投影給專用 decoder block，再用主模型 LM head 產生候選。該 block 計算自己的 K、V，延伸草稿時可重複使用同一個 MTP block。這裡的 Qwen 範例是有原生 MTP 的 Qwen3-Next。兩者都逐步提案，再由目標模型批次驗證。",
-    related: ["speculative", "kvcache"],
-    sources: [["Gemma 4 MTP", "https://gemma.ai/get-started/capabilities/mtp/"], ["Qwen3-Next MTP 實作", "https://docs.vllm.ai/en/latest/api/vllm/model_executor/models/qwen3_next_mtp/"]],
-    formula: [],
-    applies: s => s.family === "gemma4" || (isHybrid(s) && s.mtp > 0), find: /^MTP/,
-    params: s => s.family === "gemma4" ? [["草稿權重", "配對的 assistant checkpoint"], ["KV cache", "沿用目標模型"]] : [["MTP 層數", s.mtp], ["權重", "mtp.*（不在主圖裡）"]],
-    notes: ["Qwen4 的 MTP 裡 attention 也換成 QSA，多步預測重用 top-k 索引，降低草稿成本。"],
   },
   {
     id: "quant", name: "Quantization", abbr: "", cat: "量化", diagram: "quant",
@@ -1253,7 +1257,7 @@ export const TERMS = [
     related: ["paged-attention", "chunked-prefill", "ttft"],
   },
   {
-    id: "paged-attention", name: "PagedAttention", abbr: "vLLM", cat: "KV cache", diagram: "paged-attention",
+    id: "paged-attention", name: "PagedAttention", abbr: "", cat: "KV cache", diagram: "paged-attention",
     aliases: ["PagedAttention", "Paged Attention", "paged KV cache", "vLLM"],
     summary: "KV cache 切成固定大小的 block，像作業系統的分頁一樣按需配置，不必替每個請求預留最長長度。",
     what: "如果替每個請求預留一整段連續記憶體（以最長可能長度計算），大部分空間會浪費，同時能跑的請求就少。PagedAttention 把 KV cache 切成小 block（例如每 16 個 token 一塊），每個請求有一張 block table，記錄它的第幾段放在哪個實體 block。生成到哪就配置到哪，浪費只剩最後一個 block 沒填滿的部分。多個請求共用同一段 prompt 時，也可以指向同一批 block（copy-on-write），這是 prefix caching 的基礎。",
@@ -2133,7 +2137,7 @@ export const TERMS = [
 
   /* ---------- KV cache 的儲存策略（推論引擎怎麼保留、淘汰、搬移 KV cache） ---------- */
   {
-    id: "prefix-cache-eviction", name: "Prefix 快取淘汰策略", abbr: "LRU", cat: "KV cache", diagram: "prefix-evict",
+    id: "prefix-cache-eviction", name: "Prefix 快取淘汰策略", abbr: "", cat: "KV cache", diagram: "prefix-evict",
     aliases: ["Prefix Cache Eviction", "prefix cache eviction", "LRU eviction", "LRU 淘汰"],
     summary: "GPU 放不下更多 prefix 快取時，決定先丟哪一段已做完的請求留下的 KV cache。",
     what: "Prefix caching 讓請求做完後，KV block 先不釋放，留給之後相同開頭的請求。但記憶體總會滿，新請求需要空間時，就得挑一些沒人用的 block 丟掉。正在跑的請求用到的 block 有引用計數，不能丟。\n\n最常見的是 LRU：丟最久沒被用到的。vLLM 把引用數為 0 的 block 依最後使用時間排成一列，從最舊的開始回收；時間相同時，先丟位在序列尾端的 block，因為開頭的 block 比較可能被別人共用。SGLang 的前綴樹只從樹葉開始淘汰：中間的節點是後面所有分支共用的開頭，先丟它，整個分支都失效。也可以改用 LFU（丟最少被用到的），或依重算成本、優先權加權。常用的 system prompt 一直被命中，自然會留下來。",
@@ -3149,7 +3153,7 @@ const NODE_TERMS = [
   [/^Gate \/ up projections$|^Down projection$/, ["mxfp4"]],
   [/^Self-Attention$/, ["gqa"]], [/^Gated Attention$/, ["gated-attn"]], [/^Qwen Sparse Attention$/, ["qsa"]], [/^Gated DeltaNet$/, ["gdn"]],
   [/^MoE$/, ["moe"]], [/^MLP$/, ["glu", "ffn"]], [/^ReLU²$/, ["relu2"]], [/^(?:SiLU|ReLU|GELU(?: \(.*\))?)$/, ["activation-fn"]], [/^Attention Residual：/, ["attnres"]], [/^Wide Residual /, ["hyper-conn"]], [/^縮放 residual 與子層輸出$|^Residual：各乘 scale|^× 0?\.\d+$/, ["residual-scaling"]], [/^RoPE/, ["mrope", "partial-rope", "rope"]], [/^GR Read$/, ["gr"]], [/^N-gram Embedding/, ["ngram"]],
-  [/^Patch Merger$/, ["merger"]], [/^Patch Embed/, ["vit"]], [/^Multi-modal Projector$/, ["projector"]], [/^DeepStack/, ["deepstack"]], [/^MTP/, ["mtp"]],
+  [/^Patch Merger$/, ["merger"]], [/^Patch Embed/, ["vit"]], [/^Multi-modal Projector$/, ["projector"]], [/^DeepStack/, ["deepstack"]], [/^MTP|（MTP）$/, ["mtp"]],
   [/^Position Embedding$/, ["abspos"]],
   [/^LM Head/, ["lmhead"]], [/^(Token |Word )?Embedding$/, ["embedding"]],
   [/^[qk]_norm/, ["qknorm"]], [/RMSNorm|LayerNorm/, ["rmsnorm"]],
