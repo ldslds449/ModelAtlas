@@ -779,15 +779,16 @@ export const TERMS = [
       String.raw`$o_t=\mathrm{Attn}\big(q_t,\ \{x_i : i\in B_j,\ j\in\mathrm{TopK}\}\big)$    HY4：讀挑中區塊裡的原始 token`,
     ],
     traits: [
-      "壓縮後拿來做什麼：CSA、HCA 直接讀摘要的 K、V；HY4 的摘要只當索引 key，用來挑區塊",
+      "壓縮後拿來做什麼：CSA、HCA 直接讀摘要的 K、V；HY4 和 Ling 3.3 的摘要只當索引 key，用來挑區塊",
       "壓縮率：CSA 4:1、HCA 128:1、HY4 4:1；壓得越多越省，但同一項裡混的字越多、越模糊",
       "讀多少：CSA 和 HY4 只讀 top-k，計算量固定；HCA 讀全部摘要，仍隨長度成長，只是慢 128 倍",
       "KV cache：CSA、HCA 存摘要，近期視窗外的原文可以丟掉；HY4 要存完整原文，另外多存一份小的索引 key",
       "怎麼合併：組內 softmax 加權（gate + 位置偏差），不是平均；權重和模型一起訓練",
     ],
-    applies: s => s.family === "deepseek4" || s.family === "hyv4", find: /^KV Compressor$|^Compressed Sparse Indexer$/,
-    params: s => s.family === "hyv4"
-      ? [["壓縮率", `${s.indexer.ratio}:1（只用在索引 key）`], ["索引 heads × 維度", `${s.indexer.heads} × ${s.indexer.dim}`], ["挑選的區塊", `${s.indexer.groupTopk} 塊 = ${s.indexer.groupTopk * s.indexer.ratio} 個 token`], ["Sliding window 層的視窗", s.sliding]]
+    applies: s => s.family === "deepseek4" || s.family === "hyv4" || !!s.layerTypes?.includes("csa_attention"), find: /^KV Compressor$|^Compressed Sparse Indexer$/,
+    params: s => s.indexer
+      ? [["壓縮率", `${s.indexer.ratio}:1（只用在索引 key）`], ["索引 heads × 維度", `${s.indexer.heads} × ${s.indexer.dim}`],
+        ["挑選的區塊", (n => `${n} 塊 = ${n * s.indexer.ratio} 個 token`)(s.indexer.groupTopk ?? s.indexer.topk / s.indexer.ratio)], ...(s.sliding ? [["Sliding window 層的視窗", s.sliding]] : [])]
       : [["近期視窗", s.sliding], ["CSA top-k", s.indexTopk], ["壓縮率", [...new Set(s.ratios.filter(Boolean))].map(r => r + ":1").join("、")], ["CSA / HCA / 只用視窗的層數", [4, 128, 0].map(r => s.ratios.filter(x => x === r).length).join(" / ")]],
     related: ["dsa","nsa","sliding","kvcache"],
   },
@@ -857,7 +858,7 @@ export const TERMS = [
     summary: "在指定 attention 層省略顯式位置編碼，例如略過 Q、K 的 RoPE。",
     what: "使用 NoPE 的層可以直接用未旋轉的 Q、K 計算 attention。因果遮罩仍限制每個位置可以看哪些 token，輸入也可能保留前面層傳來的順序線索。混合架構可以讓一部分層使用 RoPE，另一部分層使用 NoPE。",
     formula: ["$z_{ij}=q_i^\\top k_j/\\sqrt d+M_{ij}$    $M$ 是因果遮罩，Q、K 未經 RoPE"],
-    applies: s => s.llama4 || s.muse || !!s.layerTypes?.includes("no_rope"), find: /^NoPE Self-Attention$/,
+    applies: s => s.llama4 || s.muse || s.family === "dory2" || !!s.layerTypes?.includes("no_rope"), find: /^NoPE Self-Attention$/,
     params: s => [["NoPE 層", s.layerTypes?.filter(t => t === "no_rope" || (s.muse && t === "full_attention")).length]],
     related: ["rope","partial-rope","attention"],
   },

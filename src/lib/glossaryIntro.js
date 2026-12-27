@@ -368,7 +368,7 @@ export const INTRO = {
   },
   looped: {
     plain: "遇到難題時，人會在腦中反覆思考同一件事好幾遍，而不是多長出幾個大腦。一般 Transformer 想算得更深就要更多層、更多參數。Looped Transformer 讓同一組層反覆執行好幾次，每次都在上一次的結果上再想一遍，參數量不變，難的問題可以多想幾圈。",
-    uses: ["Universal Transformer", "Huginn（recurrent depth，3.5B）、ByteDance 的 Ouro", "Mixture-of-Recursions 讓每個 token 決定要跑幾圈"],
+    uses: ["Universal Transformer", "Huginn（recurrent depth，3.5B）、ByteDance 的 Ouro", "Mixture-of-Recursions 讓每個 token 決定要跑幾圈", "Inkling 2 Mini、GLM-5.4、Dory2.0：中間一段層重複 2 到 4 圈"],
   },
   "prefill-decode": {
     plain: "和聊天機器人對話時，送出問題後要等一下才出現第一個字，之後字會一個接一個冒出來。這兩段其實是兩種不同的工作：先一次讀完整個問題（prefill），像考試時先看完題目；接著一個字一個字寫答案（decode）。前者很吃 GPU 的運算能力，後者主要卡在記憶體讀取的速度。",
