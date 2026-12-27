@@ -103,9 +103,11 @@ export default {
       op(`每 ${s.chunk} 個 token 平均成 1 個 concept`, { kind: "ew", shape: z }),
       stack(s, "predictor", s.pre, z, "Concept Predictor", `只處理 concept，位置數是 token 的 1/${s.chunk}`, [[s.crossEnc, "encoder"]]),
       grp("預測下一個 concept", { kind: "mlp", shape: z, sub: `${s.books} 個 codebook，每個 ${s.codes} 個 ${bw} 維向量` }, [
-        op("prediction_heads", { kind: "mm", shape: ["B", `T/${s.chunk}`, s.books, s.codes], sub: `${s.books} 個 Linear ${s.H} → ${s.codes} + bias`,
-          w: Array.from({ length: s.books }, (_, i) => [[`model.prediction_heads.${i}.weight`, [s.codes, s.H]], [`model.prediction_heads.${i}.bias`, [s.codes]]]).flat() }),
-        op("× codebook 後接起來", { kind: "mm", shape: z, sub: "直接用分數當權重相加，沒有 softmax", w: Array.from({ length: s.books }, (_, i) => [`model.codebooks.${i}`, [s.codes, bw]]) }),
+        grp("Codebook", { kind: "mlp", shape: ["B", `T/${s.chunk}`, bw], repeat: s.books, rvar: "j" }, [
+          lin("prediction_heads", "model.prediction_heads.{j}", s.H, s.codes, z, true),
+          op("分數 × codebook 向量，相加", { kind: "mm", shape: ["B", `T/${s.chunk}`, bw], sub: "直接用分數當權重，沒有 softmax", w: [["model.codebooks.{j}", [s.codes, bw]]] }),
+        ]),
+        op("接起來", { kind: "sh", shape: z, sub: `${s.books} × ${bw} = ${s.H}` }),
       ]),
       op("延後對齊到 token", { kind: "sh", shape: x, sub: `第 n 組 ${s.chunk} 個 token 讀完後，才能用它預測的 concept；最前面沒有 concept 的位置補 0` }),
       op("encoder 輸出 + α × concept", { kind: "ew", shape: x, sub: "兩邊各先做一次 RMSNorm", from: ["Token Encoder 的輸出"], w: [["model.fusion_encoder_norm.weight", [s.H]], ["model.fusion_repeated_norm.weight", [s.H]], ["model.fusion_alpha", []]] }),

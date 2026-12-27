@@ -120,7 +120,7 @@ export function quantInfo(cfg) {
 }
 
 /* 不會被量化的權重：embedding、LM head、norm、router、位置、視覺的 patch embedding… */
-const NEVER = /(embed|lm_head|wte\.|wpe\.|position|patch_embed|norm|ngram|\.gate\.weight$|router|\.bias$|class_embedding|A_log|dt_bias|conv1d)/i;
+const NEVER = /(embed|lm_head|wte\.|wpe\.|position|patch_embed|norm|ngram|\.gate\.weight$|router|\.bias$|class_embedding|A_log|dt_bias|conv1d|\.w_[kv]c$)/i;
 const routedExpert = name => /\.experts\.\d+\./.test(name);
 /**
  * 名稱有沒有包含任何一條「不量化」規則。有的 checkpoint 逐層列出上千條（hydra-1-flash 有 1509 條），
@@ -135,6 +135,7 @@ function skipped(name, q) {
     }
     Object.defineProperty(q, "skipIndex", { value: { general, byLayer } });
   }
+  name = name.replace(/\{L(\d+)(\+i)?\}/, "$1").replace("layers.{i}.", "layers.0.");   // 計算圖上的名稱帶變數：用那一段的第一層去比對
   const { general, byLayer } = q.skipIndex, hit = s => name.includes(s);
   return general.some(hit) || (byLayer.size > 0 && (name.match(/layers\.\d+\./g) ?? []).some(l => byLayer.get(l)?.some(hit)));
 }
