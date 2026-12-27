@@ -4,10 +4,11 @@
   搜尋：名稱 / 縮寫 / 別名完全符合的排最前面，↑↓ 選擇、Enter 打開。窄螢幕上目錄和內容分兩頁，內容頁有「返回目錄」。
 -->
 <script>
-  import { app, openGlossary, goGraph, backToToc } from "../lib/app.svelte.js";
+  import { app, openGlossary, goGraph, backToToc, openPapers } from "../lib/app.svelte.js";
   import { TERMS, TERM_BY_ID, CATEGORIES, applies } from "../lib/glossary.js";
   import { COMPARISONS, COMPARISON_BY_ID, comparisonsFor } from "../lib/comparisons.js";
   import { SECTIONS, CAT_COLOR, groupsOf, shortName, searchGlossary, sectionOf } from "../lib/glossaryNav.js";
+  import { CORE_TERMS, isResearch, notesFor } from "../lib/papers.js";
   import TermCard from "./TermCard.svelte";
   import CompareTable from "./CompareTable.svelte";
   import Toggle from "./Toggle.svelte";
@@ -19,8 +20,10 @@
 
   const term = $derived(app.gSel.term ? TERM_BY_ID.get(app.gSel.term) : null);
   const table = $derived(app.gSel.cmp ? COMPARISON_BY_ID.get(app.gSel.cmp) : null);
-  const list = $derived(onlyThis && app.spec ? TERMS.filter(t => applies(t, app.spec)) : TERMS);
-  const results = $derived(searchGlossary(q, list).slice(0, 60));
+  const list = $derived(onlyThis && app.spec ? CORE_TERMS.filter(t => applies(t, app.spec)) : CORE_TERMS);
+  // 搜尋連研究中的方法一起找（標「論文」，點了會到論文導讀）
+  const pool = $derived(onlyThis && app.spec ? TERMS.filter(t => applies(t, app.spec)) : TERMS);
+  const results = $derived(searchGlossary(q, pool).slice(0, 60));
   $effect(() => { q; active = 0; });
 
   // 類別預設收合，選中的術語所在的類別自動打開
@@ -34,7 +37,7 @@
   const count = c => list.filter(t => t.cat === c).length;
 
   // 同一類別裡的上一個 / 下一個
-  const siblings = $derived(term ? groupsOf(term.cat).flatMap(([, l]) => l) : []);
+  const siblings = $derived(term ? groupsOf(term.cat, CORE_TERMS).flatMap(([, l]) => l) : []);
   const idx = $derived(term ? siblings.findIndex(t => t.id === term.id) : -1);
   const tables = $derived(term ? comparisonsFor(term.id) : []);
 
@@ -80,7 +83,7 @@
           <li role="option" aria-selected={sel}>
             <button type="button" class:on={i === active} class:sel onmouseenter={() => (active = i)} onclick={() => pick(r)}>
               {#if r.kind === "term"}
-                <span class="rn"><i class="sw" style:--cc="var(--{CAT_COLOR[r.item.cat]})"></i>{r.item.name}{#if r.item.abbr && r.item.abbr !== r.item.name}<span class="ab">{r.item.abbr}</span>{/if}</span>
+                <span class="rn"><i class="sw" style:--cc="var(--{CAT_COLOR[r.item.cat]})"></i>{r.item.name}{#if r.item.abbr && r.item.abbr !== r.item.name}<span class="ab">{r.item.abbr}</span>{/if}{#if isResearch(r.item.id)}<span class="tag">論文</span>{/if}</span>
                 <span class="rs">{r.item.summary}</span>
               {:else}
                 <span class="rn"><span class="tag">比較表</span>{r.item.title}</span>
@@ -138,6 +141,12 @@
           {#each tables as c}<button type="button" class="btn sm" onclick={() => openGlossary({ cmp: c.id })}>{c.title.split("：")[0]}</button>{/each}
         </div>
       {/if}
+      {#if notesFor(term.id).length}
+        <div class="also">
+          <span>相關論文：</span>
+          {#each notesFor(term.id) as p}<button type="button" class="btn sm" onclick={() => openPapers({ paper: p.id })}>{p.name}（{p.date.slice(0, 4)}）</button>{/each}
+        </div>
+      {/if}
       <div class="pn">
         {#if idx > 0}<button type="button" class="btn sm" onclick={() => openGlossary({ term: siblings[idx - 1].id })}>← {shortName(siblings[idx - 1])}</button>{:else}<span></span>{/if}
         {#if idx >= 0 && idx < siblings.length - 1}<button type="button" class="btn sm" onclick={() => openGlossary({ term: siblings[idx + 1].id })}>{shortName(siblings[idx + 1])} →</button>{/if}
@@ -149,7 +158,7 @@
     {:else}
       <header class="intro">
         <h1>術語百科</h1>
-        <p>{TERMS.length} 個術語、{COMPARISONS.length} 張比較表，每個術語都有白話說明、圖解、優缺點和用到它的模型。在任何頁面按 <kbd>/</kbd> 搜尋。</p>
+        <p>{CORE_TERMS.length} 個成熟、常用或正熱門的術語，{COMPARISONS.length} 張比較表，每個都有白話說明、圖解和優缺點。還在研究階段的方法放在<button type="button" class="link" onclick={() => openPapers({})}>論文導讀</button>。在任何頁面按 <kbd>/</kbd> 搜尋。</p>
         {#if app.spec}<p class="cur">目前載入的模型是 <b>{app.id}</b>；目錄裡粗體的術語是它用到的。<button type="button" class="link" onclick={goGraph}>回到計算圖</button></p>{/if}
       </header>
       {#each SECTIONS as s}

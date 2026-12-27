@@ -10,6 +10,7 @@ import { expectedTensors } from "./graph/ir.js";
 import { prod } from "./format.js";
 import { fetchTrace, setTrace, traceIndex, traceInfo } from "./trace.js";
 import { findInGraph, pOf } from "./graphSearch.js";
+import { isResearch } from "./papers.js";
 
 const store = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_) {} };
 const read = k => { try { return localStorage.getItem(k); } catch (_) { return null; } };
@@ -53,9 +54,9 @@ class App {
   /** 術語：hover 的 popover、drawer */
   hover = $state.raw(null);
   drawer = $state(null);
-  /** 目前的頁面："home"（入口）| "graph"（模型計算圖）| "glossary"（術語百科） */
+  /** 目前的頁面："home"（入口）| "graph"（模型計算圖）| "glossary"（術語百科）| "papers"（論文導讀）| "trends"（最新趨勢） */
   page = $state("home");
-  /** 術語百科選中的項目：{term} 或 {cmp}（比較表）；空物件 = 百科首頁 */
+  /** 內容頁選中的項目：術語百科 {term} 或 {cmp}（比較表）、論文導讀 {paper} 或 {term}（研究中的方法）、最新趨勢 {trend}；空物件 = 該頁的首頁 */
   gSel = $state.raw({});
   /** 從入口頁帶進術語百科的搜尋字 */
   gq = $state("");
@@ -248,7 +249,7 @@ function setUrl(id, dir = "") {
     if (!u.protocol.startsWith("http")) return;
     const prev = u.searchParams.get("model");
     u.searchParams.set("model", id);
-    if (app.page === "graph") for (const k of ["page", "term", "cmp"]) u.searchParams.delete(k);
+    if (app.page === "graph") for (const k of ["page", ...SEL_KEYS]) u.searchParams.delete(k);
     if (dir) u.searchParams.set("dir", dir); else u.searchParams.delete("dir");
     if (app.configSrc === "hf" && PRESETS[id] && !dir) u.searchParams.set("src", "hf"); else u.searchParams.delete("src");
     // 使用者換模型（包括從入口頁、術語百科第一次打開模型）時新增一筆歷史，上一頁才回得去；照網址打開時（fromHistory）只取代
@@ -260,6 +261,8 @@ function setUrl(id, dir = "") {
   } catch (_) {}
 }
 
+/** 計算圖以外的頁面，和它們在網址裡的選取參數 */
+const PAGES = ["glossary", "papers", "trends"], SEL_KEYS = ["term", "cmp", "paper", "trend"];
 const TABS = ["graph", "notes", "tensors", "trace"];
 /** 把畫面設定寫進網址（App.svelte 的 $effect 呼叫）；預設值不寫，網址保持短 */
 export function writeViewUrl() {
@@ -280,8 +283,10 @@ export function openFromUrl() {
   const id = q.get("model"), dir = q.get("dir");
   const int = k => { const n = parseInt(q.get(k), 10); return Number.isFinite(n) && n > 0 ? n : null; };
   // 頁面：page=glossary 是術語百科（可以同時帶 model，給「只看目前模型」用）；有 model 是計算圖；都沒有是入口
-  app.page = q.get("page") === "glossary" ? "glossary" : id ? "graph" : "home";
-  app.gSel = q.get("term") ? { term: q.get("term") } : q.get("cmp") ? { cmp: q.get("cmp") } : {};
+  app.page = PAGES.includes(q.get("page")) ? q.get("page") : id ? "graph" : "home";
+  const key = SEL_KEYS.find(k => q.get(k));
+  app.gSel = key ? { [key]: q.get(key) } : {};
+  if (app.page === "glossary" && isResearch(app.gSel.term)) app.page = "papers";   // 移到論文導讀的方法，舊網址照樣能開
   app.drawer = null;
   fromHistory = true;
   try {
@@ -344,13 +349,13 @@ export async function focusGraph(re, vision = false) {
 }
 export const canFind = (re, vision = false) => !!(re && findInGraph(app.graph, re, vision));
 
-/** 打開術語：在術語百科裡直接切過去，其他頁面用側邊抽屜 */
+/** 打開術語：和目前頁面同一類的直接切過去（術語百科、論文導讀的方法），其他情況用側邊抽屜 */
 export function openTerm(id) {
   app.hover = null;
-  if (app.page === "glossary") openGlossary({ term: id }); else app.drawer = id;
+  if (app.page === "glossary" || (app.page === "papers" && isResearch(id))) openGlossary({ term: id }); else app.drawer = id;
 }
 
-/* ---------- 頁面切換（網址：沒有參數 = 入口、model= 計算圖、page=glossary 術語百科） ---------- */
+/* ---------- 頁面切換（網址：沒有參數 = 入口、model= 計算圖、page=glossary / papers / trends 是內容頁） ---------- */
 const VIEW_KEYS = ["prec", "tab", "ctx", "batch", "kv"];
 function pushParams(set, push = true, state = null) {
   try {
@@ -362,29 +367,36 @@ function pushParams(set, push = true, state = null) {
 }
 export function goHome() {
   app.drawer = null; app.page = "home";
-  pushParams(Object.fromEntries(["page", "term", "cmp", "model", "dir", "file", "src", ...VIEW_KEYS].map(k => [k, null])));
+  pushParams(Object.fromEntries(["page", ...SEL_KEYS, "model", "dir", "file", "src", ...VIEW_KEYS].map(k => [k, null])));
 }
 /** 回到計算圖：已經有模型就直接顯示，沒有就開預設的內建模型 */
 export function goGraph() {
   app.drawer = null;
   if (!app.id || !app.cfg) { loadPreset(DEFAULT_ID); return; }
   app.page = "graph";
-  pushParams({ page: null, term: null, cmp: null, model: app.id });
+  pushParams({ page: null, ...NO_SEL, model: app.id });
   writeViewUrl();
 }
-/** 術語百科：sel = {term} 或 {cmp}；空物件是百科首頁 */
-export function openGlossary(sel = {}) {
+const NO_SEL = Object.fromEntries(SEL_KEYS.map(k => [k, null]));
+/** 打開內容頁的某一項；空物件是該頁的首頁 */
+function openPage(page, sel) {
   app.drawer = null; app.hover = null;
-  const same = app.page === "glossary" && app.gSel.term === sel.term && app.gSel.cmp === sel.cmp;
-  // 記住這一頁離百科目錄（首頁）幾步：「← 目錄」照這個數字往回走，回到原本捲到的位置
-  const atToc = app.page === "glossary" && !app.gSel.term && !app.gSel.cmp;
+  const here = app.page === page, cur = here ? app.gSel : {}, empty = s => !SEL_KEYS.some(k => s[k]);
+  const same = here && SEL_KEYS.every(k => cur[k] === sel[k]);
+  // 記住這一項離該頁首頁幾步：「← 目錄」照這個數字往回走，回到原本捲到的位置
   const prev = history.state?.tocDepth;
-  const tocDepth = sel.term || sel.cmp ? (atToc ? 1 : app.page === "glossary" && prev ? prev + 1 : null) : null;
-  app.page = "glossary"; app.gSel = sel;
-  if (!same) pushParams({ page: "glossary", term: sel.term ?? null, cmp: sel.cmp ?? null }, true, tocDepth ? { tocDepth } : null);
+  const tocDepth = empty(sel) ? null : here && empty(cur) ? 1 : here && prev ? prev + 1 : null;
+  app.page = page; app.gSel = sel;
+  if (!same) pushParams({ ...NO_SEL, page, ...sel }, true, tocDepth ? { tocDepth } : null);
 }
+/** 術語百科：sel = {term} 或 {cmp}。還在研究階段的方法放在論文導讀，會自動轉過去 */
+export const openGlossary = (sel = {}) => openPage(isResearch(sel.term) ? "papers" : "glossary", sel);
+/** 論文導讀：sel = {paper: arXiv id} 或 {term: 研究中的方法} */
+export const openPapers = (sel = {}) => openPage("papers", sel);
+/** 最新趨勢：sel = {trend}，會捲到那一則 */
+export const openTrends = (sel = {}) => openPage("trends", sel);
 /** 「← 目錄」：從目錄點進來的就退回去（保留原本的捲動位置），否則打開目錄 */
 export function backToToc() {
   const d = history.state?.tocDepth;
-  if (d) history.go(-d); else openGlossary({});
+  if (d) history.go(-d); else openPage(app.page, {});
 }

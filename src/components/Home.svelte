@@ -1,8 +1,10 @@
-<!-- 入口頁（沒有 model / page 參數時）：兩個主題，模型計算圖和術語百科 -->
+<!-- 入口頁（沒有 model / page 參數時）：四個主題：模型計算圖、術語百科、論文導讀、最新趨勢 -->
 <script>
-  import { app, loadPreset, openGlossary } from "../lib/app.svelte.js";
+  import { app, loadPreset, openGlossary, openPapers, openTrends } from "../lib/app.svelte.js";
   import { PRESETS } from "../lib/presets.js";
   import { TERMS } from "../lib/glossary.js";
+  import { CORE_TERMS, PAPERS, PAPER_BY_ID, METHODS, PATHS } from "../lib/papers.js";
+  import { TRENDS, STAGES, UPDATED } from "../lib/trends.js";
   import { COMPARISONS } from "../lib/comparisons.js";
   import { SECTIONS, CAT_COLOR } from "../lib/glossaryNav.js";
   import ModelPicker from "./ModelPicker.svelte";
@@ -29,7 +31,7 @@
 <div class="home">
   <header class="hero">
     <h1>看懂一個 LLM 由什麼組成</h1>
-    <p>選一個模型，看它的計算圖、權重和記憶體；或是從術語開始，用白話和圖解了解每個設計在解決什麼問題。</p>
+    <p>選一個模型，看它的計算圖、權重和記憶體；也可以從術語開始，用白話和圖解了解每個設計，再接著讀論文和最近的趨勢。</p>
   </header>
 
   <div class="two">
@@ -53,7 +55,7 @@
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4.5h6a2 2 0 0 1 2 2v13a1.5 1.5 0 0 0-1.5-1.5H4zM20 4.5h-6a2 2 0 0 0-2 2v13a1.5 1.5 0 0 1 1.5-1.5H20z" /></svg>
         <h2 id="h-glossary">術語百科</h2>
       </div>
-      <p class="lead">{TERMS.length} 個術語、{COMPARISONS.length} 張比較表，從 attention 的各種變形到量化、推論服務、訓練和微調。每個術語都有圖解和優缺點。</p>
+      <p class="lead">{CORE_TERMS.length} 個術語、{COMPARISONS.length} 張比較表，從 attention 的各種變形到量化、推論服務、訓練和微調。每個術語都有圖解和優缺點。</p>
       <form class="gs" onsubmit={search} role="search">
         <input class="input" type="search" bind:value={q} placeholder="搜尋術語，例如 GQA、量化、prefill" aria-label="搜尋術語" />
         <button class="btn" type="submit">搜尋</button>
@@ -67,7 +69,7 @@
         {#each SECTIONS as s}
           <div class="sec">
             <b>{s.title}</b>
-            <div class="cats">{#each s.cats as c}<button type="button" class="cat" style:--cc="var(--{CAT_COLOR[c]})" onclick={() => { const t = TERMS.find(x => x.cat === c); if (t) openGlossary({ term: t.id }); }}><i></i>{c}</button>{/each}</div>
+            <div class="cats">{#each s.cats as c}<button type="button" class="cat" style:--cc="var(--{CAT_COLOR[c]})" onclick={() => { const t = CORE_TERMS.find(x => x.cat === c); if (t) openGlossary({ term: t.id }); }}><i></i>{c}</button>{/each}</div>
           </div>
         {/each}
       </div>
@@ -75,6 +77,31 @@
       <div class="cmps">
         {#each COMPARISONS as c}<button type="button" class="cmp" onclick={() => openGlossary({ cmp: c.id })}>{c.title.split("：")[0]}</button>{/each}
       </div>
+    </section>
+
+    <section class="pane" aria-labelledby="h-papers">
+      <div class="ph">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2.5h8.5L19 7v14.5H6zM14.5 2.5V7H19M9 11.5h7M9 14.5h7M9 17.5h4" /></svg>
+        <h2 id="h-papers">論文導讀</h2>
+      </div>
+      <p class="lead">{PAPERS.length} 篇重點論文，每篇用三段話說明問題、做法和結果；另外整理了 {METHODS.length} 個還在研究階段的方法。</p>
+      <div class="lbl">閱讀路線</div>
+      <ul class="lines">
+        {#each PATHS as p}<li><button type="button" onclick={() => openPapers({ paper: p.papers[0] })}><b>{p.title}</b><span>{p.papers.map(i => PAPER_BY_ID.get(i).name).join(" → ")}</span></button></li>{/each}
+      </ul>
+      <button type="button" class="btn sm all" onclick={() => openPapers({})}>看全部論文</button>
+    </section>
+
+    <section class="pane" aria-labelledby="h-trends">
+      <div class="ph">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 20.5h17M4.5 16l5-5.5 4 3.5 6-8M15.5 6h4v4" /></svg>
+        <h2 id="h-trends">最新趨勢</h2>
+      </div>
+      <p class="lead">LLM 的結構、推論和訓練正在往哪裡走。每一則都附來源，也寫明還不確定的地方。整理於 {UPDATED}。</p>
+      <ul class="lines">
+        {#each TRENDS.slice(0, 6) as t}<li><button type="button" onclick={() => openTrends({ trend: t.id })}><b>{t.title}</b><span>{STAGES[t.stage]}</span></button></li>{/each}
+      </ul>
+      <button type="button" class="btn sm all" onclick={() => openTrends({})}>看全部 {TRENDS.length} 則</button>
     </section>
   </div>
 </div>
@@ -97,6 +124,14 @@
   .mid{font-family:var(--font-mono);font-size:var(--fs-label);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .org{font-size:var(--fs-meta);color:var(--muted);align-self:center}
   .note{grid-column:1/-1;font-size:var(--fs-label);color:var(--muted);line-height:1.5}
+  .lines{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+  .lines li + li{border-top:1px solid var(--line)}
+  .lines button{all:unset;box-sizing:border-box;cursor:pointer;width:100%;padding:8px 2px;display:flex;flex-direction:column;gap:2px}
+  .lines button:hover b{text-decoration:underline;text-underline-offset:3px}
+  .lines button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .lines b{font-size:var(--fs-ui);font-weight:500}
+  .lines span{font-size:var(--fs-label);color:var(--muted);line-height:1.5}
+  .all{align-self:flex-start}
   .gs{display:flex;gap:8px}
   .gs .input{flex:1;min-width:0}
   .chips{display:flex;flex-wrap:wrap;gap:6px}

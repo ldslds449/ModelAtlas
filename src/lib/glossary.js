@@ -1215,7 +1215,8 @@ export const TERMS = [
     summary: "同一組 layer 的權重重複跑好幾次，用更多計算換更深的思考，參數量不變。",
     what: "一般 Transformer 的每一層都有自己的權重，想要更深就要更多參數。Looped Transformer 讓一段 layer（核心區塊）重複執行 $r$ 次，每次讀上一次的輸出。常見的設計是「前段幾層 → 核心區塊跑 $r$ 次 → 後段幾層」，訓練時 $r$ 隨機變化，推論時難的題目可以多跑幾圈。Universal Transformer 是最早的版本；近期的 Huginn、Ouro 讓模型自己決定何時停止，Mixture-of-Recursions 讓每個 token 跑不同次數。KV cache 會隨圈數增加，是主要的代價之一。",
     formula: [String.raw`$h^{(0)}=P(x),\quad h^{(i)}=R\big(h^{(i-1)},\,e\big),\ i=1..r,\quad y=C(h^{(r)})$`],
-    applies: () => false,
+    applies: s => !!s.loop, find: /^循環核心$/,
+    params: s => [["重複的層", `第 ${s.loop.core_start + 1} 至 ${s.loop.core_end} 層`], ["跑幾次", s.loop.num_passes]],
     related: ["residual", "mtp"],
   },
 

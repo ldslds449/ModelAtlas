@@ -1,5 +1,5 @@
 <script>
-  import { app, loadTraceIndex, openFromUrl, writeViewUrl, loadModel, loadPreset, goHome, goGraph, openGlossary } from "./lib/app.svelte.js";
+  import { app, loadTraceIndex, openFromUrl, writeViewUrl, loadModel, loadPreset, goHome, goGraph, openGlossary, openPapers, openTrends } from "./lib/app.svelte.js";
   import { INFO } from "./lib/presets.js";
   import ModelPicker from "./components/ModelPicker.svelte";
   import Callout from "./components/Callout.svelte";
@@ -14,6 +14,8 @@
   import TermPopover from "./components/TermPopover.svelte";
   import TermDrawer from "./components/TermDrawer.svelte";
   import GlossaryPage from "./components/GlossaryPage.svelte";
+  import PapersPage from "./components/PapersPage.svelte";
+  import TrendsPage from "./components/TrendsPage.svelte";
   import Home from "./components/Home.svelte";
 
   const noTrace = $derived(app.trace.status === "notlisted" || app.trace.status === "nofetch");
@@ -55,10 +57,12 @@
       <nav class="top" aria-label="主要頁面">
         <button type="button" aria-current={app.page === "graph" ? "page" : undefined} onclick={goGraph}>模型計算圖</button>
         <button type="button" aria-current={app.page === "glossary" ? "page" : undefined} onclick={() => openGlossary(app.page === "glossary" ? app.gSel : {})}>術語百科</button>
+        <button type="button" aria-current={app.page === "papers" ? "page" : undefined} onclick={() => openPapers(app.page === "papers" ? app.gSel : {})}>論文導讀</button>
+        <button type="button" aria-current={app.page === "trends" ? "page" : undefined} onclick={() => openTrends(app.page === "trends" ? app.gSel : {})}>最新趨勢</button>
       </nav>
       {#if app.page === "graph"}<ModelPicker />{/if}
     </div>
-    {#if app.page !== "glossary"}<AuthPanel />{/if}
+    {#if app.page === "home" || app.page === "graph"}<AuthPanel />{/if}
     {#if app.page === "graph"}
     {#each app.msgs as m}
       {#if m.kind === "info"}<div class="msg info">{m.text}</div>
@@ -83,6 +87,10 @@
     <Home />
   {:else if app.page === "glossary"}
     <GlossaryPage />
+  {:else if app.page === "papers"}
+    <PapersPage />
+  {:else if app.page === "trends"}
+    <TrendsPage />
   {:else}
   <main class="content">
   {#if draft}
@@ -131,6 +139,7 @@
   .top button:hover{color:var(--fg)}
   .top button[aria-current="page"]{background:var(--accent);color:var(--accent-fg)}
   .top button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  @media (max-width:560px){ .top{width:100%} .top button{flex:1 1 auto;text-align:center;padding:4px 6px;white-space:nowrap} }
   @media (max-width:560px){ .bar > :global(.picker){order:3;flex-basis:100%;max-width:none} }
   .near{align-self:center;color:var(--muted);font-size:var(--fs-label);line-height:1.6}
   .nb{all:unset;cursor:pointer;color:var(--fg);font-family:var(--font-mono);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
