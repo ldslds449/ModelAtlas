@@ -526,6 +526,20 @@ export const PAPERS = [
   N("2612.32186", "ReSink", "混合模型丟掉舊的 KV 之後，為什麼會一直重複同一段話。", ["attention-sink", "gdn", "kv-eviction"]),
   N("2612.38927", "RampMeter", "短暫的流量尖峰，為什麼會讓 agent 服務一直慢下去。", ["prefix-cache-eviction"]),
   N("2612.37744", "Nested-MoE", "把一個 MoE 依記憶體大小，切成一組大的包含小的模型。", ["expert-pruning"]),
+  // 最新趨勢引用的論文
+  P("2608.00146", "DiffusionGemma", "把 Gemma 4 微調成 diffusion，一次產生 256 個 token。", ["diffusion-lm"]),
+  P("2606.30406", "MOPD", "各領域先訓練一位老師，再一起教同一個學生。", ["distillation"]),
+  N("2608.31046", "OPD 真的在蒸餾嗎", "發現不靠老師、只壓低小機率的 token，效果也差不多。", ["distillation"]),
+  P("2607.07946", "DeepSWE", "重新出題、手寫檢查程式，避免模型看過答案。"),
+  P("2609.00006", "11 套 coding harness 解剖", "讀原始碼，比較實際使用的 coding agent 怎麼設計。"),
+  N("2609.20804", "Harness 元件實測", "分開測試計畫、工具和 context 管理各有多少幫助。"),
+  P("2604.22750", "Agent 的 token 花在哪", "分析寫程式的 agent 用掉多少 token，以及能不能事先預測。"),
+  P("2604.24763", "Tuna-2", "拿掉影像 encoder，直接從像素學會看圖和畫圖。", ["early-fusion"]),
+  N("2609.38597", "PixelUMM", "不用 encoder，在像素上同時處理圖片和影片。", ["early-fusion"]),
+  P("2603.28590", "MonitorBench", "測試能不能從思考過程看出模型真正的依據。", ["reasoning"]),
+  N("2610.28303", "獎勵不準讓 CoT 失真", "獎勵設得不準時，模型會鑽漏洞，思考過程卻看不出來。", ["reasoning"]),
+  N("2610.29734", "可監督性可以訓練", "用後訓練讓思考過程和實際輸出更一致。", ["reasoning"]),
+  N("2606.17104", "新型加速器的 PD 評測", "分開測 prefill 和 decode，比較 GPU 和其他晶片。", ["pd-disagg"]),
 ];
 export const PAPER_BY_ID = new Map(PAPERS.map(p => [p.id, p]));
 

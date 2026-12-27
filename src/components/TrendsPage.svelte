@@ -1,7 +1,7 @@
 <!-- 最新趨勢（?page=trends，&trend=<id> 捲到那一則）。內容在 lib/trends.js；「內建模型」的數字由 config 現算 -->
 <script>
   import { app, openTrends, openTerm, loadPreset } from "../lib/app.svelte.js";
-  import { TRENDS, STAGES, UPDATED } from "../lib/trends.js";
+  import { TRENDS, STAGES, AREAS, UPDATED } from "../lib/trends.js";
   import { PAPER_BY_ID, TERM_BY_ID, paperUrl } from "../lib/papers.js";
   import { PRESETS } from "../lib/presets.js";
   import { shortName } from "../lib/glossaryNav.js";
@@ -16,13 +16,13 @@
 <main class="tp">
   <header>
     <h1>最新趨勢</h1>
-    <p>LLM 的結構、推論和訓練正在往哪裡走。整理於 {UPDATED}，每一則都附來源；「已經普及」這類階段是整理時的判斷。</p>
+    <p>LLM 的結構、推論、訓練和 agent 正在往哪裡走，共 {TRENDS.length} 則。整理於 {UPDATED}，每一則都附來源；「已經普及」這類階段是整理時的判斷。</p>
   </header>
 
   <nav aria-label="趨勢目錄">
-    <ol>
-      {#each TRENDS as t}<li><button type="button" onclick={() => openTrends({ trend: t.id })}>{t.title}</button><span class="st {t.stage}">{STAGES[t.stage]}</span></li>{/each}
-    </ol>
+    {#each Object.entries(AREAS) as [a, name]}<section><h2>{name}</h2><ul>
+      {#each TRENDS.filter(t => t.area === a) as t}<li><button type="button" onclick={() => openTrends({ trend: t.id })}>{t.title}</button><span class="st {t.stage}">{STAGES[t.stage]}</span></li>{/each}
+    </ul></section>{/each}
   </nav>
 
   {#each TRENDS as t (t.id)}
@@ -40,7 +40,7 @@
         <div class="st {t.stage}">{STAGES[t.stage]}</div>
         {#if t.chart}
           <div class="chart"><h3>{t.chart.title}</h3>
-            {#each t.chart.rows as [l, v, n]}<div class="bar"><span>{l}</span><i><b style:width="{v}%"></b></i><span class="n">{v}%（{n}）</span></div>{/each}
+            {#each t.chart.rows as [l, v, n]}<div class="bar"><span>{l}</span><i><b style:width="{t.chart.unit ? v / Math.max(...t.chart.rows.map(r => r[1])) * 100 : v}%"></b></i><span class="n">{v}{t.chart.unit ? " " + t.chart.unit : "%"}{n ? `（${n}）` : ""}</span></div>{/each}
           </div>
         {/if}
         {#if s}
@@ -61,9 +61,11 @@
   .tp{display:flex;flex-direction:column;gap:32px;max-width:1100px;min-width:0;padding-bottom:40px}
   h1{white-space:normal;margin:0 0 6px;font-size:1.5rem;font-weight:600}
   header p{margin:0;color:var(--muted);line-height:1.7;max-width:46em}
-  nav ol{margin:0;padding:0 0 0 1.8em;columns:2;column-gap:40px}
-  nav li{break-inside:avoid;padding:5px 0;line-height:1.5}
-  nav li::marker{color:var(--muted);font-variant-numeric:tabular-nums}
+  nav{columns:2;column-gap:40px}
+  nav section{break-inside:avoid;padding-bottom:18px}
+  nav h2{font-size:var(--fs-ui)}
+  nav ul{margin:4px 0 0;padding:0;list-style:none}
+  nav li{padding:4px 0;line-height:1.5}
   button{all:unset;cursor:pointer;text-decoration:underline;text-decoration-color:var(--edge);text-underline-offset:3px}
   button:hover{text-decoration-color:currentColor}
   button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--r-sm)}
@@ -81,7 +83,7 @@
   .src a{color:inherit;text-underline-offset:3px}
   aside{display:flex;flex-direction:column;gap:16px;font-size:var(--fs-label);min-width:0}
   .chart{display:flex;flex-direction:column;gap:6px}
-  .bar{display:grid;grid-template-columns:7.5em minmax(0,1fr) auto;gap:8px;align-items:center}
+  .bar{display:grid;grid-template-columns:92px minmax(0,1fr) 7em;gap:8px;align-items:center}
   .bar > span:first-child{overflow-wrap:anywhere;line-height:1.35}
   .bar i{height:8px;background:var(--sh-bg);border-radius:var(--r-xs);overflow:hidden}
   .bar b{display:block;height:100%;background:var(--attn);min-width:1px}
@@ -90,6 +92,6 @@
   .lnk button{overflow-wrap:anywhere}
   .lnk a{color:inherit;text-decoration-color:var(--edge);text-underline-offset:3px}
   .foot{margin:0;color:var(--muted);font-size:var(--fs-label);line-height:1.7;border-top:1px solid var(--line);padding-top:14px}
-  @media (max-width:820px){ article{grid-template-columns:minmax(0,1fr)} nav ol{columns:1} }
+  @media (max-width:820px){ article{grid-template-columns:minmax(0,1fr)} nav{columns:1} }
   @media (pointer:coarse){ .lnk p{gap:12px 16px} nav li{padding:8px 0} }
 </style>

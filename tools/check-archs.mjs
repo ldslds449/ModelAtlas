@@ -31,7 +31,7 @@ import { TERMS, TERM_BY_ID } from "../src/lib/glossary.js";
 import { COMPARISONS } from "../src/lib/comparisons.js";
 import { TAGS, TAG_GROUPS, deadRules } from "../src/lib/paperTags.js";
 import { PAPERS, PAPER_BY_ID, LIBRARY, LIB_BY_ID, TOPICS, RESEARCH } from "../src/lib/papers.js";
-import { TRENDS, STAGES } from "../src/lib/trends.js";
+import { TRENDS, STAGES, AREAS } from "../src/lib/trends.js";
 import { lintText, termTexts, plainWarnings } from "./glossary-style.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -180,6 +180,7 @@ function checkReading() {
   lint("論文標籤", [...TAG_GROUPS.map(g => g.title), ...TAGS.map(t => t.name)]);
   for (const t of TRENDS) {
     if (!stage.has(t.stage)) bad.push(`趨勢 ${t.id}：沒有階段 ${t.stage}`);
+    if (!AREAS[t.area]) bad.push(`趨勢 ${t.id}：沒有領域 ${t.area}`);
     if (!t.sources.length) bad.push(`趨勢 ${t.id}：沒有來源`);
     for (const x of [...t.terms, ...t.count]) if (!TERM_BY_ID.has(x)) bad.push(`趨勢 ${t.id}：沒有術語 ${x}`);
     for (const x of t.papers) if (!PAPER_BY_ID.has(x)) bad.push(`趨勢 ${t.id}：沒有論文 ${x}`);
