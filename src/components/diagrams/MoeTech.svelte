@@ -177,7 +177,7 @@
     <line x1="16" y1="84.5" x2="310" y2="84.5" class="ln" />
   </Figure>
 {:else if name === "moe-quant"}
-  <Figure title="重要的 expert 給比較多 bit" viewBox="0 0 320 118" caption="router 和 attention 很小，保持高精度。8 個 expert 依重要程度分到 2–8 bit，平均 4.5 bit，和全部用同樣的 bit 相比，總大小相近但品質更好">
+  <Figure title="怕量化的 expert 給比較多 bit" viewBox="0 0 320 118" caption="router 和 attention 很小，保持高精度。8 個 expert 依量化後的影響分到 2–8 bit，平均 4.5 bit，和全部用同樣的 bit 相比，總大小相近但品質更好">
     {@render cell(10, 14, 58, 28, "b norm", "router 16")}{@render cell(10, 50, 58, 28, "b attn", "attn 8")}
     {#each eBits as b, e}<rect x={88 + e * 28} y={84 - b * 8.5} width="21" height={b * 8.5} rx="1.5" fill="var(--mlp)" fill-opacity={.25 + b * .09} /><text x={98.5 + e * 28} y="97" text-anchor="middle" class="m">{b}</text><text x={98.5 + e * 28} y="111" text-anchor="middle" class="m">E{e + 1}</text>{/each}
     <line x1="82" y1="84.5" x2="312" y2="84.5" class="ln" /><text x="39" y="97" text-anchor="middle" class="m">bit 數</text>
