@@ -819,6 +819,12 @@ export const PAPERS = [
   P("2405.12981", "Cross-Layer Attention", "相鄰的層共用 K、V，KV cache 再省一半。", ["shared-kv"]),
   N("2606.06467", "Cross-Layer Sparse Attention", "幾層共用同一份 KV，也共用同一份挑選結果。", ["shared-kv"]),
   N("2610.35023", "BellowsKV", "相鄰幾層只存一份濃縮的狀態，用到時再各自展開。", ["shared-kv", "kv-quant"]),
+  // 用 pipeline 加速長 prompt 和長序列（SPP）
+  P("2409.17264", "Medha（SPP）", "長 prompt 切段後像流水線一樣通過各張 GPU，也能隨時讓短請求插隊。", ["pp", "chunked-prefill", "ttft"]),
+  N("2609.35263", "WavePP", "前面的請求還在算，就先替下一個找好能重用的前綴。", ["pp", "prefix-caching"]),
+  N("2611.36722", "PipeLilt", "一起調整分層、切段和草稿長度，減少 GPU 空等。", ["pp", "chunked-prefill"]),
+  N("2503.10377", "SPPO", "把長序列分段送過各張 GPU，暫時用不到的先搬到 CPU。", ["pp"]),
+  N("2608.06838", "StateFlow", "linear attention 和 SSM 的長序列，也能分段接力訓練。", ["pp"]),
   // 推論系統、手機與邊緣裝置、訓練系統
   P("2411.19379", "Marconi", "最早替混合模型設計的前綴快取，依重用機率決定留下誰。", ["prefix-caching", "mamba"]),
   N("2605.05219", "Sparse Prefix Caching", "只在幾個位置存遞迴狀態，其他的重算一小段。", ["prefix-caching"]),

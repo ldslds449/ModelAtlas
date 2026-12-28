@@ -1315,7 +1315,7 @@ $n$ 是可以調的旋鈕：$n=1$ 就是 Gated DeltaNet，$n$ 越大越能表達
     what: "一個 10 萬 token 的 prompt 一次 prefill 要好幾秒，這段時間其他使用者的 decode 全部卡住，TPOT 突然變慢。Chunked prefill 把它切成例如每段 2048 個 token，每一步只做一段 prefill，剩下的額度留給正在 decode 的請求。Prefill 是 compute-bound、decode 是 memory-bound，混在同一步裡剛好互補，GPU 的算力和頻寬都用得比較滿。",
     formula: ["每一步的 token 額度 = decode 請求數 × 1 + 一段 prefill（≤ chunk 大小）"],
     applies: () => true, find: null,
-    related: ["prefill-decode", "continuous-batching", "pd-disagg"],
+    related: ["prefill-decode", "continuous-batching", "pd-disagg", "pp"],
   },
   {
     id: "prefix-caching", name: "Prefix Caching", abbr: "prompt caching", cat: "KV cache", diagram: "prefix-caching",
@@ -1570,12 +1570,12 @@ $n$ 是可以調的旋鈕：$n=1$ 就是 Gated DeltaNet，$n$ 越大越能表達
   },
   {
     id: "pp", name: "Pipeline Parallel", abbr: "PP", cat: "平行化", diagram: "par-pp",
-    aliases: ["Pipeline Parallel", "Pipeline Parallelism", "管線平行", "1F1B"],
+    aliases: ["Pipeline Parallel", "Pipeline Parallelism", "管線平行", "1F1B", "SPP", "Sequence Pipeline Parallelism", "Stream Pipeline Parallel", "Chunked Pipeline Parallelism"],
     summary: "把模型的層依序切成幾段，每張 GPU 負責一段，資料像生產線一樣往下傳。",
-    what: "例如 80 層分給 4 張卡，每張 20 層。只傳一個 batch 時，後面的卡要等前面的卡算完，大部分時間在閒置（pipeline bubble）。解法是把 batch 切成很多 micro-batch 依序送進去，讓各段同時處理不同的 micro-batch；1F1B、interleaved、DualPipe 等排程讓前向和反向交錯，進一步縮小 bubble。卡與卡之間只傳一層的輸出，通訊量小，適合跨機器使用。",
-    formula: [String.raw`$\text{bubble 比例}\approx\frac{p-1}{m+p-1}$    $p$：段數，$m$：micro-batch 數`],
+    what: "例如 80 層分給 4 張卡，每張 20 層。只傳一個 batch 時，後面的卡要等前面的卡算完，大部分時間在閒置（pipeline bubble）。解法是把 batch 切成很多 micro-batch 依序送進去，讓各段同時處理不同的 micro-batch；1F1B、interleaved、DualPipe 等排程讓前向和反向交錯，進一步縮小 bubble。卡與卡之間只傳一層的輸出，通訊量小，適合跨機器使用。推論時也能用同樣的方法加速長 prompt：先用 chunked prefill 切成幾段，第一段一離開第一張卡，第二段就接著進去。這樣可行，是因為後面的段只需要前面各段在同一層的 KV，不需要等它們產生輸出。首字時間（TTFT）會縮短，但逐字生成時每個 token 仍要依序通過所有卡，TPOT 不會變快。這種用法的名稱還沒統一：Medha 論文叫 SPP，SGLang 叫 Chunked Pipeline Parallelism。",
+    formula: [String.raw`$\text{bubble 比例}\approx\frac{p-1}{m+p-1}$    $p$：段數，$m$：micro-batch 數（推論長 prompt 時是切成幾個 chunk）`],
     applies: () => true, find: null,
-    related: ["tp", "dp", "grad-accum"],
+    related: ["tp", "dp", "cp", "chunked-prefill", "grad-accum"],
   },
   {
     id: "ep", name: "Expert Parallel", abbr: "EP", cat: "平行化", diagram: "par-ep",
@@ -1594,7 +1594,7 @@ $n$ 是可以調的旋鈕：$n=1$ 就是 Gated DeltaNet，$n$ 越大越能表達
     what: "百萬 token 的序列，光是 activation 和 KV 就放不進一張卡。Context parallel 把序列切成 $n$ 段，每張卡處理一段的 Q。Attention 需要看到所有 K、V：Ring Attention 讓各卡把自己的 K、V 傳給下一張，傳 $n-1$ 輪，每輪用 online softmax 累加結果，通訊和計算可以重疊。Ulysses 則用 all-to-all 把「切序列」換成「切 head」。Attention 以外的層本來就逐 token 獨立，不需要通訊。",
     formula: ["第 $r$ 輪：GPU $i$ 用自己的 $Q_i$ 和收到的 $K_{(i-r)\\bmod n},V_{(i-r)\\bmod n}$ 算部分結果"],
     applies: () => true, find: null,
-    related: ["flash-attention", "tp", "dp"],
+    related: ["flash-attention", "tp", "dp", "pp"],
   },
   /* ---------- 訓練 ---------- */
   {

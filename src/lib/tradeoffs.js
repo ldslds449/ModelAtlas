@@ -381,7 +381,7 @@ export const TRADEOFFS = {
   "kv-quant": { vs: "BF16 KV cache", pros: ["KV cache 減半以上，可以跑更長的 context 或更多請求。", "decode 每步要讀的資料變少。"], cons: ["低位元時長文的精確回想可能變差。", "需要 kernel 支援，部分 attention 變體還沒有。"] },
   dp: { vs: "單卡訓練", pros: ["實作簡單，擴展到大量 GPU 時效率高。", "FSDP / ZeRO 讓模型大小不再受單卡記憶體限制。"], cons: ["每一步都要同步梯度，通訊量和模型大小成正比。", "ZeRO-3 / FSDP 需要額外的 all-gather，網路慢時拖累速度。"] },
   tp: { vs: "Pipeline parallel", pros: ["每張卡只存部分權重，單層的計算也分攤掉，延遲低。"], cons: ["每層都要 all-reduce，通訊頻繁，只適合高速互連的同一台機器。", "KV head 數少於卡數時要複製 KV。"] },
-  pp: { vs: "Tensor parallel", pros: ["卡與卡之間只傳一層的輸出，通訊量小，可以跨機器。"], cons: ["有 pipeline bubble，需要足夠多的 micro-batch 和好的排程。", "各段的計算量要平均，否則最慢的那段拖累整體。"] },
+  pp: { vs: "Tensor parallel", pros: ["卡與卡之間只傳一層的輸出，通訊量小，可以跨機器。"], cons: ["有 pipeline bubble，需要足夠多的 micro-batch 和好的排程。", "各段的計算量要平均，否則最慢的那段拖累整體。", "推論時能縮短長 prompt 的 TTFT，但 TPOT 不會變快。"] },
   ep: { vs: "把每個 expert 用 tensor parallel 切開", pros: ["每張卡只存少數 expert，能放下幾百個 expert 的大模型。", "decode 時每張卡讀的權重少。"], cons: ["兩次 all-to-all 通訊成本高。", "熱門 expert 會讓部分 GPU 過載，需要負載平衡。"] },
   cp: { vs: "單卡處理整段序列", pros: ["序列長度可以隨 GPU 數量擴展到百萬 token 以上。", "通訊可以和計算重疊。"], cons: ["causal mask 讓各段工作量不平均，需要重新排列序列。", "只在序列非常長時才划算。"] },
   "ce-loss": { vs: "只用整段好壞評分（如強化學習）", pros: ["每個位置都提供訓練訊號，資料使用效率極高。", "計算簡單、穩定。"], cons: ["只學「下一個字」，不直接最佳化整段回答的品質。", "會把資料中的錯誤和偏見一起學進去。"] },

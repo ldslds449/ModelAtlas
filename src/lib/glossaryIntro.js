@@ -428,7 +428,7 @@ export const INTRO = {
   },
   pp: {
     plain: "模型的層太多，一張卡放不下時，可以讓第一張卡負責前 20 層、第二張卡負責接下來 20 層，依此類推，像工廠的生產線。為了不讓後面的卡乾等，資料會切成很多小份連續送進去，讓每一站同時在處理不同的小份。",
-    uses: ["Megatron-LM、DeepSpeed、torchtitan", "DeepSeek-V3 的 DualPipe 排程", "跨機器部署超大模型時的推論"],
+    uses: ["Megatron-LM、DeepSpeed、torchtitan", "DeepSeek-V3 的 DualPipe 排程", "跨機器部署超大模型時的推論", "SGLang 用它搭配 chunked prefill，加快百萬 token prompt 的 prefill"],
   },
   ep: {
     plain: "MoE 模型有幾百個 expert，全部放在一張卡上放不下。Expert parallel 把 expert 分散到很多張卡上，每個 token 由 router 決定要找哪幾個 expert，就被送到那些 expert 所在的卡去處理，算完再送回來，像病人被轉診到不同科別的醫生那裡。",
