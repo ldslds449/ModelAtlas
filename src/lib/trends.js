@@ -7,7 +7,7 @@
  *   count：要在內建模型裡統計的術語（頁面會現算有幾個模型用到）
  *   terms、papers、models：相關連結（npm run check 會檢查 id 是否存在）
  */
-export const UPDATED = "2026-12-27";
+export const UPDATED = "2026-12-28";
 export const STAGES = { spread: "已經普及", rising: "正在擴散", early: "還在早期" };
 /** 面向：頁面的分頁，順序就是顯示順序。[名稱, 這一面在看什麼] */
 export const AREAS = {
@@ -128,9 +128,9 @@ export const ALL = [
     one: "On-policy distillation 用老師的即時評分，把多種能力合進同一個模型。",
     why: "RL 只在最後知道對或錯，訊號很少。數學、程式、agent 混在一起練，又常互相干擾。讓學生先自己寫，老師再對每個 token 給意見，訊號就密集得多。",
     now: "小米的 MOPD 先替每個領域各訓練一位老師，再一起教同一個學生，已用在 MiMo-V2-Flash 的後訓練。另一條路是不用更大的老師：OPSD 讓同一個模型看過答案後，回頭教沒看答案的自己。",
-    open: "進步到底是不是來自老師，還有爭議。2026 年 8 月的一篇論文發現，不看老師、只壓低機率很小的 token，效果也差不多，不過實驗以小模型為主。",
-    count: [], terms: ["distillation", "grpo", "sft"], papers: ["2606.30406", "2601.18734", "2604.00626", "2608.31046"],
-    models: ["XiaomiMiMo/MiMo-V2.6-Flash-MOPD"], sources: [ax("MOPD", "2606.30406"), ax("OPSD", "2601.18734"), ax("Does On-Policy Distillation Really Distill?", "2608.31046"), ax("A Survey of On-Policy Distillation", "2604.00626")] },
+    open: "進步到底是不是來自老師，還有爭議。2026 年 8 月的一篇論文發現，不看老師、只壓低機率很小的 token，效果也差不多，不過實驗以小模型為主。多位老師一起教時，做法之間的差別也不大：一篇評測比較 10 種方法，最後分數都接近，差在訓練速度和穩定度，而多輪的 agent 任務有些方法會明顯退步。",
+    count: [], terms: ["distillation", "grpo", "sft"], papers: ["2606.30406", "2601.18734", "2604.00626", "2608.31046", "2612.36522"],
+    models: ["XiaomiMiMo/MiMo-V2.6-Flash-MOPD"], sources: [ax("MOPD", "2606.30406"), ax("OPSD", "2601.18734"), ax("Does On-Policy Distillation Really Distill?", "2608.31046"), ax("A Survey of On-Policy Distillation", "2604.00626"), ax("Benchmarking Multi-Teacher On-Policy Distillation", "2612.36522")] },
   { id: "harness", area: "agent", stage: "rising", title: "模型外面那一層，也決定 agent 好不好用",
     one: "同一個模型換一套執行程式（harness），解得出來的問題就不一樣。",
     why: "agent 不只是模型，還要有人管理工具、權限、context 和重試。任務越長，這些細節影響越大。",
@@ -308,9 +308,9 @@ export const ALL = [
     one: "一邊產生新的嘗試，一邊更新模型，避免 GPU 空等最慢的任務。",
     why: "解一題數學只要幾分鐘，一個寫程式的任務卻可能要呼叫很多次工具。如果每輪都等全部做完才更新，大部分的時間都在等。",
     now: "SAO 改成每題只跑一次就更新，能穩定訓練一千步，在 SWE-bench Verified 等評測上贏過 GRPO。Polar 把 harness 當成黑盒子，Codex 或 Claude Code 這類現成工具也能拿來訓練。瓶頸也不只在 GPU：SandWeaver 專門管理執行測試的 CPU 沙箱，每一元的產出比 Kubernetes 的做法多 78%。",
-    open: "邊做邊更新，資料就會來自舊版模型，偏差太大會讓訓練失控。怎麼修正還沒有共識：有的直接截掉差太多的部分，有的加上懲罰，不讓新舊模型差太遠。",
-    count: [], terms: ["grpo", "routing-replay", "pd-disagg"], papers: ["2607.07508", "2605.24220", "2612.11230", "2612.27713", "2610.16352", "2610.16592"],
-    models: [], sources: [ax("SAO", "2607.07508"), ax("Polar", "2605.24220"), ax("SandWeaver", "2612.11230"), ax("REINFORCE-K", "2612.27713")] },
+    open: "邊做邊更新，資料就會來自舊版模型，偏差太大會讓訓練失控。怎麼修正還沒有共識：有的直接截掉差太多的部分，有的加上懲罰，不讓新舊模型差太遠。2026 年 12 月的一篇論文認為，要先調好訓練和產生資料的機器比例：59 次數學推理訓練裡有 8 次失控，全都發生在訓練端太慢、資料越積越舊，落後超過 15 個版本的時候。",
+    count: [], terms: ["grpo", "routing-replay", "pd-disagg"], papers: ["2607.07508", "2605.24220", "2612.11230", "2612.27713", "2610.16352", "2610.16592", "2612.39594"],
+    models: [], sources: [ax("SAO", "2607.07508"), ax("Polar", "2605.24220"), ax("SandWeaver", "2612.11230"), ax("REINFORCE-K", "2612.27713"), ax("Asynchronous RL Done Right", "2612.39594")] },
   { id: "rubric-reward", area: "train", stage: "rising", title: "沒有標準答案的任務，用評分表來教",
     one: "把「好」拆成一條條標準，讓另一個模型逐項打分數，當成 RL 的獎勵。",
     why: "數學和程式可以自動對答案，醫療建議或寫作不行。只請模型打一個總分又太籠統，拆開來比較穩定。",
@@ -387,10 +387,10 @@ export const ALL = [
     one: "把學到的方法寫成筆記、技能或 harness 程式，下次直接用。",
     why: "重新訓練很貴，封閉模型也不能改。改外層的文字和程式便宜得多，而且人看得懂。",
     now: "人寫的 skill 確實有用：SkillsBench 測了 18 種組合，平均通過率從 33.9% 升到 50.5%。下一步是讓 agent 自己寫：ACE 把經驗累積成筆記，Meta-Harness 自動搜尋 harness 程式，在 TerminalBench-2 上贏過最好的人工設計。",
-    open: "學到壞習慣也會留下來。一項測試故意放入 18 個有害的 skill，只看成功次數的淘汰方法只清掉 2 個。SkillsBench 的複查也指出，部分進步來自評分程式的問題，不過整體的效果是真的。",
+    open: "學到壞習慣也會留下來。一項測試故意放入 18 個有害的 skill，只看成功次數的淘汰方法只清掉 2 個。SkillsBench 的複查也指出，部分進步來自評分程式的問題，不過整體的效果是真的。自己改 harness 也不一定能用在新任務：RSIBench 用沒看過的任務驗證，Claude Opus 5 進步 8.33 個百分點，GPT-5.5 只進步 0.55，而且各領域有好有壞。每個模型在每個領域只跑一次，小差距不能當成排名。",
     chart: { title: "附上人寫的 skill 前後，平均通過率（SkillsBench）", unit: "%", rows: [["沒有 skill", 33.9], ["附上 skill", 50.5]] },
-    count: [], terms: [], papers: ["2602.12670", "2510.04618", "2603.28052", "2505.22954", "2612.38463", "2611.33943"],
-    models: [], sources: [ax("SkillsBench", "2602.12670"), ax("ACE", "2510.04618"), ax("Meta-Harness", "2603.28052"), ax("Skill Lock-In", "2612.38463"), ax("SkillsBench 複查", "2611.33943")] },
+    count: [], terms: [], papers: ["2602.12670", "2510.04618", "2603.28052", "2505.22954", "2612.38463", "2611.33943", "2612.41450"],
+    models: [], sources: [ax("SkillsBench", "2602.12670"), ax("ACE", "2510.04618"), ax("Meta-Harness", "2603.28052"), ax("Skill Lock-In", "2612.38463"), ax("SkillsBench 複查", "2611.33943"), ax("RSIBench", "2612.41450")] },
   { id: "looped-moe", area: "arch", stage: "rising", title: "Looped 和 MoE 合在一起",
     one: "一個增加深度，一個增加容量，但重複本身有多少功勞還在爭論。",
     why: "Looped 會讓參數變少，MoE 剛好用很少的計算補回大量參數。expert 還能在不同圈重複使用。",
