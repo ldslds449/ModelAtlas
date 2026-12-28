@@ -72,7 +72,7 @@ export const TRADEOFFS = {
   "per-layer-embedding": {
     vs: "只在輸入端查 token embedding",
     pros: ["逐層提供 token 專屬資訊，每個 token 只查表中對應的一列。"],
-    cons: ["完整的逐層查表仍會增加權重大小，各層也多了投影與 gate。"],
+    cons: ["完整的逐層查表仍會增加權重大小，例如占 Gemma 4 E4B 參數的 35.2%；各層也多了投影與 gate。"],
   },
   "mhc": {
     vs: "單條 residual connection",

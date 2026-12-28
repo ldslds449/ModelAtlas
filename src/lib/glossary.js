@@ -824,7 +824,9 @@ export const TERMS = [
     formula: ["$e_{t,\\ell}=\\operatorname{Table}[t,\\ell]$    $t$ 是 token ID，$\\ell$ 是層號","$h_\\ell\\leftarrow h_\\ell+\\operatorname{RMSNorm}(W_{p,\\ell}[\\operatorname{act}(W_{g,\\ell}h_\\ell)\\odot p_{t,\\ell}])$    $p$ 是查表向量與主 embedding 投影合併後的逐層輸入"],
     applies: s => s.family === "gemma4" && s.perLayer > 0, find: /^Per-layer Embedding$/,
     params: s => [["每層向量", s.perLayer], ["層數", s.L], ["查表參數", fmtP(s.perLayerVocab * s.L * s.perLayer)]],
-    related: ["embedding","ngram"],
+    related: ["embedding","ngram","engram"],
+    notes: ["查哪一列只看 token ID，可以提早讀，所以整張表不一定要放在 GPU。", "名稱容易混淆：Gemma 的 PLE 用單一 token 查表，Qwen 的 ple_* 欄位用 n-gram 查表。"],
+    sources: [["OPTIC：壓縮 Gemma 4 E4B 的 PLE", "https://arxiv.org/abs/2610.31309"], ["N-gram PLE", "https://arxiv.org/abs/2612.13575"]],
   },
   {
     id: "mhc", name: "Manifold-Constrained Hyper-Connections", abbr: "mHC", cat: "Residual 與 Norm", diagram: "mhc",
