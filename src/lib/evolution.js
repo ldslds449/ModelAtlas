@@ -50,6 +50,7 @@ export const EVO = {
     E("deltanet", null, "2024", "累加寫入會讓同一個 key 的新舊資訊混在一起 → delta rule：先讀出舊值再改寫"),
     E("gdn", null, "2024–2025", "DeltaNet 不會整體遺忘、gate 又不會精確改寫 → 兩者結合（Qwen3-Next、Qwen3.5）", true),
     E("kda", "KDA、RWKV-7", "2025", "每個 head 一個衰減值太粗 → 逐通道的 gate + delta rule（Kimi Linear）", true),
+    E("gdp", null, "2025–2026", "一個 token 只能沿一個方向改寫，追蹤複雜的狀態不夠用 → 每個 token 更新好幾次（NemoChonk、Dory2.0）"),
     E("test-time-memory", "TTT、Titans", "2024–2025", "線性的狀態裝不下複雜的內容 → 把狀態換成小網路，讀的時候用梯度更新（研究階段）"),
     E("log-linear", null, "2025", "單一狀態裝不下很長的前文 → 改成 $\\log T$ 個狀態，近的細、遠的粗（研究階段）"),
   ], now: "Gated DeltaNet / KDA 和少數 full attention 層混合（約 3:1）是目前的主流 hybrid 做法。" },

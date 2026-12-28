@@ -118,6 +118,10 @@ export const INTRO = {
     plain: "一般 attention 要把前文每個字的筆記都留著，文章越長筆記越多。Gated DeltaNet 改成只維護一本固定大小的筆記本：每讀一個字，先讓舊內容稍微淡掉，再把「新資訊和筆記本裡已經記得的差多少」寫進去。不管文章多長，筆記本都一樣大，但細節可能記不清楚。",
     uses: ["Qwen3-Next、Qwen3.8 / Qwen4 的大部分層（和少數 full attention 層混用）", "超長 context 時大幅省下記憶體和計算"],
   },
+  gdp: {
+    plain: "Gated DeltaNet 像一本固定大小的筆記本，但規定每讀一個字只能改一筆。如果這個字代表「早班和晚班對調」，有兩筆要改，一次就改不完，記憶會停在錯的狀態。DeltaProduct 讓每個字可以連續改好幾筆，筆記本還是一樣大，只是每個字多花一點時間改，就比較能追蹤「現在是什麼狀態」。",
+    uses: ["Mistral 5 NemoChonk 和 NVIDIA Dory2.0，每個 token 更新 3 次", "和少數 attention 層混用的長 context 模型", "要一步步追蹤狀態的工作，例如記住東西被換到哪裡"],
+  },
   qsa: {
     plain: "文章很長時，每個字都去看全部前文太貴。QSA 先用一個便宜的小工具快速掃過前文、挑出最可能有用的段落，真正的 attention 只看被挑中的那些字，像是先看目錄再翻到相關的頁。",
     uses: ["Qwen3.8 / Qwen4 的 attention 層", "百萬 token 級的長 context 推論加速"],

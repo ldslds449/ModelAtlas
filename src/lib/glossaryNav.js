@@ -33,7 +33,7 @@ const SUB = {
     ["基本概念", ["attention", "global-attention", "kvcache", "cross-attention", "qknorm", "softcap", "gated-attn", "attention-sink", "selective-attn", "mta"]],
     ["Head 與 KV 怎麼分配", ["mha", "gqa", "mqa", "mla", "gta", "gla-latent", "mfa", "tpa", "vha", "shared-kv", "moh", "duo-attn", "hybrid-heads", "diff-attn"]],
     ["可見範圍與稀疏", ["sliding", "chunked-attn", "static-sparse", "reformer", "linformer", "nsa", "dsa", "kpool-indexer", "msa", "moba", "qsa", "dash", "compressed-attn"]],
-    ["Linear attention 與 SSM", ["linear-attn", "performer", "retnet", "lightning", "gated-linear-attn", "deltanet", "gdn", "kda", "ark", "mamba", "mamba2", "rwkv", "log-linear", "short-conv", "hyena"]],
+    ["Linear attention 與 SSM", ["linear-attn", "performer", "retnet", "lightning", "gated-linear-attn", "deltanet", "gdn", "gdp", "kda", "ark", "mamba", "mamba2", "rwkv", "log-linear", "short-conv", "hyena"]],
     ["長期記憶", ["infini-attn", "test-time-memory"]],
   ],
   "FFN 與 MoE": [

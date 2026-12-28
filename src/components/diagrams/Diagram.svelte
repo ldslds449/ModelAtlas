@@ -45,6 +45,7 @@
   import Muon from "./Muon.svelte";
   import GdnMemory from "./GdnMemory.svelte";
   import GdnRw from "./GdnRw.svelte";
+  import GdpSteps from "./GdpSteps.svelte";
   import GdnDelta from "./GdnDelta.svelte";
   import GdnGate from "./GdnGate.svelte";
   import AttnMatrix from "./AttnMatrix.svelte";
@@ -95,7 +96,7 @@
     "softcap": Softcap, "gated-attn": GatedAttn, "qknorm": QkNorm, "partial-rope": PartialRope, "abspos": AbsPos, "rmsnorm": RmsNorm, "embedding": Embedding, "lmhead": LmHead, "tied": Tied, "mlm": Mlm, "projector": Projector, "window-attn": WindowAttn, "deepstack": DeepStack, "quant": Quant, "muon": Muon,
     "speculative": Speculative, "mtp-gemma4": Speculative, "mtp-qwen3-next": Speculative, "dflash": Speculative, "dflash2": Speculative, "dspark": Speculative, "lilicorr": Speculative, "eagle1": Speculative, "eagle2": Speculative, "eagle3": Speculative, "eagle31": Speculative, "eagle4": Speculative, "p-eagle": Speculative,
     "jsh-vs-gen": JointHead, "jsh-flow": JointHead, "cro-flow": CodeReadout, "cro-mask": CodeReadout, "kpool-pool": KPool, "kpool-select": KPool, "cmp-pool": CompressAttn, "cmp-read": CompressAttn, "cmp-cost": CompressAttn, "hadamard-spread": Hadamard, "hadamard-flow": Hadamard, "hadamard-where": Hadamard, "norm-softmax": NormWhy, "norm-stream": NormWhy, "ark-route": Ark, "ark-read": Ark, "ark-layout": Ark,
-    "gdn-memory": GdnMemory, "gdn-rw": GdnRw, "gdn-delta": GdnDelta, "gdn-gate": GdnGate,
+    "gdn-memory": GdnMemory, "gdn-rw": GdnRw, "gdn-delta": GdnDelta, "gdn-gate": GdnGate, "gdp-steps": GdpSteps,
     "attn-matrix": AttnMatrix, "gqa-cache": GqaCache, "kv-growth": KvGrowth, "receptive": Receptive, "moe-balance": MoeBalance, "residual-stream": ResidualStream, "attention-sink": SinkProb, "short-conv": ConvWindow, "nope": NopeLayers, "mxfp4": Mxfp4Block, "shared-kv": SharedKvLayers, "compressed-attn": CsaHca, "per-layer-embedding": PleTable, "mhc": MhcStreams, "mamba2": MambaState,
     "kquant-block": KQuantBlock, "kquant-mix": KQuantMix,
     "cross-attn": AttnExtra, "alibi": AttnExtra, "dsa-index": AttnExtra, "msa-block": AttnExtra, "engram": AttnExtra,

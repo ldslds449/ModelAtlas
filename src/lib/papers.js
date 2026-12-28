@@ -259,6 +259,7 @@ export const PAPERS = [
   N("2402.01781", "排行榜有多脆弱", "只改選項順序或作答方式，模型排名就會變。"),
   N("2412.10319", "SCBench", "以共用 context、多次提問的方式測 KV cache 壓縮。"),
   // Attention 與長 context
+  P("2502.10297", "DeltaProduct", "每個 token 對記憶做好幾次更新，更能追蹤一直變動的狀態。", ["gdp", "deltanet", "gdn"]),
   P("2108.12409", "ALiBi", "不加位置向量，直接依距離扣分，可以延伸到更長。", ["alibi"]),
   P("2309.12307", "LongLoRA", "用偏移的稀疏 attention 加 LoRA，便宜地延長 context。", ["lora"]),
   P("2402.13753", "LongRoPE", "找出每個維度最好的縮放方式，延長到兩百萬 token。", ["rope-scaling"]),

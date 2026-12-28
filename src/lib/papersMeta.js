@@ -465,6 +465,7 @@ export const META = {
   "2502.05171": {"title":"Scaling up Test-Time Compute with Latent Reasoning: A Recurrent Depth Approach","date":"2025-02-07","author":"Jonas Geiping","authors":9},
   "2502.07776": {"title":"Auditing Prompt Caching in Language Model APIs","date":"2025-02-11","author":"Chenchen Gu","authors":5},
   "2502.09992": {"title":"Large Language Diffusion Models","date":"2025-02-14","author":"Shen Nie","authors":10},
+  "2502.10297": {"title":"DeltaProduct: Improving State-Tracking in Linear RNNs via Householder Products","date":"2025-02-14","author":"Julien Siems","authors":6},
   "2502.11089": {"title":"Native Sparse Attention: Hardware-Aligned and Natively Trainable Sparse Attention","date":"2025-02-16","author":"Jingyang Yuan","authors":15},
   "2502.13189": {"title":"MoBA: Mixture of Block Attention for Long-Context LLMs","date":"2025-02-18","author":"Enzhe Lu","authors":25},
   "2502.13923": {"title":"Qwen2.5-VL Technical Report","date":"2025-02-19","author":"Shuai Bai","authors":27},

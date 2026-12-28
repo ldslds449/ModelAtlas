@@ -88,6 +88,7 @@ export const COMPARISONS = [
       { term: "mamba2", cells: ["$A$ 簡化成每個 head 一個純量", "每個 head 一個值", "輸入", "累加", "Nemotron-H、Zamba2"] },
       { term: "deltanet", cells: ["$S_t=(I-\\beta_tk_tk_t^\\top)S_{t-1}+\\beta_tk_tv_t^\\top$", "只修正同一個 key", "—", "delta rule（改寫）", "研究"] },
       { term: "gdn", cells: ["DeltaNet 再乘上 $\\alpha_t$", "每個 head 一個值", "輸入", "delta rule", "Qwen3-Next、Qwen3.5"] },
+      { term: "gdp", cells: ["GDN 的更新每個 token 做 $n$ 次", "每個 head 一個值", "輸入", "delta rule × $n$", "NemoChonk、Dory2.0"] },
       { term: "kda", cells: ["delta rule + 逐通道 gate", "逐通道", "輸入", "delta rule", "Kimi Linear、GLM-5.3-Flash"] },
       { term: "rwkv", cells: ["RWKV-7：類 delta rule 的矩陣狀態", "逐通道", "輸入", "類 delta rule", "RWKV-7"] },
       { term: "performer", cells: ["$S_t=S_{t-1}+\\phi(k_t)v_t^\\top$，$\\phi$ 用隨機特徵近似 softmax", "不會忘", "—", "累加", "Performer（研究）"] },

@@ -172,6 +172,11 @@ export const TRADEOFFS = {
     pros: ["decode 時狀態大小固定，和序列長度無關，沒有 KV cache", "計算量和長度成線性，長 context 很省", "delta rule 會修正舊的關聯，比單純累加的 linear attention 記得準"],
     cons: ["固定大小的狀態裝不下所有細節，精確找回很久以前的某個 token 比較弱", "需要專用的 chunked kernel 才能高效訓練，生態系支援比 attention 少", "通常還是要混用一些 full attention 層"],
   },
+  gdp: {
+    vs: "Gated DeltaNet（每個 token 更新 1 次）",
+    pros: ["一個 token 可以改好幾筆記憶，更能追蹤一直變動的狀態", "狀態大小不變，decode 時的記憶體和序列長度無關", "更新次數可以調，在能力和速度之間取捨"],
+    cons: ["訓練的計算量隨更新次數增加", "K、V 投影變成好幾倍寬，參數也變多", "狀態仍然是固定大小，精確找回很久以前的 token 還是要靠 attention 層"],
+  },
   qsa: {
     vs: "dense attention",
     pros: ["長 context 時每個 query 只看固定數量的 token，prefill / decode 都大幅加速", "indexer 先壓縮 key，選 token 本身的成本也降低"],

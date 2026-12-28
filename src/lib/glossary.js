@@ -1148,6 +1148,24 @@ export const TERMS = [
     related: ["linear-attn", "gdn", "kda", "test-time-memory"],
   },
   {
+    id: "gdp", name: "Gated DeltaProduct", abbr: "GDP", cat: "Attention 與序列混合", diagram: ["gdp-steps", "gdn-gate"],
+    aliases: ["Gated DeltaProduct", "DeltaProduct"],
+    summary: "Gated DeltaNet 的延伸：每個 token 對記憶做好幾次 delta rule 更新，而不是只做一次。",
+    what: String.raw`Gated DeltaNet 每讀一個 token 只寫一次，也就是只能沿著一個 key 的方向修改狀態 $S$。DeltaProduct 讓每個 token 產生 $n$ 組 $k,v,\beta$，先整體衰減一次，再依序做 $n$ 次更新，後一次會看到前一次改完的結果。$n$ 次合起來最多可以改 $n$ 個方向，狀態的變化更豐富，適合「追蹤目前是什麼狀態」這類工作。
+
+$n$ 是可以調的旋鈕：$n=1$ 就是 Gated DeltaNet，$n$ 越大越能表達複雜的變化，但訓練的計算量也跟著變成約 $n$ 倍。狀態 $S$ 的大小和 $n$ 無關，所以記憶體幾乎不變。`,
+    formula: [String.raw`$S^{(0)}=\alpha_t\,S_{t-1}$    先讓舊記憶淡掉一次`, String.raw`$S^{(j)}=(I-\beta_j k_jk_j^\top)\,S^{(j-1)}+\beta_j\,k_jv_j^\top$    $j=1,\dots,n$，依序更新`, String.raw`$S_t=S^{(n)},\qquad y_t=S_t^\top q_t$    全部更新完才讀出`],
+    applies: s => !!s.gdp, find: /^Gated DeltaProduct$/,
+    params: s => { const g = s.gdp, nk = g.nk ?? g.nqk, l = s.layerTypes.filter(t => t === "delta_product").length;
+      return [["層數", `${l} / ${s.L}`], ["每個 token 更新", `${g.n} 次`], ["K heads", `${nk} × ${g.dk}`],
+        ["V heads", `${g.nv} × ${g.dv}${g.nv > nk ? `（每個 K head 給 ${g.nv / nk} 個 V head 用）` : ""}`], ["short conv", `kernel ${g.conv}，depthwise`],
+        ["每層狀態", `${g.nv} × ${g.dk} × ${g.dv} = ${(g.nv * g.dk * g.dv).toLocaleString()} 個數`]]; },
+    notes: ["論文報告：要記住 3 個東西怎麼互換位置（S₃），只有一層時，每個 token 更新 2 次就能推廣到比訓練時更長的序列；只更新 1 次的話要疊 3 層。",
+      String.raw`追蹤狀態的能力也和 $\beta$ 的範圍有關。論文裡 $\beta$ 可以到 2，能把某個方向整個反轉；Dory2.0 用 sigmoid，$\beta$ 只在 0 到 1 之間。`],
+    source: "https://arxiv.org/abs/2502.10297",
+    related: ["gdn", "deltanet", "kda", "short-conv"],
+  },
+  {
     id: "mamba", name: "Mamba", abbr: "Selective SSM（S6）", cat: "Attention 與序列混合", diagram: ["mamba-select", "mamba2"],
     aliases: ["Mamba", "Mamba-1", "Selective SSM", "S6"],
     summary: "狀態空間模型（SSM）的更新係數改由目前的 token 決定，模型可以選擇要記住或略過哪些輸入。",
@@ -3167,7 +3185,7 @@ const NODE_TERMS = [
   [/Decoder Layer（global）|^Attention Layer$|^Attention Layer（full）/, ["global-attention"]],
   [/^Short Convolution$|^ShortConv|^Convolution Layer$/, ["short-conv"]], [/^NoPE Self-Attention$|^Sparse NoPE Attention$/, ["nope"]],
   [/^Gate \/ up projections$|^Down projection$/, ["mxfp4"]],
-  [/^Self-Attention$/, ["gqa"]], [/^Gated Attention$/, ["gated-attn"]], [/^Qwen Sparse Attention$/, ["qsa"]], [/^Gated DeltaNet$/, ["gdn"]],
+  [/^Self-Attention$/, ["gqa"]], [/^Gated Attention$/, ["gated-attn"]], [/^Qwen Sparse Attention$/, ["qsa"]], [/^Gated DeltaNet$/, ["gdn"]], [/^Gated DeltaProduct$/, ["gdp"]],
   [/^MoE$/, ["moe"]], [/^MLP$/, ["glu", "ffn"]], [/^ReLU²$/, ["relu2"]], [/^(?:SiLU|ReLU|GELU(?: \(.*\))?)$/, ["activation-fn"]], [/^Attention Residual：/, ["attnres"]], [/^Wide Residual /, ["hyper-conn"]], [/^縮放 residual 與子層輸出$|^Residual：各乘 scale|^× 0?\.\d+$/, ["residual-scaling"]], [/^RoPE/, ["mrope", "partial-rope", "rope"]], [/^GR Read$/, ["gr"]], [/^N-gram Embedding/, ["ngram"]],
   [/^Patch Merger$/, ["merger"]], [/^Patch Embed/, ["vit"]], [/^Multi-modal Projector$/, ["projector"]], [/^DeepStack/, ["deepstack"]], [/^MTP|（MTP）$/, ["mtp"]],
   [/^Position Embedding$/, ["abspos"]],
