@@ -53,7 +53,9 @@ src/
   app.css                    顏色 token（含深色模式）與共用 class
   lib/
     app.svelte.js            全站狀態（runes）與動作：loadModel、loadPreset、focusGraph、openTerm
-    presets.js / modelData.js  讀 models/ 的模型檔（import.meta.glob），分組與格式檢查
+    presets.js               內建模型的清單；選到模型才下載它那個系列的 config
+    modelFiles / modelList / modelConfigs.js  打包時讀 models/ 的模型檔，拆成清單和 config
+    modelData.js             模型檔的分組與格式檢查
     model.js                 對外的入口（re-export archs/ 和 graph/）
     graph/ir.js              圖的 IR、參數量、預期 tensor、validateGraph
     graph/blocks.js          共用 block：attention、MLP、MoE、norm、layerStack…
@@ -72,7 +74,7 @@ src/
     papersMeta.js            論文的標題、日期、作者（tools/paper-meta.mjs 產生）
     paperStore.js            網頁上用的論文資料和搜尋索引（由 paperRows.js 展開）
     trends.js                最新趨勢
-    homeData / paperLinks / paperOverview / paperRows.js  用 `?computed` 引用，打包時算好（vite.config.js），頁面不用下載整份資料
+    homeData / glossaryIndex / termText / termPapers / trendLinks / paperOverview / paperRows.js  用 `?computed` 引用，打包時算好（vite.config.js），頁面不用下載整份資料
     pages.svelte.js          每一頁打開時才下載
     graphSearch.js           在圖上找方塊
     trace.js                 trace JSON 的處理與 ELK 排版（ELK 第一次打開 Trace 分頁才載入）

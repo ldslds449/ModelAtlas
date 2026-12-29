@@ -1,7 +1,7 @@
 <!-- 架構細節：分區的 key / value 表；值裡的術語可以滑鼠移過去看說明 -->
 <script>
   import RichText from "./RichText.svelte";
-  import { splitMany } from "../lib/glossary.js";
+  import { splitMany } from "../lib/pages.svelte.js";
   let { sections } = $props();
   // 每一區裡同一個術語只標第一次
   const parts = $derived(sections.map(([, rows]) => splitMany(rows.map(r => r[1]))));

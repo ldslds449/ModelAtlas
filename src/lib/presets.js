@@ -1,8 +1,18 @@
-/* 內建範例：models/ 底下每個模型一個 JSON 檔（格式見 modelData.js），打包時全部讀進來 */
-import { buildModels } from "./modelData.js";
+/* 內建模型的清單。config 不在這裡：選到模型時用 loadConfig 下載 */
+import list from "./modelList.js?computed";
+import CONFIGS from "./modelConfigs.js?computed&split";
 
-const files = import.meta.glob("/models/**/*.json", { eager: true, import: "default" });
-const data = buildModels(files);
-for (const [f, e] of data.errors) console.warn(`[models] ${f}：${e}`);
+export const MODELS = list.models, VARIANTS = list.variants;
+/** {id: 模型資料}；config、note 的內容和 sources 在 loadConfig 之後才有 */
+export const INFO = Object.fromEntries(MODELS.map(m => [m.id, m]));
 
-export const { MODELS, PRESETS, INFO, VARIANTS } = data;
+const jobs = {};
+/** 下載一個內建模型的 config（同一個系列一起下載，只下載一次） */
+export async function loadConfig(id) {
+  const m = INFO[id];
+  if (!m.config) {
+    const all = (await (jobs[m.family] ??= CONFIGS[m.family]().catch(e => { delete jobs[m.family]; throw e; }))).default;
+    for (const [k, v] of Object.entries(all)) Object.assign(INFO[k], v);
+  }
+  return m.config;
+}

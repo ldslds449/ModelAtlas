@@ -2,17 +2,25 @@
   術語卡片：popover、drawer、術語百科共用。
   variant = "brief"（popover：一句話 + 這個模型的幾個數字）或 "full"（全部內容 + 圖解）
 -->
+<script module>
+  const nameOf = new Map(index.terms.map(t => [t.id, t.name]));
+</script>
+
 <script>
   import { app, focusGraph, canFind, openTerm } from "../lib/app.svelte.js";
-  import { termParams, TERM_BY_ID } from "../lib/glossary.js";
+  import index from "../lib/glossaryIndex.js?computed";
+  import { pages, preload } from "../lib/pages.svelte.js";
   import Formula from "./Formula.svelte";
   import MathText from "./MathText.svelte";
   import Diagram from "./diagrams/Diagram.svelte";
 
   let { term, variant = "full", headingLevel = 3, showCat = true } = $props();
-  const params = $derived(termParams(term, app.spec, app.graph, app.pOf));
-  const findable = $derived(params && canFind(term.find, !!term.vision));
-  const related = $derived((term.related || []).map(id => TERM_BY_ID.get(id)).filter(Boolean));
+  // 「這個模型」的數值和「在圖上看」要用術語的函式，有載入模型時才需要
+  const full = $derived(pages.views.full), live = $derived(full?.TERM_BY_ID.get(term.id));
+  $effect(() => { if (app.spec) preload("full"); });
+  const params = $derived(live ? full.termParams(live, app.spec, app.graph, app.pOf) : null);
+  const findable = $derived(params && canFind(live.find, !!live.vision));
+  const related = $derived((term.related || []).filter(id => nameOf.has(id)));
 </script>
 
 <article class="tc {variant}">
@@ -91,9 +99,9 @@
     {/if}
     {#if related.length || findable}
       <footer>
-        {#if findable}<button class="btn sm" type="button" onclick={() => focusGraph(term.find, !!term.vision)}>在圖上看</button>{/if}
+        {#if findable}<button class="btn sm" type="button" onclick={() => focusGraph(live.find, !!live.vision)}>在圖上看</button>{/if}
         {#if related.length}
-          <span class="rel">相關：{#each related as r, i}<button type="button" class="link" onclick={() => openTerm(r.id)}>{r.name}</button>{#if i < related.length - 1}、{/if}{/each}</span>
+          <span class="rel">相關：{#each related as id, i}<button type="button" class="link" onclick={() => openTerm(id)}>{nameOf.get(id)}</button>{#if i < related.length - 1}、{/if}{/each}</span>
         {/if}
       </footer>
     {/if}

@@ -3,7 +3,7 @@
   傳 text 時自己切；多段文字要共用「只標第一次」時，由上層用 splitMany() 切好傳 parts。
 -->
 <script>
-  import { splitTerms } from "../lib/glossary.js";
+  import { splitTerms } from "../lib/pages.svelte.js";
   import Term from "./Term.svelte";
   let { text = "", parts = undefined } = $props();
   const ps = $derived(parts ?? splitTerms(String(text ?? "")));

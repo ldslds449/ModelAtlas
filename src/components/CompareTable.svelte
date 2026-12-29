@@ -1,16 +1,19 @@
 <!-- 術語比較表（src/lib/comparisons.js）：第一欄的術語可以點開；目前模型用到的列會標出來 -->
 <script>
   import { app, openGlossary } from "../lib/app.svelte.js";
-  import { TERM_BY_ID, applies } from "../lib/glossary.js";
-  import { shortName } from "../lib/glossaryNav.js";
+  import index from "../lib/glossaryIndex.js?computed";
+  import { pages } from "../lib/pages.svelte.js";
+  import { shortName } from "../lib/glossarySections.js";
   import MathText from "./MathText.svelte";
   import Diagram from "./diagrams/Diagram.svelte";
   import Evolution from "./Evolution.svelte";
 
+  const TERM_BY_ID = new Map(index.terms.map(t => [t.id, t]));
+  const full = $derived(pages.views.full);
   let { table, headingLevel = 2, figure = true } = $props();
   const rows = $derived(table.rows.map(r => {
     const t = r.term ? TERM_BY_ID.get(r.term) : null;
-    return { ...r, t, label: r.name ?? (t ? shortName(t) : ""), full: t && !r.name && shortName(t) !== t.name ? t.name : "", used: !!t && applies(t, app.spec) };
+    return { ...r, t, label: r.name ?? (t ? shortName(t) : ""), full: t && !r.name && shortName(t) !== t.name ? t.name : "", used: !!t && !!full?.applies(full.TERM_BY_ID.get(t.id), app.spec) };
   }));
 </script>
 

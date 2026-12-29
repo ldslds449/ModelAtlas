@@ -2,6 +2,7 @@
 <script>
   import { app } from "../lib/app.svelte.js";
   import { INFO } from "../lib/presets.js";
+  import PageLoading from "./PageLoading.svelte";
   import SummaryCard from "./SummaryCard.svelte";
   import NotesPanel from "./NotesPanel.svelte";
   import Tabs from "./Tabs.svelte";
@@ -41,7 +42,8 @@
     <p>{draft.caption}</p>
     <p class="draft-source">架構參考圖，呈現主要算子與資料流。{#if INFO[app.id]?.sources?.[0]} <a href={INFO[app.id].sources[0]} target="_blank" rel="noopener noreferrer">原始資料</a>{/if}</p>
   </section>
-{:else if app.spec}<SummaryCard />{/if}
+{:else if app.spec}<SummaryCard />
+{:else if app.loading}<PageLoading name="graph" />{/if}
 
 {#if app.graph}
 <div class="work" class:draft-work={draft}>

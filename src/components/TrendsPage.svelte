@@ -2,16 +2,12 @@
 <script>
   import { app, openTrends, openTerm, loadPreset } from "../lib/app.svelte.js";
   import { TRENDS, STAGES, AREAS, UPDATED } from "../lib/trends.js";
-  import { TERM_BY_ID } from "../lib/glossary.js";
   import { paperUrl } from "../lib/research.js";
-  import links from "../lib/paperLinks.js?computed";
-  import { PRESETS } from "../lib/presets.js";
-  import { shortName } from "../lib/glossaryNav.js";
-  import { usage } from "../lib/libraryStats.js";
+  import links from "../lib/trendLinks.js?computed";
+  import { INFO } from "../lib/presets.js";
   import { tick } from "svelte";
 
-  const stats = new Map(TRENDS.filter(t => t.count.length).map(t => [t.id, usage(t.count)]));
-  const total = [...stats.values()][0].total;
+  const { stats, total } = links;
   const list = a => TRENDS.filter(t => t.area === a);
   const keys = Object.keys(AREAS);
   const area = $derived(TRENDS.find(t => t.id === app.gSel.trend)?.area ?? (AREAS[app.gSel.area] ? app.gSel.area : ""));
@@ -46,7 +42,7 @@
   {:else}
   <p class="lead">{AREAS[area][1]}</p>
   {#each list(area) as t (t.id)}
-    {@const s = stats.get(t.id)}
+    {@const s = stats[t.id]}
     <article id="tr-{t.id}">
       <div class="txt">
         <h2>{t.title}</h2>
@@ -64,13 +60,13 @@
           </div>
         {/if}
         {#if s}
-          <div class="chart"><h3>{s.total} 個內建模型裡，用到的有</h3>
-            {#each s.rows as r}<div class="bar"><span>{shortName(r.term)}</span><i><b style:width="{r.n / s.total * 100}%"></b></i><span class="n">{r.n} 個</span></div>{/each}
+          <div class="chart"><h3>{total} 個內建模型裡，用到的有</h3>
+            {#each s as [name, n]}<div class="bar"><span>{name}</span><i><b style:width="{n / total * 100}%"></b></i><span class="n">{n} 個</span></div>{/each}
           </div>
         {/if}
-        {#if t.terms.length}<div class="lnk"><h3>相關術語</h3><p>{#each t.terms.map(i => TERM_BY_ID.get(i)) as x}<button type="button" onclick={() => openTerm(x.id)}>{shortName(x)}</button>{/each}</p></div>{/if}
-        {#if t.papers.length}<div class="lnk"><h3>論文</h3><p>{#each t.papers as id}<a href={paperUrl(id)} target="_blank" rel="noopener noreferrer">{links.names[id]}</a>{/each}</p></div>{/if}
-        {#if t.models.length}<div class="lnk"><h3>看計算圖</h3><p>{#each t.models.filter(m => PRESETS[m]) as m}<button type="button" onclick={() => loadPreset(m)}>{m.split("/")[1]}</button>{/each}</p></div>{/if}
+        {#if t.terms.length}<div class="lnk"><h3>相關術語</h3><p>{#each t.terms as id}<button type="button" onclick={() => openTerm(id)}>{links.terms[id]}</button>{/each}</p></div>{/if}
+        {#if t.papers.length}<div class="lnk"><h3>論文</h3><p>{#each t.papers as id}<a href={paperUrl(id)} target="_blank" rel="noopener noreferrer">{links.papers[id]}</a>{/each}</p></div>{/if}
+        {#if t.models.length}<div class="lnk"><h3>看計算圖</h3><p>{#each t.models.filter(m => INFO[m]) as m}<button type="button" onclick={() => loadPreset(m)}>{m.split("/")[1]}</button>{/each}</p></div>{/if}
       </aside>
     </article>
   {/each}

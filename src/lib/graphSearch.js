@@ -1,4 +1,4 @@
-import { paramsOf } from "./model.js";
+import { paramsOf } from "./graph/ir.js";
 
 /* 在圖上找到第一個 label 符合的節點，回傳它的 id 和需要展開的上層。圖片分支只有 vision = true 時才找。 */
 export function findInGraph(graph, re, vision=false){

@@ -1,10 +1,11 @@
 <!-- 比較表的演進（lib/evolution.js）：依時間排的時間軸，每一步「遇到什麼問題 → 誕生什麼」，目前主流的標出來 -->
 <script>
   import { openGlossary } from "../lib/app.svelte.js";
-  import { TERM_BY_ID } from "../lib/glossary.js";
-  import { shortName } from "../lib/glossaryNav.js";
+  import index from "../lib/glossaryIndex.js?computed";
+  import { shortName } from "../lib/glossarySections.js";
   import MathText from "./MathText.svelte";
 
+  const TERM_BY_ID = new Map(index.terms.map(t => [t.id, t]));
   let { evo, headingLevel = 3 } = $props();
   const steps = $derived(evo.steps.map(st => {
     const t = st.term ? TERM_BY_ID.get(st.term) : null;

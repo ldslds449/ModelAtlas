@@ -2,7 +2,7 @@
 <script>
   import { app, openTerm } from "../lib/app.svelte.js";
   import { keyPoints, TOPICS } from "../lib/keypoints.js";
-  import { TERMS, applies, splitMany } from "../lib/glossary.js";
+  import { pages, splitMany } from "../lib/pages.svelte.js";
   import RichText from "./RichText.svelte";
 
   const points = $derived.by(() => { try { return app.spec && app.graph ? keyPoints(app.spec, app.graph, app.cfg, app.tensors) : null; } catch (e) { console.error(e); return null; } });
@@ -15,7 +15,8 @@
     let i = 0;
     return tree.map(t => ({ ...t, groups: t.groups.map(g => ({ ...g, items: g.items.map(() => all[i++]) })) }));
   });
-  const used = $derived(TERMS.filter(t => applies(t, app.spec)));
+  const full = $derived(pages.views.full);
+  const used = $derived(full ? full.TERMS.filter(t => full.applies(t, app.spec)) : []);
 </script>
 
 {#if parts.length}
@@ -33,10 +34,10 @@
       </section>
     {/each}
     {#if app.spec?.family === "qwen4"}<p class="note">說明依 Qwen3.8-Flash-Next 技術報告；數字由目前的 config 計算。</p>{/if}
-    <div class="used">
+    {#if used.length}<div class="used">
       <h3>用到的術語</h3>
       <div class="chips">{#each used as t}<button type="button" class="chip" onclick={() => openTerm(t.id)}>{t.abbr && t.abbr.length <= 6 ? t.abbr : t.name}</button>{/each}</div>
-    </div>
+    </div>{/if}
   </aside>
 {/if}
 

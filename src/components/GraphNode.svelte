@@ -5,9 +5,9 @@
 -->
 <script>
   import { app, openTerm } from "../lib/app.svelte.js";
-  import { paramsOf } from "../lib/model.js";
+  import { paramsOf } from "../lib/graph/ir.js";
   import { fmtP, fmtShape } from "../lib/format.js";
-  import { termForLabel } from "../lib/glossary.js";
+  import { pages } from "../lib/pages.svelte.js";
   import { quantizable, weightFormat } from "../lib/quant.js";
   import GraphNode from "./GraphNode.svelte";
 
@@ -25,7 +25,7 @@
   // 說明只是權重形狀（例如 Embedding 的「152064 × 3584」）時不重複顯示，下面的權重已經寫了
   const subIsWeight = $derived(n.t === "op" && !!n.sub && !!n.w?.length && /^[\d\s×]+$/.test(n.sub)
     && n.w.some(([, sh]) => sh.join("") === n.sub.replace(/[\s×]/g, "")));
-  const term = $derived(n.t === "grp" || n.t === "op" ? termForLabel(n.label, app.spec, vis) : null);
+  const term = $derived(n.t === "grp" || n.t === "op" ? pages.views.full?.termForLabel(n.label, app.spec, vis) : null);
 </script>
 
 {#snippet seq(children, sid, d, v = vis)}

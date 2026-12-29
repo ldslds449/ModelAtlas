@@ -5,26 +5,38 @@
 -->
 <script>
   import { app, openGlossary, goGraph, backToToc, openPapers } from "../lib/app.svelte.js";
-  import { TERMS, TERM_BY_ID, CORE_TERMS, CATEGORIES, applies } from "../lib/glossary.js";
-  import { COMPARISONS, COMPARISON_BY_ID, comparisonsFor } from "../lib/comparisons.js";
-  import { SECTIONS, CAT_COLOR, groupsOf, shortName, searchGlossary, sectionOf } from "../lib/glossaryNav.js";
+  import index from "../lib/glossaryIndex.js?computed";
+  import { pages, preload } from "../lib/pages.svelte.js";
+  import { SECTIONS, CAT_COLOR, groupsOf, shortName, searchGlossary, sectionOf } from "../lib/glossarySections.js";
   import { isResearch, paperUrl } from "../lib/research.js";
-  import links from "../lib/paperLinks.js?computed";
-  import TermCard from "./TermCard.svelte";
-  import CompareTable from "./CompareTable.svelte";
+  import papers from "../lib/termPapers.js?computed";
+  import PageLoading from "./PageLoading.svelte";
   import Toggle from "./Toggle.svelte";
-  import MathText from "./MathText.svelte";
   import { tick } from "svelte";
+
+  // 目錄只有名稱和摘要；內文依類別下載，完整的術語資料（full）最後才在背景下載
+  const TERMS = index.terms, COMPARISONS = index.comparisons;
+  const TERM_BY_ID = new Map(TERMS.map(t => [t.id, t])), CORE_TERMS = TERMS.filter(t => !isResearch(t.id));
+  const full = $derived(pages.views.full), card = $derived(pages.views.card), compare = $derived(pages.views.compare);
+  /** 目前的模型有沒有用到這個術語 */
+  const used = t => !!full?.applies(full.TERM_BY_ID.get(t.id), app.spec);
 
   let q = $state(app.gq || ""), onlyThis = $state(false), active = $state(0), input = $state(), detail = $state();
   $effect(() => { if (app.gq) { q = app.gq; app.gq = ""; tick().then(() => input?.focus()); } });
 
   const term = $derived(app.gSel.term ? TERM_BY_ID.get(app.gSel.term) : null);
-  const table = $derived(app.gSel.cmp ? COMPARISON_BY_ID.get(app.gSel.cmp) : null);
-  const list = $derived(onlyThis && app.spec ? CORE_TERMS.filter(t => applies(t, app.spec)) : CORE_TERMS);
+  const table = $derived(app.gSel.cmp ? COMPARISONS.find(c => c.id === app.gSel.cmp) : null);
+  const textKey = $derived(term ? "text:" + term.cat : "");
+  const text = $derived(term ? pages.views[textKey]?.[term.id] ?? full?.TERM_BY_ID.get(term.id) : null);
+  /** 還缺哪一份資料（空字串是都有了） */
+  const waiting = $derived(term ? (!text ? textKey : !card ? "card" : "") : table && !compare ? "compare" : "");
+  $effect(() => { if (term && !text) preload(textKey); });
+  $effect(() => { if (term) preload("card"); else if (table) preload("compare"); });
+  $effect(() => { if (!waiting) preload("full"); });
+  const list = $derived(onlyThis && app.spec && full ? CORE_TERMS.filter(used) : CORE_TERMS);
   // 搜尋連研究中的方法一起找（標「論文」，點了會到論文庫）
-  const pool = $derived(onlyThis && app.spec ? TERMS.filter(t => applies(t, app.spec)) : TERMS);
-  const results = $derived(searchGlossary(q, pool).slice(0, 60));
+  const pool = $derived(onlyThis && app.spec && full ? full.TERMS.filter(used) : full?.TERMS ?? TERMS);
+  const results = $derived(searchGlossary(q, pool, COMPARISONS).slice(0, 60));
   $effect(() => { q; active = 0; });
 
   // 類別預設收合，選中的術語所在的類別自動打開
@@ -40,8 +52,8 @@
   // 同一類別裡的上一個 / 下一個
   const siblings = $derived(term ? groupsOf(term.cat, CORE_TERMS).flatMap(([, l]) => l) : []);
   const idx = $derived(term ? siblings.findIndex(t => t.id === term.id) : -1);
-  const refs = $derived(term ? links.terms[term.id] : null);
-  const tables = $derived(term ? comparisonsFor(term.id) : []);
+  const refs = $derived(term ? papers[term.id] : null);
+  const tables = $derived(term ? COMPARISONS.filter(c => c.rows.some(r => r.term === term.id)) : []);
 
   // 換內容時捲回頂端；窄螢幕上目錄和內容是兩頁
   $effect(() => { app.gSel; if (detail && detail.getBoundingClientRect().top < 0) detail.scrollIntoView({ block: "start" }); });
@@ -67,7 +79,7 @@
 
 <svelte:window onkeydown={globalKey} />
 
-{#snippet chip(t)}<button type="button" class="chip" class:used={applies(t, app.spec)} title={t.summary} onclick={() => openGlossary({ term: t.id })}>{shortName(t)}</button>{/snippet}
+{#snippet chip(t)}<button type="button" class="chip" class:used={used(t)} title={t.summary} onclick={() => openGlossary({ term: t.id })}>{shortName(t)}</button>{/snippet}
 {#snippet more(c, n)}<button type="button" class="chip more" aria-expanded={moreCats.has(c)} onclick={() => toggleMore(c)}>{moreCats.has(c) ? "收合" : `還有 ${n - CHIPS} 個`}</button>{/snippet}
 
 <div class="gp" class:has>
@@ -112,7 +124,7 @@
                   {#each groupsOf(c, list) as [g, ts]}
                     {#if g}<div class="sub">{g}</div>{/if}
                     {#each ts as t (t.id)}
-                      <button type="button" class="t" class:sel={app.gSel.term === t.id} class:used={applies(t, app.spec)}
+                      <button type="button" class="t" class:sel={app.gSel.term === t.id} class:used={used(t)}
                         aria-current={app.gSel.term === t.id ? "page" : undefined} onclick={() => openGlossary({ term: t.id })}>{shortName(t)}</button>
                     {/each}
                   {/each}
@@ -136,7 +148,7 @@
     {#if term}
       {@const sec = sectionOf(term.cat)}
       <div class="crumb"><span>{sec?.title}</span><span aria-hidden="true">›</span><span style:color="var(--{CAT_COLOR[term.cat]})">{term.cat}</span></div>
-      {#key term.id}<div class="card"><TermCard {term} variant="full" headingLevel={1} showCat={false} /></div>{/key}
+      {#if waiting}<PageLoading name={waiting} />{:else}{#key term.id}<div class="card"><card.TermCard term={text} variant="full" headingLevel={1} showCat={false} /></div>{/key}{/if}
       {#if tables.length}
         <div class="also">
           <span>放在一起比：</span>
@@ -155,7 +167,7 @@
         {#if idx >= 0 && idx < siblings.length - 1}<button type="button" class="btn sm" onclick={() => openGlossary({ term: siblings[idx + 1].id })}>{shortName(siblings[idx + 1])} →</button>{/if}
       </div>
     {:else if table}
-      {#key table.id}<CompareTable {table} headingLevel={1} />{/key}
+      {#if waiting}<PageLoading name={waiting} />{:else}{#key table.id}<compare.CompareTable table={compare.COMPARISON_BY_ID.get(table.id)} headingLevel={1} />{/key}{/if}
     {:else if app.gSel.term || app.gSel.cmp}
       <p class="miss">找不到「{app.gSel.term || app.gSel.cmp}」，可能改名了。用左邊的搜尋找找看。</p>
     {:else}
@@ -194,8 +206,9 @@
         <h2>比較表<span>同一類設計放在一起看差在哪</span></h2>
         <div class="tables">
           {#each COMPARISONS as c}
+            {@const lead = c.intro.split("。")[0] + "。"}
             <button type="button" class="tb" onclick={() => openGlossary({ cmp: c.id })}>
-              <b>{c.title}</b><span><MathText text={c.intro.split("。")[0] + "。"} /></span>
+              <b>{c.title}</b><span>{#if card && lead.includes("$")}<card.MathText text={lead} />{:else}{lead}{/if}</span>
             </button>
           {/each}
         </div>

@@ -1,5 +1,5 @@
 /* 內建模型裡有幾個用到某個術語（最新趨勢頁用）。第一次呼叫時才把全部 config 轉成 spec，之後重複使用 */
-import { PRESETS } from "./presets.js";
+import { PRESETS } from "./modelFiles.js";
 import { toSpec } from "./model.js";
 import { TERM_BY_ID, applies } from "./glossary.js";
 

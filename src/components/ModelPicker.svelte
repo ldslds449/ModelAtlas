@@ -37,11 +37,11 @@
   });
 
   const tagsFor = (id, extra = []) => {
-    const m = INFO[id], c = m?.config;
+    const m = INFO[id];
     return [
       // 只有文字的模型不標（大多數都是），多模態才列出支援的輸入
       ...(m && modalities(m).some(x => x !== "text") ? modalities(m).map(x => ({ k: "mod " + x, text: MODALITY[x] })) : []),
-      ...(c?.quantization_config ? [{ k: "q", text: String(c.quantization_config.quant_method).toUpperCase() }] : []),
+      ...(m?.quant ? [{ k: "q", text: m.quant }] : []),
       ...(VARIANTS[id] ? [{ k: "qv", text: `${VARIANTS[id].length} 個量化版`, title: VARIANTS[id].map(v => v.slice(id.length + 1)).join("、") }] : []),
       ...(app.traceIds.includes(id) ? [{ k: "tr", text: "Trace" }] : []),
       ...(m?.note ? [{ k: "ex", text: "推測 config" }] : []),

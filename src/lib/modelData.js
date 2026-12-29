@@ -12,7 +12,7 @@
  *     expect    {params, from}：預期的參數量，npm run check 會比對；from = trace | header | official | template
  *     config    config.json 的快照（只保留畫圖需要的欄位 + torch_dtype + quantization_config）
  *   }
- * 網頁用 import.meta.glob 讀（src/lib/presets.js），Node 工具用 tools/models.mjs 讀，兩邊都經過 buildModels。
+ * 網頁用 import.meta.glob 讀（src/lib/modelFiles.js），Node 工具用 tools/models.mjs 讀，兩邊都經過 buildModels。
  */
 export const FAMILIES = [
   { id: "qwen2", title: "Qwen2" },

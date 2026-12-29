@@ -34,11 +34,11 @@
   const method = $derived(isResearch(app.gSel.term) ? app.gSel.term : "");
   const view = $derived(mark ? "map" : app.lib.view);
   // 只有「研究中的方法」要用術語卡片和數學式，打開時才載入
-  const parts = $derived(pages.views.card);
-  $effect(() => { if (method || view === "methods") preload("card"); });
+  const parts = $derived(pages.views.methods);
+  $effect(() => { if (method || view === "methods") preload("methods"); });
   const term = $derived(method ? parts?.TERM_BY_ID.get(method) : null);
   /** 這個畫面還缺哪一份資料（空字串是都有了） */
-  const waiting = $derived((method || view === "methods") && !parts ? "card" : !lib && (method || view !== "map" || app.lib.topic || app.gSel.paper) ? "library" : "");
+  const waiting = $derived((method || view === "methods") && !parts ? "methods" : !lib && (method || view !== "map" || app.lib.topic || app.gSel.paper) ? "library" : "");
   const topic = $derived(view === "map" ? topicOf(mark ? mark.topic : app.lib.topic) : null);
   const ti = $derived(TOPICS.indexOf(topic));
   const show = (set, keep = true) => openPapers({}, { ...(keep ? app.lib : {}), ...set });

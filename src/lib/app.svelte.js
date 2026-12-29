@@ -1,8 +1,7 @@
 /* 全站狀態（Svelte 5 runes）與主要動作：載入模型、切換分頁、在圖上定位、打開術語 */
 import { SvelteMap } from "svelte/reactivity";
 import { tick } from "svelte";
-import { PRESETS, INFO, MODELS } from "./presets.js";
-import { toSpec, buildGraph } from "./model.js";
+import { INFO, MODELS, loadConfig } from "./presets.js";
 import { hfFetch, loadHeader, withDecision, explain, setToken, repoInfo, weightSets } from "./hf.js";
 import { configDtype } from "./tensors.js";
 import { quantInfo, logicalize, quantizable, weightFormat, DTYPE_BITS, SCHEMES } from "./quant.js";
@@ -106,12 +105,16 @@ export function saveToken() {
 export function clearToken() { app.token = ""; app.remember = false; saveToken(); }
 export function setTensorFold(v) { app.tensorFold = v; store("tensor_fold", v ? "1" : null); }
 
+/* 畫圖的程式（各種架構模板）比較大，要看計算圖時才下載 */
+let engine = null, engineJob = null;
+export const loadEngine = () => engineJob ??= import("./model.js").then(m => { engine = m; }, e => { engineJob = null; throw e; });
+
 function applyConfig(cfg) {
   app.cfg = cfg; app.spec = null; app.graph = null;
   const msgs = [];
   try {
-    const spec = toSpec(cfg);
-    app.graph = buildGraph(spec);
+    const spec = engine.toSpec(cfg);
+    app.graph = engine.buildGraph(spec);
     app.spec = spec;
     for (const w of spec.warnings) msgs.push({ kind: "warn", text: w });
     // 用內建的 config 時，如果模型檔有 note（有推測的數值），顯示出來
@@ -120,7 +123,9 @@ function applyConfig(cfg) {
   } catch (e) { msgs.push({ kind: "err", text: e.message }); }
   return msgs;
 }
+let turn = 0;   // 第幾次換模型：下載回來時如果已經換成別的，就不要套用
 function reset(id) {
+  turn++;
   // 使用者換模型時切到計算圖頁；照網址打開時（fromHistory）由 openFromUrl 決定頁面
   if (!fromHistory) app.page = "graph";
   app.id = id; app.open.clear(); app.mode = "default"; app.precision = null;
@@ -168,6 +173,7 @@ export async function loadModel(raw, dir = null) {
   app.msgs = [{ kind: "info", text: `正在讀取 ${id} 的 config.json…` }];
   let cfg = null, info = null; const msgs = [];
   // 先問 main 現在指向哪個 commit（和檔案清單）；失敗就照舊讀 main，錯誤交給下面讀 config 時處理
+  loadEngine().catch(() => {});
   try { info = await repoInfo(id); } catch (_) {}
   if (app.id !== id) return;
   const rev = info?.sha || "main";
@@ -181,12 +187,15 @@ export async function loadModel(raw, dir = null) {
     const auth = e.status === 401 || e.status === 403;
     if (auth) app.needAuth = { what: "config", status: e.status };
     // 內建模型連不到 HF：直接當成內建模型顯示（資料本來就準備好了），只留一行提示
-    if (e.network && PRESETS[id]) {
-      loadPreset(id);
+    if (e.network && INFO[id]) {
+      await loadPreset(id);
+      if (app.id !== id) return;
       app.msgs = [{ kind: "info", text: "連不到 Hugging Face，改用內建資料。網路恢復後，可以按「用 Hugging Face 核對」讀實際權重檔。" }, ...app.msgs];
       return;
     }
-    if (PRESETS[id]) { cfg = PRESETS[id]; app.configSrc = "fallback"; if (!e.network && !auth) msgs.push({ kind: "warn", text: explain(e, "config.json") + " 改用內建的 config。" }); }
+    const own = INFO[id] ? await loadConfig(id).catch(() => null) : null;
+    if (app.id !== id) return;
+    if (own) { cfg = own; app.configSrc = "fallback"; if (!e.network && !auth) msgs.push({ kind: "warn", text: explain(e, "config.json") + " 改用內建的 config。" }); }
     else if (!auth) {
       // 讀不到：原本有在看的模型就放回去，錯誤訊息放上面；附上重試和名稱相近的內建模型
       if (app.id !== id) return;
@@ -194,10 +203,15 @@ export async function loadModel(raw, dir = null) {
         text: explain(e, `${id} 的 config.json`), retry: e.network || !e.status ? id : null, near: nearModels(id, 4).filter(x => x !== before?.id).slice(0, 3) };
       if (before) { restore(before); err.text += `下面還是 ${before.id}。`; app.msgs = [err]; return; }
       // 一打開網址就讀不到（沒有上一個模型）：改開預設的內建模型，網址也換掉，重新整理不會再錯一次
-      quiet(() => loadPreset(DEFAULT_ID)); err.text += `下面先顯示內建的 ${DEFAULT_ID}。`; app.msgs = [err, ...app.msgs]; return;
+      err.text += `下面先顯示內建的 ${DEFAULT_ID}。`; await quiet(() => loadPreset(DEFAULT_ID)); if (app.id !== DEFAULT_ID) return; app.msgs = [err, ...app.msgs]; return;
     } else { app.configSrc = null; app.back = before; }
   }
   if (app.id !== id) return;
+  if (cfg) {
+    try { await loadEngine(); if (INFO[id]) await loadConfig(id).catch(() => {}); }
+    catch (_) { if (app.id === id) { app.loading = false; app.headerErr = null; app.msgs = [LOAD_ERR(id)]; } return; }
+    if (app.id !== id) return;
+  }
   if (cfg) msgs.push(...applyConfig(cfg)); else { app.cfg = null; app.spec = null; app.graph = null; }
   app.msgs = [...msgs, ...(cfg ? [{ kind: "info", text: "正在讀取 safetensors header…" }] : [])];
   loadTrace(id);
@@ -229,22 +243,26 @@ export async function switchToHf(id) {
   loadModel(id);
 }
 
-/** 內建範例：只有 config.json 的快照，不連 Hugging Face */
+const LOAD_ERR = id => ({ kind: "err", title: "讀取失敗", text: `沒有讀到 ${id} 的資料，可能是網路斷線，或網站剛更新。重新整理後會再讀一次。`, reload: true });
+/** 內建範例：只有 config.json 的快照，不連 Hugging Face。config 和畫圖的程式還沒下載時會先等它們（回傳的 promise 不會 reject） */
 export function loadPreset(id) {
   reset(id);
-  app.loading = false;
+  const mine = turn;
   app.configSrc = "preset";
   app.headerErr = { kind: "preset", text: "內建範例只有 config.json 的快照，沒有去 Hugging Face 讀 safetensors header。" };
-  app.msgs = applyConfig(PRESETS[id]);
   loadTrace(id);
   setUrl(id);
+  const draw = () => { app.loading = false; app.msgs = applyConfig(INFO[id].config); };
+  if (engine && INFO[id].config) { draw(); return Promise.resolve(); }
+  app.loading = true; app.msgs = []; app.cfg = null; app.spec = null; app.graph = null;
+  return Promise.all([loadEngine(), loadConfig(id)]).then(() => { if (mine === turn) draw(); }, () => { if (mine === turn) { app.loading = false; app.msgs = [LOAD_ERR(id)]; } });
 }
 
 /* 網址：model（+ dir、src=hf）決定看哪個模型；prec、tab、ctx、batch、kv 是畫面設定，可以整串貼給別人。
    換模型用 pushState（上一頁回到前一個模型），其他變動用 replaceState（不灌爆瀏覽紀錄）。 */
 let fromHistory = false;
 /** 改網址但不新增瀏覽紀錄（replaceState） */
-function quiet(f) { const o = fromHistory; fromHistory = true; try { f(); } finally { fromHistory = o; } }
+function quiet(f) { const o = fromHistory; fromHistory = true; try { return f(); } finally { fromHistory = o; } }
 export const DEFAULT_ID = "Qwen/Qwen2.5-0.5B";
 // 模型 id 裡的斜線不要編成 %2F，網址才好讀、好貼
 const href = u => u.href.replace(/%2F/gi, "/");
@@ -256,7 +274,7 @@ function setUrl(id, dir = "") {
     u.searchParams.set("model", id);
     if (app.page === "graph") for (const k of ["page", ...SEL_KEYS, ...LIB_KEYS]) u.searchParams.delete(k);
     if (dir) u.searchParams.set("dir", dir); else u.searchParams.delete("dir");
-    if (app.configSrc === "hf" && PRESETS[id] && !dir) u.searchParams.set("src", "hf"); else u.searchParams.delete("src");
+    if (app.configSrc === "hf" && INFO[id] && !dir) u.searchParams.set("src", "hf"); else u.searchParams.delete("src");
     // 使用者換模型（包括從入口頁、術語百科第一次打開模型）時新增一筆歷史，上一頁才回得去；照網址打開時（fromHistory）只取代
     if (prev !== id && !fromHistory) {
       // 精度是上一個模型的設定，換模型時不帶過去；context、batch、分頁照留
@@ -298,10 +316,10 @@ export function openFromUrl() {
   fromHistory = true;
   try {
     // 同一個模型（例如在術語百科裡按上一頁）不重新讀取
-    const same = id && id === app.id && (dir ?? "") === (app.weightDir ?? "") && app.cfg;
+    const same = id && id === app.id && (dir ?? "") === (app.weightDir ?? "") && (app.cfg || app.loading);
     // 內建模型預設用內建資料（不連網）；指定了資料夾或 src=hf 才讀 Hugging Face
     if (same) {}
-    else if (id && PRESETS[id] && !dir && q.get("src") !== "hf") loadPreset(id);
+    else if (id && INFO[id] && !dir && q.get("src") !== "hf") loadPreset(id);
     else if (id) loadModel(id, dir);
   } finally { fromHistory = false; }
   // reset() 在 loadModel / loadPreset 一開始就同步跑完，這裡設定的值不會被蓋掉
@@ -380,7 +398,7 @@ export function goHome() {
 /** 回到計算圖：已經有模型就直接顯示，沒有就開預設的內建模型 */
 export function goGraph() {
   app.drawer = null;
-  if (!app.id || !app.cfg) { loadPreset(DEFAULT_ID); return; }
+  if (!app.id || (!app.cfg && !app.loading)) { loadPreset(DEFAULT_ID); return; }
   app.page = "graph";
   pushParams({ page: null, ...NO_SEL, model: app.id });
   writeViewUrl();

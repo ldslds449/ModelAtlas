@@ -9,7 +9,7 @@
   import { INFO, VARIANTS } from "../lib/presets.js";
   import { quantSuffix } from "../lib/modelData.js";
   import { configDtype } from "../lib/tensors.js";
-  import { paramsOf } from "../lib/model.js";
+  import { paramsOf } from "../lib/graph/ir.js";
   import { prod, fmtP, fmtBytes } from "../lib/format.js";
   import { paramBreakdown, detailSections, dimsOf } from "../lib/summary.js";
   import { kvInfo } from "../lib/keypoints.js";
@@ -22,14 +22,14 @@
   import MoePanel from "./MoePanel.svelte";
   import { moeStats, isExtraTensor } from "../lib/summary.js";
   import { expectedTensors } from "../lib/graph/ir.js";
-  import { TERM_BY_ID, applies } from "../lib/glossary.js";
+  import { pages } from "../lib/pages.svelte.js";
   import Term from "./Term.svelte";
 
   // 維度標籤連到術語卡（術語不適用這個模型時不連，避免點進去講的是別的東西）
   const DIM_TERM = { Attention: s => s.mla ? "mla" : s.nkv && s.nkv !== s.nh ? "gqa" : "attention", MoE: "moe", FFN: "glu", DeltaNet: "gdn", Vision: "vit", vocab: "embedding" };
   function dimTerm(k, s) {
-    const f = DIM_TERM[k], id = typeof f === "function" ? f(s) : f, t = id && TERM_BY_ID.get(id);
-    return t && (id === "attention" || id === "embedding" || applies(t, s)) ? id : null;
+    const f = DIM_TERM[k], id = typeof f === "function" ? f(s) : f, full = pages.views.full, t = id && full?.TERM_BY_ID.get(id);   // 術語資料比圖晚到，到了才標
+    return t && (id === "attention" || id === "embedding" || full.applies(t, s)) ? id : null;
   }
   import { layerRows } from "../lib/layers.js";
   import SourceBar from "./SourceBar.svelte";
@@ -69,7 +69,7 @@
     const COVERS = { FP8: "fp8", "GPTQ-Int8": "int8", AWQ: "int4", "GPTQ-Int4": "int4", INT4: "int4" };
     let precOpts, est;
     if (root) {
-      const rootDt = configDtype(INFO[root].config) || "BF16";
+      const rootDt = INFO[root].dtype || "BF16";
       const covered = new Set(VARIANTS[root].map(v => COVERS[quantSuffix(v)]));
       est = SCHEMES.filter(m => !covered.has(m.id) && !(m.id === "bf16" && /^(BF16|F16)$/.test(rootDt)));
       precOpts = [{ key: root, repo: root, l: rootDt, orig: true, title: `原始模型 ${root}` },

@@ -1,7 +1,7 @@
 <!-- 入口頁（沒有 model / page 參數時）：四個主題：模型計算圖、術語百科、論文庫、最新趨勢 -->
 <script>
   import { app, loadPreset, openGlossary, openPapers, openTrends } from "../lib/app.svelte.js";
-  import { PRESETS } from "../lib/presets.js";
+  import { INFO } from "../lib/presets.js";
   import home from "../lib/homeData.js?computed";
   import ModelPicker from "./ModelPicker.svelte";
 
@@ -15,7 +15,7 @@
     ["Qwen/Qwen3-VL-8B-Instruct", "影像 encoder + 語言模型"],
     ["mistralai/Mistral-7B-Instruct-v0.3", "早期的 GQA + sliding window"],
     ["openai-community/gpt2", "最早期的 GPT：LayerNorm、絕對位置、MHA"],
-  ].filter(([id]) => PRESETS[id]);
+  ].filter(([id]) => INFO[id]);
 
   let q = $state("");
   let pq = $state("");

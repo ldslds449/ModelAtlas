@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * 在 Node 裡讀 models/*.json（網頁那邊用 import.meta.glob，見 src/lib/presets.js）。
+ * 在 Node 裡讀 models/*.json（網頁那邊用 import.meta.glob，見 src/lib/modelFiles.js）。
  *
  * 也可以直接執行，列出模型名稱（GitHub Actions 用來決定要 trace 哪些模型）：
  *   node tools/models.mjs                       全部

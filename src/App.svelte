@@ -1,5 +1,5 @@
 <script>
-  import { app, loadTraceIndex, openFromUrl, writeViewUrl, loadModel, loadPreset, goHome, goGraph, openGlossary, openPapers, openTrends } from "./lib/app.svelte.js";
+  import { app, loadEngine, loadTraceIndex, openFromUrl, writeViewUrl, loadModel, loadPreset, goHome, goGraph, openGlossary, openPapers, openTrends } from "./lib/app.svelte.js";
   import { INFO } from "./lib/presets.js";
   import ModelPicker from "./components/ModelPicker.svelte";
   import Callout from "./components/Callout.svelte";
@@ -11,11 +11,21 @@
 
   const draft = $derived(app.spec?.draft);
   const Page = $derived(pages.views[app.page]), Terms = $derived(pages.views.terms);
-  // 只下載正在看的那一頁；頁面好了再下載術語卡片（提示框和抽屜用）
+  // 只下載正在看的那一頁；頁面好了再下載術語的提示框和抽屜
   $effect(() => { if (app.page !== "home") preload(app.page); });
-  $effect(() => { if (Page && (app.page !== "papers" || pages.views.library)) preload("terms"); });   // 論文庫的論文先下載，不要互搶頻寬
+  // 論文庫的論文、術語百科的內文先下載，不要互搶頻寬；術語百科自己會載入需要的部分
+  $effect(() => { if (Page && app.page !== "glossary" && (app.page !== "papers" || pages.views.library)) preload("terms"); });
+  $effect(() => { if (app.page === "glossary") preload(app.gSel.cmp ? "compare" : "card"); });
   // 卡片下載不到時改開整頁，那裡會顯示原因
   $effect(() => { const id = app.drawer; if (id && !Terms) loadPage("terms").catch(() => { if (app.drawer === id) openGlossary({ term: id }); }); });
+  // 首頁看得到之後，趁空檔先下載其他頁的外框和畫圖的程式，點過去就不用等。開了省流量模式就不要
+  $effect(() => {
+    if (app.page !== "home" || navigator.connection?.saveData) return;
+    const t = setTimeout(async () => {
+      for (const f of [() => Promise.all([loadPage("graph"), loadEngine()]), () => loadPage("papers"), () => loadPage("glossary"), () => loadPage("trends")]) { if (app.page !== "home") return; await f().catch(() => {}); }
+    }, 1500);
+    return () => clearTimeout(t);
+  });
   /** 滑鼠移到、鍵盤移到或手指碰到按鈕時就先下載 */
   const early = k => { const f = () => preload(k); return { onpointerenter: f, onfocus: f }; };
 
@@ -46,11 +56,12 @@
       {:else}
         {#snippet more()}{m.detail}{/snippet}
         {#snippet acts()}
+          {#if m.reload}<button class="btn sm" type="button" onclick={() => location.reload()}>重新整理</button>{/if}
           {#if m.retry}<button class="btn sm" type="button" disabled={app.loading} onclick={() => loadModel(m.retry)}>重試</button>{/if}
           {#if m.near?.length}<span class="near">相近的內建模型：{#each m.near as id, i}{i ? "、" : ""}<button type="button" class="nb" onclick={() => (INFO[id] ? loadPreset(id) : loadModel(id))}>{id}</button>{/each}</span>{/if}
         {/snippet}
         <Callout kind={m.kind} title={m.title || (m.kind === "err" ? "錯誤" : "注意")} detail={m.detail ? more : undefined} detailLabel="哪些欄位是推測的"
-          actions={m.retry || m.near?.length ? acts : undefined}>
+          actions={m.reload || m.retry || m.near?.length ? acts : undefined}>
           {m.text}
         </Callout>
       {/if}
