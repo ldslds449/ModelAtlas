@@ -18,7 +18,7 @@ function computed() {
       if (!id.endsWith("?computed")) return;
       const file = id.slice(0, -"?computed".length);
       const m = server ? await server.ssrLoadModule(file) : await import(pathToFileURL(file).href);
-      if (server) for (const f of ["glossary", "glossaryNav", "comparisons", "research", "papers", "papersMeta", "paperMap", "trends"]) this.addWatchFile(path.join(path.dirname(file), f + ".js"));
+      if (server) for (const f of ["glossary", "glossaryNav", "comparisons", "research", "papers", "papersMeta", "paperMap", "paperTags", "trends"]) this.addWatchFile(path.join(path.dirname(file), f + ".js"));
       return { code: `export default JSON.parse(${JSON.stringify(JSON.stringify(m.default))});`, map: null, moduleType: "js" };
     },
   };

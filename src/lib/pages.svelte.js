@@ -8,7 +8,8 @@ const LOAD = {
   papers: () => import("../components/PapersPage.svelte"),
   trends: () => import("../components/TrendsPage.svelte"),
   terms: () => import("../components/TermLayer.svelte"),    // 術語的提示框和側邊抽屜
-  card: () => import("../components/termParts.js"),         // 論文庫裡「研究中的方法」用的卡片和數學式
+  library: () => import("./paperStore.js"),                 // 全部論文；論文庫首頁只需要主題和篇數，畫好之後才下載
+  card: () => import("../components/termParts.js"),         // 論文庫裡「研究中的方法」用的術語、卡片和數學式
 };
 class Pages {
   views = $state.raw({});

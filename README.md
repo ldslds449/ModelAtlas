@@ -70,8 +70,9 @@ src/
     paperMap.js              論文的分類（主題 → 分支 → 論文）
     paperTags.js             論文的標籤（規則和個別指定）
     papersMeta.js            論文的標題、日期、作者（tools/paper-meta.mjs 產生）
+    paperStore.js            網頁上用的論文資料和搜尋索引（由 paperRows.js 展開）
     trends.js                最新趨勢
-    homeData / paperLinks / trendIndex.js  用 `?computed` 引用，打包時算好（vite.config.js），頁面不用下載整份資料
+    homeData / paperLinks / paperOverview / paperRows.js  用 `?computed` 引用，打包時算好（vite.config.js），頁面不用下載整份資料
     pages.svelte.js          每一頁打開時才下載
     graphSearch.js           在圖上找方塊
     trace.js                 trace JSON 的處理與 ELK 排版（ELK 第一次打開 Trace 分頁才載入）

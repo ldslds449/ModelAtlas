@@ -13,7 +13,7 @@
   const Page = $derived(pages.views[app.page]), Terms = $derived(pages.views.terms);
   // 只下載正在看的那一頁；頁面好了再下載術語卡片（提示框和抽屜用）
   $effect(() => { if (app.page !== "home") preload(app.page); });
-  $effect(() => { if (Page) preload("terms"); });
+  $effect(() => { if (Page && (app.page !== "papers" || pages.views.library)) preload("terms"); });   // 論文庫的論文先下載，不要互搶頻寬
   // 卡片下載不到時改開整頁，那裡會顯示原因
   $effect(() => { const id = app.drawer; if (id && !Terms) loadPage("terms").catch(() => { if (app.drawer === id) openGlossary({ term: id }); }); });
   /** 滑鼠移到、鍵盤移到或手指碰到按鈕時就先下載 */

@@ -4036,17 +4036,4 @@ export const LIBRARY = [...new Set([...PAPERS.map(p => p.id), ...citedBy.keys()]
 }).map(p => ({ ...p, tags: tagsOf(p) })).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
 export const LIB_BY_ID = new Map(LIBRARY.map(p => [p.id, p]));
 
-/** 一筆 BibTeX（作者只有第一位，其他寫 others） */
-export function bibtex(p) {
-  const word = s => (s || "").normalize("NFKD").replace(/[^A-Za-z0-9]/g, "").toLowerCase();
-  const first = p.title.split(/[\s:–-]+/).map(word).find(w => w && !/^(a|an|the|on|of|in|to|for|towards?)$/.test(w)) || "";
-  return `@misc{${word(p.author.split(" ").at(-1))}${p.date.slice(0, 4)}${first},
-  title         = {${p.title}},
-  author        = {${p.author}${p.authors > 1 ? " and others" : ""}},
-  year          = {${p.date.slice(0, 4)}},
-  eprint        = {${p.id}},
-  archivePrefix = {arXiv},
-  url           = {${paperUrl(p.id)}}
-}`;
-}
 export { TERM_BY_ID, TOPICS, CORE_TERMS, METHODS, RESEARCH, isResearch, paperUrl };

@@ -2,18 +2,23 @@
   論文庫（?page=papers）：把論文整理成主題 → 分支，論文直接連到 arXiv。
     整理（預設）：全部主題的心智圖；topic=<id> 是一個主題的心智圖和分類。
     清單：搜尋、標籤、篩選、排序、匯出。研究中的方法：RESEARCH 列出的術語，?term=<id> 是其中一個。
-  分類在 lib/paperMap.js，標籤在 lib/paperTags.js，論文在 lib/papers.js，檢視狀態在 app.lib（寫進網址）。
+  分類在 lib/paperMap.js，標籤在 lib/paperTags.js，論文在 lib/papers.js；網頁上用的是打包時算好的 paperOverview.js 和 paperStore.js。檢視狀態在 app.lib（寫進網址）。
 -->
 <script>
   import { tick } from "svelte";
   import { app, openPapers, openGlossary, openTerm, openTrends, backToToc, writeLibUrl } from "../lib/app.svelte.js";
-  import { LIBRARY, LIB_BY_ID, TOPICS, METHODS, isResearch, papersOf, paperUrl, bibtex, TERM_BY_ID } from "../lib/papers.js";
-  import { TAG_GROUPS, TAG_BY_ID } from "../lib/paperTags.js";
-  import TRENDS from "../lib/trendIndex.js?computed";
-  import { pages, preload } from "../lib/pages.svelte.js";
-  import { SECTIONS, groupsOf, shortName, searchGlossary } from "../lib/glossaryNav.js";
+  import { isResearch, paperUrl } from "../lib/research.js";
+  import overviewData from "../lib/paperOverview.js?computed";
+  import { pages, loadPage, preload } from "../lib/pages.svelte.js";
   import PageLoading from "./PageLoading.svelte";
   import MindMap from "./MindMap.svelte";
+
+  const { topics: TOPICS, tagGroups: TAG_GROUPS, tagCount: allTags, trends: TRENDS, total } = overviewData;
+  const TAG_BY_ID = new Map(TAG_GROUPS.flatMap(g => g.tags).map(t => [t.id, t]));
+  // 論文在背景下載（paperStore.js）；全部主題的心智圖不用等它
+  const lib = $derived(pages.views.library);
+  const LIBRARY = $derived(lib?.LIBRARY ?? []);
+  preload("library");
 
   let top = $state(), said = $state("");
   let tagsOpen = $state(innerWidth > 620);
@@ -21,17 +26,19 @@
   const year = p => p.date.slice(0, 4), ym = p => p.date.slice(0, 7);
   // 沒有一句話定位的論文顯示原標題，去掉和名稱重複的部分
   const rest = p => p.title === p.name ? "" : p.title.startsWith(p.name + ":") ? p.title.slice(p.name.length + 1).trim() : p.title;
-  const byDate = ids => ids.map(id => LIB_BY_ID.get(id)).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date));
-  const size = t => t.branches.reduce((n, b) => n + b.ids.length, 0);
-  const YEARS = [...new Set(LIBRARY.map(year))];   // 新的在前
+  const size = t => t.branches.reduce((n, b) => n + b.n, 0);
+  const YEARS = $derived([...new Set(LIBRARY.map(year))]);   // 新的在前
 
   // 舊網址的 ?paper=<id>：打開它所屬的主題，並標出那一篇
-  const mark = $derived(LIB_BY_ID.get(app.gSel.paper));
-  const term = $derived(app.gSel.term && isResearch(app.gSel.term) ? TERM_BY_ID.get(app.gSel.term) : null);
+  const mark = $derived(lib?.LIB_BY_ID.get(app.gSel.paper));
+  const method = $derived(isResearch(app.gSel.term) ? app.gSel.term : "");
   const view = $derived(mark ? "map" : app.lib.view);
   // 只有「研究中的方法」要用術語卡片和數學式，打開時才載入
   const parts = $derived(pages.views.card);
-  $effect(() => { if (term || view === "methods") preload("card"); });
+  $effect(() => { if (method || view === "methods") preload("card"); });
+  const term = $derived(method ? parts?.TERM_BY_ID.get(method) : null);
+  /** 這個畫面還缺哪一份資料（空字串是都有了） */
+  const waiting = $derived((method || view === "methods") && !parts ? "card" : !lib && (method || view !== "map" || app.lib.topic || app.gSel.paper) ? "library" : "");
   const topic = $derived(view === "map" ? topicOf(mark ? mark.topic : app.lib.topic) : null);
   const ti = $derived(TOPICS.indexOf(topic));
   const show = (set, keep = true) => openPapers({}, { ...(keep ? app.lib : {}), ...set });
@@ -39,28 +46,24 @@
   /* ---- 整理 ---- */
   async function goTopic(id, branch = null) {
     show({ view: "map", topic: id });
+    try { await loadPage("library"); } catch (_) { return; }   // 畫面會顯示「讀取失敗」
     await tick();
     const el = branch == null ? top : document.getElementById("br-" + branch);
     if (branch != null || el.getBoundingClientRect().top < 0) el?.scrollIntoView({ block: "start" });
   }
-  const overview = TOPICS.map(t => ({ label: t.title, color: t.color, onclick: () => goTopic(t.id), children: t.branches.map((b, i) => ({ label: b.title, n: b.ids.length, title: b.desc, strong: true, onclick: () => goTopic(t.id, i) })) }));
-  const topicMap = $derived(topic ? topic.branches.map((b, i) => ({ label: b.title, color: topic.color, title: b.desc, onclick: () => document.getElementById("br-" + i)?.scrollIntoView({ block: "start" }),
-    children: byDate(b.ids).map(p => ({ label: p.name, n: year(p), href: paperUrl(p.id), title: p.title, strong: p.key })) })) : []);
-  const termsOf = b => [...new Set(b.ids.flatMap(id => LIB_BY_ID.get(id)?.refs || []))].slice(0, 6).map(id => TERM_BY_ID.get(id));
-  const inTrends = $derived(topic ? TRENDS.filter(t => t.papers.some(id => LIB_BY_ID.get(id)?.topic === topic.id)) : term ? TRENDS.filter(t => t.terms.includes(term.id)) : []);
-  const refs = $derived(term ? papersOf(term) : []);
+  const overview = TOPICS.map(t => ({ label: t.title, color: t.color, onclick: () => goTopic(t.id), children: t.branches.map((b, i) => ({ label: b.title, n: b.n, title: b.desc, strong: true, onclick: () => goTopic(t.id, i) })) }));
+  const topicMap = $derived(topic && lib ? topic.branches.map((b, i) => ({ label: b.title, color: topic.color, title: b.desc, onclick: () => document.getElementById("br-" + i)?.scrollIntoView({ block: "start" }),
+    children: lib.papersIn(topic, b).map(p => ({ label: p.name, n: year(p), href: paperUrl(p.id), title: p.title, strong: p.key })) })) : []);
+  const termsOf = b => [...new Set(lib.papersIn(topic, b).flatMap(p => p.refs))].slice(0, 6).map(id => lib.TERM.get(id));
+  const inTrends = $derived(topic && lib ? TRENDS.filter(t => t.papers.some(id => lib.LIB_BY_ID.get(id)?.topic === topic.id)) : term ? TRENDS.filter(t => t.terms.includes(term.id)) : []);
+  const refs = $derived(term && lib ? lib.papersOf(term.id) : []);
   $effect(() => { if (mark) tick().then(() => document.getElementById("p-" + mark.id)?.scrollIntoView({ block: "center" })); });
   $effect(() => { if (term && top && top.getBoundingClientRect().top < 0) top.scrollIntoView({ block: "start" }); });
 
   /* ---- 清單：每個搜尋字都要出現；名稱和標題裡的排前面 ---- */
-  const low = l => l.filter(Boolean).join(" \n").toLowerCase();
-  const INDEX = new Map(LIBRARY.map(p => [p.id, [
-    low([p.name, p.title, p.id]),
-    low([p.author, p.date, p.one, topicOf(p.topic)?.title, p.branch, ...p.refs.flatMap(t => [TERM_BY_ID.get(t).name, TERM_BY_ID.get(t).abbr]), ...p.tags.flatMap(t => [TAG_BY_ID.get(t).name, TAG_BY_ID.get(t).also])]),
-  ]]));
   const words = $derived(app.lib.q.trim().toLowerCase().split(/\s+/).filter(Boolean));
   function score(p) {
-    const ix = INDEX.get(p.id), phrase = words.join(" ");
+    const ix = lib.INDEX.get(p.id), phrase = words.join(" ");
     let s = ix[0].startsWith(phrase) ? 30 : ix[0].includes(phrase) ? 20 : 0;
     for (const w of words) {
       const i = ix.findIndex(t => t.includes(w));
@@ -75,7 +78,6 @@
   const toggleTag = id => app.lib.tag = (tags.includes(id) ? tags.filter(t => t !== id) : [...tags, id]).join(",");
   const goTag = id => { show({ view: "list", tag: id }, false); tick().then(() => { if (top.getBoundingClientRect().top < 0) top.scrollIntoView({ block: "start" }); }); };
   const tagCount = l => { const n = {}; for (const p of l) for (const t of p.tags) n[t] = (n[t] || 0) + 1; return n; };
-  const allTags = tagCount(LIBRARY);
   const inFilter = (p, skipTopic = false) => (skipTopic || !app.lib.topic || p.topic === app.lib.topic) && (!app.lib.from || year(p) >= app.lib.from) && (!app.lib.to || year(p) <= app.lib.to) && (!app.lib.only || p.key) && tags.every(t => p.tags.includes(t));
   const matched = $derived(LIBRARY.filter(p => inFilter(p, true)).map(p => ({ p, s: words.length ? score(p) : 0 })).filter(r => r.s >= 0));
   const counts = $derived(Object.fromEntries(TOPICS.map(t => [t.id, matched.filter(r => r.p.topic === t.id).length])));
@@ -93,8 +95,8 @@
     if (app.lib.group === "year") return [...new Set(rows.map(year))].map(y => [y, rows.filter(p => year(p) === y)]);
     return [["", rows]];
   });
-  const methods = $derived(words.length ? searchGlossary(app.lib.q, METHODS).filter(r => r.kind === "term").map(r => r.item) : METHODS);
-  const cats = $derived(SECTIONS.flatMap(s => s.cats).map(c => [c, groupsOf(c, methods).flatMap(([, l]) => l)]).filter(([, l]) => l.length));
+  const methods = $derived(!parts ? [] : words.length ? parts.searchGlossary(app.lib.q, parts.METHODS).filter(r => r.kind === "term").map(r => r.item) : parts.METHODS);
+  const cats = $derived((parts?.SECTIONS ?? []).flatMap(s => s.cats).map(c => [c, parts.groupsOf(c, methods).flatMap(([, l]) => l)]).filter(([, l]) => l.length));
   const dirty = $derived(!!(app.lib.q || app.lib.topic || app.lib.from || app.lib.to || app.lib.only || tags.length));
   const clear = () => Object.assign(app.lib, { q: "", topic: "", tag: "", from: "", to: "", only: "", sort: "new" });
   // 在「整理」輸入搜尋字會切到清單、找全部主題；開始搜尋時改用相關度排序，清空就回到新到舊
@@ -113,9 +115,9 @@
     try { await navigator.clipboard.writeText(text); said = msg; } catch (_) { said = "瀏覽器不允許複製"; }
     clearTimeout(timer); timer = setTimeout(() => said = "", 2500);
   }
-  const bib = l => l.map(bibtex).join("\n\n");
+  const bib = l => l.map(p => lib.bibtex(p)).join("\n\n");
   const line = p => `- [${p.name}](${paperUrl(p.id)})（${year(p)}）${p.one ? "：" + p.one : ""}`;
-  const mdTopic = t => `# ${t.title}\n\n${t.sum}\n\n` + t.branches.map(b => `## ${b.title}\n\n${b.desc}\n\n${byDate(b.ids).map(line).join("\n")}`).join("\n\n");
+  const mdTopic = t => `# ${t.title}\n\n${t.sum}\n\n` + t.branches.map(b => `## ${b.title}\n\n${b.desc}\n\n${lib.papersIn(t, b).map(line).join("\n")}`).join("\n\n");
 </script>
 
 {#snippet trendLinks()}
@@ -132,19 +134,21 @@
 
 <main class="pp" bind:this={top}>
   <div class="said" role="status">{#if said}<span>{said}</span>{/if}</div>
-  {#if term}
+  {#if term && !waiting}
     <button type="button" class="btn sm back" onclick={backToToc}>← 論文庫</button>
     <div class="crumb">研究中的方法　{term.cat}</div>
-    {#key term.id}<div class="card">{#if parts}<parts.TermCard {term} headingLevel={1} showCat={false} />{:else}<PageLoading name="card" />{/if}</div>{/key}
-    {#if refs.length}<section><h2>論文</h2><ul class="rows">{#each refs as p (p.id)}{@render row(LIB_BY_ID.get(p.id))}{/each}</ul></section>{/if}
+    {#key term.id}<div class="card"><parts.TermCard {term} headingLevel={1} showCat={false} /></div>{/key}
+    {#if refs.length}<section><h2>論文</h2><ul class="rows">{#each refs as p (p.id)}{@render row(p)}{/each}</ul></section>{/if}
     {@render trendLinks()}
+  {:else if method && waiting}
+    <PageLoading name={waiting} />
   {:else if app.gSel.term}
     <button type="button" class="btn sm back" onclick={backToToc}>← 論文庫</button>
     <p class="empty">找不到這個方法，可能已經改名或移到術語百科。<button type="button" class="lk" onclick={() => openGlossary({ term: app.gSel.term })}>到術語百科找找看</button></p>
   {:else}
     <header class="intro">
       <h1>論文庫</h1>
-      <p>{LIBRARY.length} 篇論文，整理成 {TOPICS.length} 個主題、{TOPICS.reduce((n, t) => n + t.branches.length, 0)} 個分支。點論文會直接打開 arXiv。</p>
+      <p>{total} 篇論文，整理成 {TOPICS.length} 個主題、{TOPICS.reduce((n, t) => n + t.branches.length, 0)} 個分支。點論文會直接打開 arXiv。</p>
     </header>
     <search class="bar">
       <div class="line">
@@ -155,7 +159,7 @@
           <button type="button" aria-pressed={view === "methods"} onclick={() => show({ view: "methods" })}>研究中的方法</button>
         </div>
       </div>
-      {#if view === "list"}
+      {#if view === "list" && lib}
         <div class="line">
           <label>主題 <select class="input" bind:value={app.lib.topic}><option value="">全部（{matched.length}）</option>{#each TOPICS as t}<option value={t.id}>{t.title}（{counts[t.id]}）</option>{/each}</select></label>
           <label>年份 <select class="input" bind:value={app.lib.from} aria-label="從哪一年"><option value="">最早</option>{#each YEARS as y}<option>{y}</option>{/each}</select></label>
@@ -171,7 +175,9 @@
       {/if}
     </search>
 
-    {#if topic}
+    {#if waiting}
+      <PageLoading name={waiting} />
+    {:else if topic}
       <nav class="tabs" aria-label="主題">
         <button type="button" class="lk" onclick={() => goTopic("")}>全部主題</button>
         {#each TOPICS as t}<button type="button" class="lk" aria-current={t === topic ? "page" : undefined} onclick={() => goTopic(t.id)}>{t.title}</button>{/each}
@@ -180,17 +186,17 @@
         <div><h2 class="big">{topic.title}<span>{size(topic)} 篇</span></h2><p>{topic.sum}</p></div>
         <div class="acts">
           <button type="button" class="btn sm" onclick={() => copy(mdTopic(topic), "已複製這個主題的 Markdown 整理")}>複製 Markdown</button>
-          <button type="button" class="btn sm" onclick={() => copy(bib(topic.branches.flatMap(b => byDate(b.ids))), `已複製 ${size(topic)} 篇的 BibTeX`)}>複製 BibTeX</button>
+          <button type="button" class="btn sm" onclick={() => copy(bib(topic.branches.flatMap(b => lib.papersIn(topic, b))), `已複製 ${size(topic)} 篇的 BibTeX`)}>複製 BibTeX</button>
         </div>
       </header>
       <MindMap root={topic.title} nodes={topicMap} label="{topic.title}的心智圖" />
       <p class="legend"><b>深色</b>是重點論文，淺色是同一分支的其他論文。</p>
       {#each topic.branches as b, i (b.title)}
         <section id="br-{i}">
-          <h3>{b.title}<span>{b.ids.length}</span></h3>
+          <h3>{b.title}<span>{b.n}</span></h3>
           <p class="desc">{b.desc}</p>
-          <ul class="rows">{#each byDate(b.ids) as p (p.id)}{@render row(p)}{/each}</ul>
-          {#if termsOf(b).length}<p class="tm">相關術語：{#each termsOf(b) as t}<button type="button" class="lk" onclick={() => openTerm(t.id)}>{shortName(t)}</button>{/each}</p>{/if}
+          <ul class="rows">{#each lib.papersIn(topic, b) as p (p.id)}{@render row(p)}{/each}</ul>
+          {#if termsOf(b).length}<p class="tm">相關術語：{#each termsOf(b) as t}<button type="button" class="lk" onclick={() => openTerm(t.id)}>{t.short}</button>{/each}</p>{/if}
         </section>
       {/each}
       {@render trendLinks()}
@@ -218,7 +224,7 @@
           <h3>{c}<span>{l.length}</span></h3>
           <ul class="rows">
             {#each l as m (m.id)}
-              <li><button type="button" class="r" onclick={() => openPapers({ term: m.id })}><span class="yr">{papersOf(m)[0]?.date.slice(0, 7) ?? ""}</span><span class="nm key">{shortName(m)}</span><span class="d">{#if parts}<parts.MathText text={m.summary} />{:else}{m.summary}{/if}</span></button></li>
+              <li><button type="button" class="r" onclick={() => openPapers({ term: m.id })}><span class="yr">{lib.papersOf(m.id)[0]?.date.slice(0, 7) ?? ""}</span><span class="nm key">{parts.shortName(m)}</span><span class="d"><parts.MathText text={m.summary} /></span></button></li>
             {/each}
           </ul>
         </section>
