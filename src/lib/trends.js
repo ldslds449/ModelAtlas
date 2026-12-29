@@ -7,7 +7,7 @@
  *   count：要在內建模型裡統計的術語（頁面會現算有幾個模型用到）
  *   terms、papers、models：相關連結（npm run check 會檢查 id 是否存在）
  */
-export const UPDATED = "2026-12-28";
+export const UPDATED = "2026-12-29";
 export const STAGES = { spread: "已經普及", rising: "正在擴散", early: "還在早期" };
 /** 面向：頁面的分頁，順序就是顯示順序。[名稱, 這一面在看什麼] */
 export const AREAS = {
@@ -755,10 +755,10 @@ export const ALL = [
   { id: "retrofit-loop", area: "train", stage: "early", title: "一般模型也能改成 looped，不必從頭訓練",
     one: "讓現有模型的中間層多跑一次，再用後訓練教它怎麼用。",
     why: "從頭訓練大模型太貴。既然中間的層已經會推理，也許多跑一次就能想得更深。",
-    now: "一份 2026 年 12 月的研究只用後訓練，就讓 9B 和 27B 的混合架構模型學會跑兩次。同樣用 1,024 個思考 token 時，數學和科學題各多對 4.8 和 4.7 個百分點；放寬長度後，27B 的成績從 86.0% 升到 88.3%，思考 token 平均少一半。",
+    now: "一份 2026 年 12 月的研究只用後訓練，就讓 9B 和 27B 的混合架構模型學會跑兩次。同樣用 1,024 個思考 token 時，數學和科學題各多對 4.8 和 4.7 個百分點；放寬長度後，27B 的成績從 86.0% 升到 88.3%，思考 token 平均少一半。也開始有公開的模型這樣做：MOBIUS-1 Flash 從 Qwen3.5-9B 改造，32 層裡有 12 層跑兩次，用來做選擇題式的判斷。",
     open: "反過來把模型壓成 looped 就沒那麼順利：把 Qwen3-4B 摺成共用層之後，數學能力很難補回來。也有人走相反的路，把 looped 模型展開成一般模型，用更多權重換速度。",
     count: [], terms: ["looped", "sft", "distillation"], papers: ["2612.35102", "2608.11233", "2612.34239", "2612.26865", "2605.23872"],
-    models: [], sources: [ax("Post-Training Loops Work in Hybrid LLMs", "2612.35102"), ax("Where Does Capability Go?", "2612.34239"), ax("Trading Loops for Layers", "2612.26865")] },
+    models: ["vllm-sr/mobius-1-flash"], sources: [ax("Post-Training Loops Work in Hybrid LLMs", "2612.35102"), ["MOBIUS-1 Flash 的 model card", "https://huggingface.co/vllm-sr/mobius-1-flash"], ["MOBIUS-1 Flash 的 NOTICE（基礎模型）", "https://huggingface.co/vllm-sr/mobius-1-flash/blob/4b60ab29d4ad62381f4af3deffca7c731031cc88/NOTICE"], ax("Where Does Capability Go?", "2612.34239"), ax("Trading Loops for Layers", "2612.26865")] },
   { id: "moe-training", area: "train", stage: "rising", title: "MoE 越稀疏，越需要自己的訓練方法",
     one: "照搬 dense 模型的設定，expert 可能悄悄失效。",
     why: "每個 expert 只看到一部分資料，而且這部分還會一直變。越稀疏，每個 expert 分到的訓練訊號就越少。",
@@ -829,10 +829,10 @@ export const ALL = [
   { id: "sovereign", area: "models", stage: "rising", title: "各國開始養自己的開放模型",
     one: "目標不一定是世界第一，而是懂自己的語言，並且能留在自己手上。",
     why: "政府和銀行不想把資料交給國外的 API，通用模型又不一定熟悉當地的語言和制度。",
-    now: "韓國用國家級競賽推動，參賽團隊的模型合計下載超過 3,000 萬次；瑞士的 Apertus 連訓練資料和評測程式都公開；歐盟也選出團隊，要做歐洲語言的模型。論文方面，Solar Open 2 和 A.X K2 都報告在韓文評測上有競爭力，日本的 LLM-jp-4 則公開整個開發過程。",
+    now: "韓國用國家級競賽推動，參賽團隊的模型合計下載超過 3,000 萬次；瑞士的 Apertus 連訓練資料和評測程式都公開；歐盟也選出團隊，要做歐洲語言的模型。歐洲已經有從零訓練的 MoE：MinervaE 涵蓋 24 種語言，連訓練資料也公開，論文報告在義大利的模型中平均最高；Villanova2 專注五種語言，論文報告在比較的歐洲模型中，英文以外的平均最高。亞洲方面，Solar Open 2 和 A.X K2 都報告在韓文評測上有競爭力，日本的 LLM-jp-4 則公開整個開發過程。",
     open: "成績多半是團隊自己報告的，有些評測也是自己設計的。要長期跟上前沿，還要看經費和算力能不能持續。",
-    count: [], terms: ["moe", "nope", "gated-attn"], papers: ["2607.20062", "2608.30181", "2610.19331"],
-    models: ["LGAI-EXAONE/EXAONE-3.5-7.8B-Instruct"], sources: [["Hugging Face：State of Open Source: Fall 2026（2026-11-30）", "https://huggingface.co/blog/huggingface/state-of-os-hf-fall-2026"], ax("Solar Open 2", "2607.20062"), ax("A.X K2", "2608.30181"), ax("LLM-jp-4", "2610.19331")] },
+    count: [], terms: ["moe", "nope", "gated-attn"], papers: ["2607.20062", "2608.30181", "2610.19331", "2612.27322", "2612.35911"],
+    models: ["LGAI-EXAONE/EXAONE-3.5-7.8B-Instruct"], sources: [["Hugging Face：State of Open Source: Fall 2026（2026-11-30）", "https://huggingface.co/blog/huggingface/state-of-os-hf-fall-2026"], ax("Solar Open 2", "2607.20062"), ax("A.X K2", "2608.30181"), ax("LLM-jp-4", "2610.19331"), ax("MinervaE", "2612.27322"), ax("Villanova2", "2612.35911")] },
   { id: "context-per-gb", area: "arch", stage: "spread", title: "1 GB 記憶體裝得下的 context，每年變成 2.3 倍",
     one: "同樣的記憶體能記住更多前文，主要是因為 attention 的設計變了。",
     why: "agent 的 context 很長，而 KV cache 會一直占著 GPU 記憶體。每個 token 存得越少，同一張 GPU 就能服務越多人。",
