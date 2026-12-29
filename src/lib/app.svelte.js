@@ -3,7 +3,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { tick } from "svelte";
 import { PRESETS, INFO, MODELS } from "./presets.js";
 import { toSpec, buildGraph } from "./model.js";
-import { hfFetch, loadHeader, explain, setToken, repoInfo, weightSets } from "./hf.js";
+import { hfFetch, loadHeader, withDecision, explain, setToken, repoInfo, weightSets } from "./hf.js";
 import { configDtype } from "./tensors.js";
 import { quantInfo, logicalize, quantizable, weightFormat, DTYPE_BITS, SCHEMES } from "./quant.js";
 import { expectedTensors } from "./graph/ir.js";
@@ -175,7 +175,7 @@ export async function loadModel(raw, dir = null) {
   if (sets) { app.weightSets = sets; app.weightDir = dir != null && sets.includes(dir) ? dir : sets.includes("") ? "" : sets[0] ?? ""; }
   const wd = app.weightDir;
   const cfgPath = wd && info.files.includes(wd + "/config.json") ? wd + "/config.json" : "config.json";
-  try { cfg = await (await hfFetch(id, cfgPath, {}, rev)).json(); app.configSrc = "hf"; if (info?.sha) app.repo = { sha: info.sha, lastModified: info.lastModified }; }
+  try { cfg = await withDecision(id, await (await hfFetch(id, cfgPath, {}, rev)).json(), info?.files, rev); app.configSrc = "hf"; if (info?.sha) app.repo = { sha: info.sha, lastModified: info.lastModified }; }
   catch (e) {
     const auth = e.status === 401 || e.status === 403;
     if (auth) app.needAuth = { what: "config", status: e.status };

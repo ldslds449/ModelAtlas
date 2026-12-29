@@ -188,7 +188,7 @@ export const INTRO = {
   },
   "code-readout": {
     plain: "請語言模型從幾個選項裡挑一個，它通常會寫一段話，程式還得從裡面找答案，有時還會寫出選項以外的東西。Code Readout 像考卷上的答案格：每個選項旁邊印好代號 A、B、C，模型讀完題目後不寫字，只在最後看一眼，直接給出每個代號的把握有多大。一次讀完就有答案，也一定落在選項裡。",
-    uses: ["vllm-sr/d3：Qwen3.8-27B（Qwen3.5 架構）主幹 + 255 個代碼的 readout，給 vLLM Semantic Router 決定要把請求送到哪個模型、要不要擋下。", "輸入可以是文字、圖片或影片，同一個 readout 回答是非題、單選題和評分題。"],
+    uses: ["vllm-sr/d3：Qwen3.8-27B（Qwen3.5 架構）主幹 + 255 個代碼的 readout，給 vLLM Semantic Router 決定要把請求送到哪個模型、要不要擋下。", "vllm-sr/mobius-1（Muse Glimmer 主幹）和 mobius-1-flash（Qwen3.5 架構加上循環層）：文字只讀一次，後面接很多個問題，各自用同一個 readout 讀出答案。", "輸入可以是文字、圖片或影片，同一個 readout 回答是非題、單選題和評分題。"],
   },
   "kpool-indexer": {
     plain: "稀疏 attention 會先用一個小索引器替每個舊 token 打分，只讓主 attention 讀分數最高的幾千個。但 context 很長時，連索引器都要對上百萬個 token 一一打分。Block-pooled lightning indexer 像圖書館先看「書架標籤」再找書：每 4 個相鄰 token 合成一張摘要卡，先挑出相關的書架，再把整個書架的書都拿出來讀。要比對的卡片少了 4 倍，而且最新、還沒上架的幾本一定會一起拿。",

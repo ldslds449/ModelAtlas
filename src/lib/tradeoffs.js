@@ -137,7 +137,7 @@ export const TRADEOFFS = {
   "code-readout": {
     vs: "讓語言模型生成答案再解析；Joint Schema Head",
     pros: ["一次 forward 就有答案和每個選項的機率，延遲固定，可以直接當信心度設門檻。", "head 只有一個 255 × hidden 的矩陣，幾乎不增加參數；選項寫在 prompt 裡，換選項不用重新訓練。", "雙向 full attention 讓前面的文字也能參考後面的選項。"],
-    cons: ["一次只能答一題，多題要多次 forward（Joint Schema Head 可以一次答完、題目互相參考）。", "最多 255 個選項，每個選項都要寫進 prompt。", "雙向 attention 讓 prompt 不能用一般的 KV cache 逐段延伸，也不能接著生成文字。"],
+    cons: ["每題各自讀出答案，題目之間不能互相參考（Joint Schema Head 可以）；d3 一次 forward 只答一題，MOBIUS-1 才讓很多題共用同一段文字。", "最多 255 個選項，每個選項都要寫進 prompt。", "雙向 attention 讓 prompt 不能用一般的 KV cache 逐段延伸，也不能接著生成文字。"],
   },
   "kpool-indexer": {
     vs: "DeepSeek Sparse Attention 的逐 token lightning indexer",

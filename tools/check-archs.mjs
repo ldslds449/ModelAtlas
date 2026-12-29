@@ -26,6 +26,7 @@ import { toSpec, buildGraph, paramsOf, expectedTensors } from "../src/lib/model.
 import { compareTensors, isMtp } from "../src/lib/verify.js";
 import { isUnusedTensor } from "../src/lib/summary.js";
 import { validateGraph } from "../src/lib/graph/ir.js";
+import { sideName } from "../src/lib/hf.js";
 import { quantInfo, logicalize } from "../src/lib/quant.js";
 import { TERMS, TERM_BY_ID } from "../src/lib/glossary.js";
 import { COMPARISONS } from "../src/lib/comparisons.js";
@@ -71,11 +72,11 @@ async function hf(id) {
     const n = Number(new DataView(await (await get(f, { Range: "bytes=0-7" })).arrayBuffer()).getBigUint64(0, true));
     tensors.push(...normHeader(JSON.parse(await (await get(f, { Range: `bytes=8-${7 + n}` })).text())));
   }
-  // 另外存的 head：Cloudflare Clef 的 joint_head.safetensors（名稱沒有前綴）、vllm-sr/d3 的 readout.safetensors（模板命名為 readout.*）
-  for (const [f, pre] of [["joint_head.safetensors", ""], ["readout.safetensors", "readout."]]) {
+  // 另外存的部分：Cloudflare Clef 的 joint_head.safetensors（名稱沒有前綴）；vllm-sr 的 readout.safetensors（模板命名為 readout.weight）和 vision/（MOBIUS-1 的視覺編碼器）
+  for (const f of ["joint_head.safetensors", "readout.safetensors", "vision/model.safetensors"]) {
     try {
       const n = Number(new DataView(await (await get(f, { Range: "bytes=0-7" })).arrayBuffer()).getBigUint64(0, true));
-      tensors.push(...normHeader(JSON.parse(await (await get(f, { Range: `bytes=8-${7 + n}` })).text())).map(t => ({ ...t, name: pre + t.name })));
+      tensors.push(...normHeader(JSON.parse(await (await get(f, { Range: `bytes=8-${7 + n}` })).text())).map(t => ({ ...t, name: sideName(f, t.name) })));
     } catch (_) {}
   }
   return { cfg, tensors };

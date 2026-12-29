@@ -205,7 +205,8 @@ export default {
         attnGrp(ss, x, { P: L + ".self_attn", names: s.fused ? { q: "q", k: "k", v: "v", o: "o_proj" } : { q: "q_proj", k: "k_proj", v: "v_proj", o: "o_proj" },
           title: type === "no_rope" || (s.muse && type === "full_attention") ? "NoPE Self-Attention" : undefined,
           rope: type !== "no_rope" && !(s.muse && type === "full_attention"), causal: true,
-          mask: type === "chunked_attention" ? ["+ chunked causal mask", `每區塊 ${s.chunk} tokens`] : null,
+          mask: type === "chunked_attention" ? ["+ chunked causal mask", `每區塊 ${s.chunk} tokens`]
+            : s.bidirectional && type === "full_attention" ? ["+ 雙向 mask", "文字看整段文字，問題看文字和自己這一題（sliding window 層仍是 causal）"] : null,
           weightlessQkNorm: s.weightlessQkNorm && type === "chunked_attention", attnGate: s.muse ? s.nh * s.hd : 0, qGate: s.qGate,
           qkPreNorm: s.muse && { scale: s.qkScale },
           qkNormBeforeSplit: s.qkNormBeforeSplit, rotaryDim: s.rotaryDim,
@@ -297,7 +298,7 @@ export default {
     if (s.attnSoftcap) T.push(k("stable", `attention logit 用 tanh soft-cap（${s.attnSoftcap}）限制，防止訓練時 logit 爆大。`));
     if (s.gemma) T.push(k("stable", `RMSNorm 寫成 × (1 + w)，w 從 0 開始；embedding 乘上 √${s.H}，讓輸入和 hidden state 的大小相近。`));
     if (s.moe) T.push(k("obj", `MoE 的 router 要學會分配 token：${s.moe.auxCoef != null ? `負載平衡 loss 係數 ${s.moe.auxCoef}，` : "通常加負載平衡 loss，"}避免少數 expert 被用爆、其他 expert 學不到東西。${s.ffnTypes ? ` 其中 ${s.ffnTypes.filter(f => f === "dense").length} 層是 dense FFN。` : ""}`));
-    T.push(k("arch", s.tie ? "LM head 和 token embedding 共用同一個矩陣：省參數，輸入和輸出共用同一組梯度。"
+    if (!s.decision) T.push(k("arch", s.tie ? "LM head 和 token embedding 共用同一個矩陣：省參數，輸入和輸出共用同一組梯度。"
       : `LM head 和 embedding 分開（各 ${fmtP(s.V * s.H)} 參數）。`));
     return { infer: I, train: T };
   },

@@ -96,11 +96,13 @@ export function toSpec(cfg) {
   if (cfg.joint_head_config) s.joint = { ...cfg.joint_head_config };
   if (cfg.unused) s.unused = cfg.unused;
   if (cfg.weight_prefix) s.lmPrefix = cfg.weight_prefix;   // 模型檔補的欄位：config 看不出 checkpoint 的權重前綴時才寫
-  // vllm-sr d3：decision_config.json（模型檔把它放進 config）→ 不生成文字，最後一個 token 接 255 類的 readout
+  // vllm-sr 的 d3、MOBIUS-1：decision_config.json（模型檔把它放進 config）→ 不生成文字，最後一個 token 接 255 類的 readout
   if (cfg.decision_config) {
     const d = cfg.decision_config;
-    s.decision = { codes: d.codes?.length ?? 255, pooling: d.pooling || "last", temperature: d.temperature ?? 1, dtype: d.readout_dtype || "float32",
-      bidirectional: d.attention_mode === "noncausal_full_attention" };
+    s.decision = { codes: d.codes?.length ?? 255, pooling: d.pooling || "last", temperature: typeof d.temperature === "object" ? "依題型" : d.temperature ?? 1, dtype: d.readout_dtype || "float32",
+      many: d.mode === "prefix_bidir",   // MOBIUS-1：文字只讀一次，後面接很多個互相看不到的問題
+      transform: d.logit_transform || null,
+      bidirectional: d.attention_mode === "noncausal_full_attention" || d.mode === "prefix_bidir" };
     s.bidirectional = s.decision.bidirectional;
     s.mtp = 0;   // checkpoint 沒有 MTP 權重
   }
@@ -115,16 +117,19 @@ function swapJointHead(g, s) {
   g.c.splice(i, end - i, jointSchemaHead(s, x, s.joint, { lmPath }),
     op("每個選項一個 logit", { kind: "io", shape: ["B", "O"], sub: "同一題的選項各自做 softmax → 機率" }));
 }
-/** 把 LM Head 和 logits 換成 d3 的 code readout（readout.safetensors 的 weight，模板命名為 readout.weight） */
+/** 把 LM Head 到 logits 換成 code readout（readout.safetensors 裡只有一個 tensor，模板命名為 readout.weight） */
 function swapReadout(g, s) {
   const i = g.c.findIndex(n => n.label === "LM Head");
   if (i < 0) return;
-  const d = s.decision, end = g.c[i + 1]?.label === "logits" ? i + 2 : i + 1;
+  const d = s.decision, logits = g.c.findIndex((n, j) => j > i && n.label === "logits"), end = logits < 0 ? i + 1 : logits + 1;
+  const pre = d.many ? ["B", "Q"] : ["B"], out = [...pre, d.codes], mult = d.transform?.multiplier ?? 1, cap = d.transform?.softcap;
   g.c.splice(i, end - i,
-    op("取最後一個 token", { kind: "sh", shape: ["B", s.H], sub: "prompt 的最後一個位置（pooling = last）" }),
-    op("Code Readout", { kind: "emb", shape: ["B", d.codes], sub: `Linear ${s.H} → ${d.codes}${d.dtype === "float32" ? " · FP32" : ""} · 每個答案代碼一列`, w: [["readout.weight", [d.codes, s.H]]] }),
-    op(d.temperature === 1 ? "softmax" : `÷ ${d.temperature} → softmax`, { kind: "sm", shape: ["B", d.codes], sub: "沒用到的代碼先遮成 −∞" }),
-    op("每個選項一個機率", { kind: "io", shape: ["B", d.codes], sub: "一次 forward 回答一題，不生成文字" }));
+    op("取最後一個 token", { kind: "sh", shape: [...pre, s.H], sub: d.many ? "每個問題的最後一個位置（Q = 問題數）" : "prompt 的最後一個位置（pooling = last）" }),
+    op("Code Readout", { kind: "emb", shape: out, sub: `Linear ${s.H} → ${d.codes}${d.dtype === "float32" ? " · FP32" : ""} · 每個答案代碼一列`, w: [["readout.weight", [d.codes, s.H]]] }),
+    ...(mult === 1 ? [] : [op("× output multiplier", { kind: "ew", shape: out, sub: `logit × ${+mult.toFixed(4)}` })]),
+    ...(cap ? [op("logit soft-cap", { kind: "ew", shape: out, sub: `${cap} · tanh(x / ${cap})` })] : []),
+    op(d.temperature === 1 ? "softmax" : `÷ ${d.temperature === "依題型" ? "temperature（依題型校正）" : d.temperature} → softmax`, { kind: "sm", shape: out, sub: "沒用到的代碼先遮成 −∞" }),
+    op("每個選項一個機率", { kind: "io", shape: out, sub: d.many ? "讀一次文字，同時回答 Q 個問題，不生成文字" : "一次 forward 回答一題，不生成文字" }));
 }
 export function buildGraph(s) {
   const g = archOf(s).build(s);

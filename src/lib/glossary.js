@@ -522,13 +522,13 @@ export const TERMS = [
     ],
     traits: [
       "輸出：每個選項一個機率；不會產生選項以外的答案",
-      "次數：一次 forward 回答一題，不逐字生成，也不用解析輸出",
+      "次數：d3 一次 forward 回答一題；MOBIUS-1 讀一次文字，後面接很多題一起回答。都不逐字生成，也不用解析輸出",
       "選項怎麼表示：選項文字寫在 prompt 裡，readout 只認代碼，所以同一個 head 可以回答任何選項",
-      "attention：full attention 層改成雙向，GDN 層維持 causal",
+      "attention：full attention 層改成雙向，其他層（GDN 或 sliding window）維持 causal",
     ],
     applies: s => !!s.decision, find: /^Code Readout$/,
     params: s => [["代碼數", s.decision.codes], ["pooling", s.decision.pooling], ["temperature", s.decision.temperature], ["readout 精度", s.decision.dtype === "float32" ? "FP32" : "BF16"], ["full attention", s.decision.bidirectional ? "雙向" : "causal"]],
-    notes: ["readout 權重放在另一個檔案 readout.safetensors（只有一個 tensor：weight），要用模型附的 d3_runtime.py 載入。"],
+    notes: ["readout 權重放在另一個檔案 readout.safetensors（只有一個 tensor），要用模型附的程式載入。"],
     related: ["lmhead", "joint-schema-head", "constrained-decoding"],
   },
   {

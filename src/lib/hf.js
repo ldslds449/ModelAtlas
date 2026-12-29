@@ -32,9 +32,23 @@ export async function repoInfo(id){
 export function weightSets(files){
   if (!files) return null;
   const dirs = new Set();
-  for (const f of files){ const m = f.match(/^(?:(.*)\/)?(?:model\.safetensors(?:\.index\.json)?|consolidated\.safetensors\.index\.json)$/); if (m) dirs.add(m[1] || ""); }
+  const side = new Set(sideFiles(files));
+  for (const f of files){ if (side.has(f)) continue; const m = f.match(/^(?:(.*)\/)?(?:model\.safetensors(?:\.index\.json)?|consolidated\.safetensors\.index\.json)$/); if (m) dirs.add(m[1] || ""); }
   return [...dirs].sort((a,b) => a === "" ? -1 : b === "" ? 1 : a.localeCompare(b));
 }
+
+/**
+ * 決策模型（vllm-sr 的 d3、MOBIUS-1）另外存放的權重：readout，以及 vision/ 裡的視覺編碼器。
+ * 它們是同一個模型的一部分，不是另一個權重版本。
+ */
+export const sideFiles = files => files?.includes("readout.safetensors") ? ["readout.safetensors", "vision/model.safetensors"].filter(f => files.includes(f)) : [];
+/** 同一類模型的 decision_config.json（答案代碼、attention 模式、循環的層）放進 config，和內建模型檔的格式一樣；讀不到就只用 config.json */
+export async function withDecision(id, cfg, files, rev="main"){
+  if (!sideFiles(files).length || !files.includes("decision_config.json")) return cfg;
+  try { return {...cfg, decision_config: await (await hfFetch(id,"decision_config.json",{},rev)).json()}; } catch(_) { return cfg; }
+}
+/** readout.safetensors 只有一個 tensor（d3 叫 weight、MOBIUS-1 叫 readout），模板命名為 readout.weight */
+export const sideName = (file, name) => file === "readout.safetensors" && ["weight", "readout"].includes(name) ? "readout.weight" : name;
 
 /**
  * 依檔案清單決定 dir 資料夾裡要讀哪些 safetensors（Transformers 的標準檔名）。
@@ -77,7 +91,8 @@ export async function loadHeader(id,rev="main",repoFiles=null,dir=""){
     const idx = await (await hfFetch(id,p + basename + ".safetensors.index.json",{},rev)).json();
     files = [...new Set(Object.values(idx.weight_map||{}))].map(f => p + f);   // index 裡的路徑相對於 index 所在的資料夾
   } catch(e){ if (e.network || pick) throw e; }
-  const parts = await Promise.all(files.map(f=>readHeader(id,f,rev)));
+  if (!dir) files = [...files, ...sideFiles(repoFiles)];
+  const parts = await Promise.all(files.map(async f => { const r = await readHeader(id,f,rev); return {...r, tensors:r.tensors.map(t => ({...t, name:sideName(f, t.name)}))}; }));
   return {tensors:parts.flatMap(p=>p.tensors), bytes:parts.reduce((a,p)=>a+p.bytes,0), shards:files.length};
 }
 export function explain(e,what){
