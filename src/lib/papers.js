@@ -1,31 +1,16 @@
 /*
  * 論文庫（?page=papers）的資料。
- *   RESEARCH：還在研究階段的方法（多半只有單篇論文、還沒有普及）。它們仍然是 glossary.js 的 TERMS，
- *             圖解和連結照常運作，只是列在論文庫，不列在術語百科的目錄。方法普及之後，把 id 從這裡刪掉就會回到術語百科。
+ *   RESEARCH：還在研究階段的方法，寫在 research.js。
  *   PAPERS：有一句話定位的論文。P(arXiv id, 短名稱, 一句話定位, 相關術語) 是重點論文；冷門或很新的用 N(…)，寫法一樣，但不標成重點。只收錄和分類，不寫摘要；內容請讀者點到 arXiv 看。
  *           標題、日期、作者在 papersMeta.js，由 `node tools/paper-meta.mjs` 向 arXiv 取得，不要手改。
  *   LIBRARY：全部論文 = PAPERS + glossary.js 引用過的其他 arXiv 論文。每篇屬於哪個主題和分支寫在 paperMap.js。
  * 用詞照 tools/glossary-style.mjs（npm run check 會檢查）。
  */
-import { TERMS, TERM_BY_ID } from "./glossary.js";
+import { TERMS, TERM_BY_ID, CORE_TERMS, METHODS } from "./glossary.js";
+import { RESEARCH, isResearch, paperUrl } from "./research.js";
 import { META } from "./papersMeta.js";
 import { TOPICS, NAMES } from "./paperMap.js";
 import { tagsOf } from "./paperTags.js";
-
-export const RESEARCH = new Set([
-  "selective-attn", "mta", "gta", "gla-latent", "mfa", "tpa", "vha", "moh", "duo-attn", "hybrid-heads", "diff-attn",
-  "reformer", "linformer", "performer", "dash", "kpool-indexer", "retnet", "ark", "log-linear", "hyena", "infini-attn", "test-time-memory",
-  "ffn-memory", "memory-layer", "kan", "identity-expert", "hetero-moe", "global-experts", "peer", "moe-attention", "mod", "soft-moe",
-  "multi-router", "expert-choice", "hash-routing", "dynamic-k", "routing-free", "scmoe", "head-parallel", "expert-pruning", "moe-quant",
-  "upcycling", "routing-replay", "modular-moe", "lora-moe", "highway", "laurel", "denseformer", "value-residual", "dyt",
-  "vattention", "pic-cache", "kv-ttl", "kv-isolation", "pyramidkv", "future-kv", "rkv", "dms", "kv-retrieval", "kv-merging", "cartridge",
-  "kv-mixed-quant", "fp4-kv", "kv-lowrank", "kv-layer-merge", "lossless-kv", "layerwise-kv", "kv-restore", "cachegen", "kv-comm",
-  "p-eagle", "lilicorr",
-]);
-export const isResearch = id => RESEARCH.has(id);
-/** 術語百科的目錄只列這些 */
-export const CORE_TERMS = TERMS.filter(t => !RESEARCH.has(t.id));
-export const METHODS = TERMS.filter(t => RESEARCH.has(t.id));
 
 const P = (id, name, one, terms = []) => ({ id, name, one, terms, key: true, ...META[id] });
 const N = (...a) => ({ ...P(...a), key: false });
@@ -4051,7 +4036,6 @@ export const LIBRARY = [...new Set([...PAPERS.map(p => p.id), ...citedBy.keys()]
 }).map(p => ({ ...p, tags: tagsOf(p) })).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
 export const LIB_BY_ID = new Map(LIBRARY.map(p => [p.id, p]));
 
-export const paperUrl = id => `https://arxiv.org/abs/${id}`;
 /** 一筆 BibTeX（作者只有第一位，其他寫 others） */
 export function bibtex(p) {
   const word = s => (s || "").normalize("NFKD").replace(/[^A-Za-z0-9]/g, "").toLowerCase();
@@ -4065,4 +4049,4 @@ export function bibtex(p) {
   url           = {${paperUrl(p.id)}}
 }`;
 }
-export { TERM_BY_ID, TOPICS };
+export { TERM_BY_ID, TOPICS, CORE_TERMS, METHODS, RESEARCH, isResearch, paperUrl };

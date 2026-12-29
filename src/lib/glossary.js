@@ -16,6 +16,7 @@ import { kvInfo } from "./keypoints.js";
 import { kvAt } from "./kvcache.js";
 import { TRADEOFFS } from "./tradeoffs.js";
 import { INTRO } from "./glossaryIntro.js";
+import { RESEARCH } from "./research.js";
 
 const kb = b => fmtBytes(b);
 const isQ4 = s => s.family === "qwen4";
@@ -3133,6 +3134,9 @@ for (const t of TERMS) if (TRADEOFFS[t.id]) t.tradeoff = TRADEOFFS[t.id];
 for (const t of TERMS) if (INTRO[t.id]) Object.assign(t, INTRO[t.id]);   // plain（白話說明）、uses（用途）
 
 export const TERM_BY_ID = new Map(TERMS.map(t => [t.id, t]));
+/** 術語百科的目錄只列這些；METHODS 是還在研究階段的，列在論文庫 */
+export const CORE_TERMS = TERMS.filter(t => !RESEARCH.has(t.id));
+export const METHODS = TERMS.filter(t => RESEARCH.has(t.id));
 
 /* 文字比對：所有 alias 依長度排序做成一個 regex（長的優先，避免 RoPE 吃掉 M-RoPE） */
 const ALIAS = [];

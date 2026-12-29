@@ -162,7 +162,7 @@ if (opt.hf) {
 function checkReading() {
   const bad = [], stage = new Set(Object.keys(STAGES));
   const lint = (where, texts) => { for (const x of texts) for (const p of lintText(x)) bad.push(`${where}：${p}`); };
-  for (const id of RESEARCH) if (!TERM_BY_ID.has(id)) bad.push(`papers.js 的 RESEARCH：沒有術語 ${id}`);
+  for (const id of RESEARCH) if (!TERM_BY_ID.has(id)) bad.push(`research.js 的 RESEARCH：沒有術語 ${id}`);
   if (PAPER_BY_ID.size !== PAPERS.length) bad.push("papers.js：有重複的論文 id");
   for (const p of PAPERS) {
     if (!p.title) bad.push(`論文 ${p.id}：沒有標題，先跑 node tools/paper-meta.mjs`);

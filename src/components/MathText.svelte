@@ -1,5 +1,6 @@
 <!-- 一段文字，裡面 $...$ / $$...$$ 的部分用 KaTeX 排成數學式（語法見 lib/math.js） -->
 <script>
+  import "katex/dist/katex.min.css";
   import { splitMath, tex } from "../lib/math.js";
   let { text = "" } = $props();
   const parts = $derived(splitMath(text));

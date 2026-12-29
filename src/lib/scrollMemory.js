@@ -16,10 +16,12 @@ const save = () => { const k = keyOf(); if (k) { pos[k] = [scrollX, scrollY]; pe
 
 let restoring = 0;
 function restore() {
-  const target = pos[keyOf()] ?? [0, 0], token = ++restoring, start = performance.now();
-  // 內容可能還在載入：每一格畫面試一次，直到頁面夠高、捲到位，或超過 1.5 秒
+  const target = pos[keyOf()] ?? [0, 0], token = ++restoring;
+  let start = performance.now();
+  // 內容可能還在載入：每一格畫面試一次，直到頁面夠高、捲到位，或超過 1.5 秒（頁面還在下載的時間不算）
   const step = () => {
     if (token !== restoring) return;
+    if (document.querySelector("[data-page-loading]")) start = performance.now();
     scrollTo(target[0], target[1]);
     const done = Math.abs(scrollY - target[1]) < 2;
     if (!done && performance.now() - start < 1500) requestAnimationFrame(step);

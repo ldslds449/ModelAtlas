@@ -40,7 +40,7 @@ dtype 來自 safetensors header。沒有 header 時，改用 config 的 `torch_d
 - 摘要裡有**每層的 block 類型**（Sequence mixing、FFN、Vision encoder 各一條，一格一層；每層都一樣時不顯示），MoE 模型另有 **MoE 區塊**（Routing、Expert size、Shared expert、Router、Layers、Active per token）。
 - 文字裡的**術語**（GQA、RoPE、Gated DeltaNet、QSA…）加了虛線底線：滑鼠移過去出現簡短說明和這個模型的數值，點一下從右邊打開完整說明，依序是：為什麼需要它（白話、從零講起）→ 圖解 → 公式和設計 → 優缺點 → 用途 → 這個模型的參數 → 補充、「在圖上看」。計算圖方塊旁的 `?` 也會打開同一個說明。
 - **術語百科**只列成熟、常用或正熱門的術語，可以搜尋、只看目前模型用到的。
-- **論文庫**：整理和分類 arXiv 論文，不寫摘要，點論文直接到 arXiv。`src/lib/paperMap.js` 是分類（主題 → 分支 → 論文），心智圖和分類頁都照它畫；`src/lib/paperTags.js` 是跨主題的標籤（多半由分支和術語自動帶出）；`src/lib/papers.js` 是論文的一句話定位（`P(…)` 是重點論文，冷門或很新的用 `N(…)`），加上 `glossary.js` 引用過的其他論文。另有可以搜尋、篩選、匯出的清單。`RESEARCH` 列出「研究中的方法」：仍寫在 `glossary.js`，只是不列在術語百科；普及之後從 `RESEARCH` 刪掉就會移回去。新增論文後跑 `node tools/paper-meta.mjs` 取得標題和作者，再放進 `paperMap.js` 的分支。
+- **論文庫**：整理和分類 arXiv 論文，不寫摘要，點論文直接到 arXiv。`src/lib/paperMap.js` 是分類（主題 → 分支 → 論文），心智圖和分類頁都照它畫；`src/lib/paperTags.js` 是跨主題的標籤（多半由分支和術語自動帶出）；`src/lib/papers.js` 是論文的一句話定位（`P(…)` 是重點論文，冷門或很新的用 `N(…)`），加上 `glossary.js` 引用過的其他論文。另有可以搜尋、篩選、匯出的清單。`src/lib/research.js` 的 `RESEARCH` 列出「研究中的方法」：仍寫在 `glossary.js`，只是不列在術語百科；普及之後從 `RESEARCH` 刪掉就會移回去。新增論文後跑 `node tools/paper-meta.mjs` 取得標題和作者，再放進 `paperMap.js` 的分支。
 - **最新趨勢**（`src/lib/trends.js`）：依面向（模型動向、模型結構、推論與服務、訓練、Agent、評測與安全）分頁，每則用 `area` 指定面向，並寫為什麼發生、目前看到的、還不確定的，並附來源。更新內容時一起改 `UPDATED`。「內建模型」的統計由 config 現算。
 - 術語表所有模型共用：`src/lib/glossary.js`。新增術語：在 `TERMS` 加一筆 `{id, name, abbr, cat, aliases, summary, what, formula, notes, applies(s), params(s, ctx), find, diagram}`；`aliases` 是文字裡要標出來的字，`diagram` 對應 `src/components/diagrams/` 裡的圖解（在 `Diagram.svelte` 註冊）。說明文字和公式可以用 LaTeX（`$...$`、`$$...$$`，由 KaTeX 排版，見 `src/lib/math.js`）。圖解裡的數學標籤用 `src/components/diagrams/Tex.svelte`。每個術語也要在 `src/lib/glossaryIntro.js` 寫 `plain`（為什麼需要它）和 `uses`（用途），在 `src/lib/tradeoffs.js` 寫優缺點；`npm run check` 會檢查有沒有缺，也會照 `tools/glossary-style.mjs` 的用詞表檢查大陸用語和簡體字。
 - Qwen4 的說明與數據來自 Qwen3.8-Flash-Next 技術報告。
@@ -65,11 +65,14 @@ src/
     glossary.js              共用術語表、文字中的術語比對
     glossaryIntro.js         術語的白話說明（為什麼需要它）和用途
     tradeoffs.js             術語的優缺點
-    papers.js                論文庫：重點論文、還在研究階段的方法
+    papers.js                論文庫：重點論文和全部論文
+    research.js              還在研究階段的方法（列在論文庫，不列在術語百科）
     paperMap.js              論文的分類（主題 → 分支 → 論文）
     paperTags.js             論文的標籤（規則和個別指定）
     papersMeta.js            論文的標題、日期、作者（tools/paper-meta.mjs 產生）
     trends.js                最新趨勢
+    homeData / paperLinks / trendIndex.js  用 `?computed` 引用，打包時算好（vite.config.js），頁面不用下載整份資料
+    pages.svelte.js          每一頁打開時才下載
     graphSearch.js           在圖上找方塊
     trace.js                 trace JSON 的處理與 ELK 排版（ELK 第一次打開 Trace 分頁才載入）
   archs/                     架構模板（decoder、qwen4、gpt2、bert）與 vision/ 視覺編碼器

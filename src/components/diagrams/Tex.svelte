@@ -4,6 +4,7 @@
   KaTeX 排好的 HTML 放在 foreignObject 裡；字的大小跟著 SVG 縮放。muted = 灰色小字（同 class="m"）。
 -->
 <script>
+  import "katex/dist/katex.min.css";
   import { tex as render } from "../../lib/math.js";
   let { x = 0, y = 0, tex = "", anchor = "start", muted = false, size = undefined } = $props();
   const fs = $derived(size ?? (muted ? 9 : 10));

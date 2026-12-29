@@ -10,7 +10,8 @@ import { expectedTensors } from "./graph/ir.js";
 import { prod } from "./format.js";
 import { fetchTrace, setTrace, traceIndex, traceInfo } from "./trace.js";
 import { findInGraph, pOf } from "./graphSearch.js";
-import { isResearch } from "./papers.js";
+import { isResearch } from "./research.js";
+import { loadPage } from "./pages.svelte.js";
 
 const store = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_) {} };
 const read = k => { try { return localStorage.getItem(k); } catch (_) { return null; } };
@@ -345,6 +346,7 @@ export async function focusGraph(re, vision = false) {
   for (const a of hit.anc) app.open.set(a, true);
   app.drawer = null;
   if (app.page !== "graph") goGraph();
+  try { await loadPage("graph"); } catch (_) { return false; }   // 畫面會顯示「讀取失敗」
   await tick();
   const el = document.querySelector(`[data-gid="${hit.id}"]`);
   if (el) {

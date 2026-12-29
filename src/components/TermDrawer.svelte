@@ -2,7 +2,7 @@
 <script>
   import { app, openGlossary } from "../lib/app.svelte.js";
   import { TERM_BY_ID } from "../lib/glossary.js";
-  import { isResearch } from "../lib/papers.js";
+  import { isResearch } from "../lib/research.js";
   import TermCard from "./TermCard.svelte";
 
   const term = $derived(app.drawer ? TERM_BY_ID.get(app.drawer) : null);

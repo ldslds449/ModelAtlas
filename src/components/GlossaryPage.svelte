@@ -5,10 +5,11 @@
 -->
 <script>
   import { app, openGlossary, goGraph, backToToc, openPapers } from "../lib/app.svelte.js";
-  import { TERMS, TERM_BY_ID, CATEGORIES, applies } from "../lib/glossary.js";
+  import { TERMS, TERM_BY_ID, CORE_TERMS, CATEGORIES, applies } from "../lib/glossary.js";
   import { COMPARISONS, COMPARISON_BY_ID, comparisonsFor } from "../lib/comparisons.js";
   import { SECTIONS, CAT_COLOR, groupsOf, shortName, searchGlossary, sectionOf } from "../lib/glossaryNav.js";
-  import { CORE_TERMS, isResearch, notesFor, paperUrl } from "../lib/papers.js";
+  import { isResearch, paperUrl } from "../lib/research.js";
+  import links from "../lib/paperLinks.js?computed";
   import TermCard from "./TermCard.svelte";
   import CompareTable from "./CompareTable.svelte";
   import Toggle from "./Toggle.svelte";
@@ -39,6 +40,7 @@
   // 同一類別裡的上一個 / 下一個
   const siblings = $derived(term ? groupsOf(term.cat, CORE_TERMS).flatMap(([, l]) => l) : []);
   const idx = $derived(term ? siblings.findIndex(t => t.id === term.id) : -1);
+  const refs = $derived(term ? links.terms[term.id] : null);
   const tables = $derived(term ? comparisonsFor(term.id) : []);
 
   // 換內容時捲回頂端；窄螢幕上目錄和內容是兩頁
@@ -141,11 +143,11 @@
           {#each tables as c}<button type="button" class="btn sm" onclick={() => openGlossary({ cmp: c.id })}>{c.title.split("：")[0]}</button>{/each}
         </div>
       {/if}
-      {#if notesFor(term.id).length}
+      {#if refs}
         <div class="also">
           <span>相關論文：</span>
-          {#each notesFor(term.id).toSorted((a, b) => b.key - a.key || b.date.localeCompare(a.date)).slice(0, 8) as p}<a class="btn sm" href={paperUrl(p.id)} target="_blank" rel="noopener noreferrer" title={p.title}>{p.name}（{p.date.slice(0, 4)}）</a>{/each}
-          {#if notesFor(term.id).length > 8}<button type="button" class="link" onclick={() => openPapers({}, { view: "list", q: shortName(term), sort: "rel" })}>在論文庫找更多</button>{/if}
+          {#each refs.list as [id, name, year, title]}<a class="btn sm" href={paperUrl(id)} target="_blank" rel="noopener noreferrer" {title}>{name}（{year}）</a>{/each}
+          {#if refs.more}<button type="button" class="link" onclick={() => openPapers({}, { view: "list", q: shortName(term), sort: "rel" })}>在論文庫找更多</button>{/if}
         </div>
       {/if}
       <div class="pn">

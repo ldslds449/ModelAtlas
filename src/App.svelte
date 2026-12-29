@@ -5,42 +5,19 @@
   import Callout from "./components/Callout.svelte";
   import DataNotice from "./components/DataNotice.svelte";
   import AuthPanel from "./components/AuthPanel.svelte";
-  import SummaryCard from "./components/SummaryCard.svelte";
-  import NotesPanel from "./components/NotesPanel.svelte";
-  import Tabs from "./components/Tabs.svelte";
-  import GraphView from "./components/GraphView.svelte";
-  import TensorTable from "./components/TensorTable.svelte";
-  import TraceView from "./components/TraceView.svelte";
-  import TermPopover from "./components/TermPopover.svelte";
-  import TermDrawer from "./components/TermDrawer.svelte";
-  import GlossaryPage from "./components/GlossaryPage.svelte";
-  import PapersPage from "./components/PapersPage.svelte";
-  import TrendsPage from "./components/TrendsPage.svelte";
   import Home from "./components/Home.svelte";
+  import PageLoading from "./components/PageLoading.svelte";
+  import { pages, loadPage, preload } from "./lib/pages.svelte.js";
 
-  const noTrace = $derived(app.trace.status === "notlisted" || app.trace.status === "nofetch");
   const draft = $derived(app.spec?.draft);
-  // 側欄放不下（< 1180px）時，重點整理排在計算圖後面，手機上要滑好幾屏才到：改成分頁列上的「重點」分頁
-  let wide = $state(typeof matchMedia !== "function" || matchMedia("(min-width:1180px)").matches);
-  $effect(() => {
-    const mq = matchMedia("(min-width:1180px)");
-    const set = () => (wide = mq.matches);
-    set(); mq.addEventListener("change", set);
-    return () => mq.removeEventListener("change", set);
-  });
-  $effect(() => { if (wide && app.tab === "notes") app.tab = "graph"; });
-  const tabs = $derived([
-    { key: "graph", label: "計算圖", title: draft ? "草稿模型及驗證流程" : "依 config.json 和架構模板畫出的結構" },
-    ...(draft ? [] : [
-    ...(wide ? [] : [{ key: "notes", label: "重點", title: "這個模型的重點整理和用到的術語" }]),
-    { key: "tensors", label: "權重", title: app.header ? "每個權重的名稱、形狀、精度和大小（讀自實際權重檔）" : "每個權重的名稱、形狀、精度和大小（由 config 推算）" },
-    { key: "trace", label: "Trace",
-      title: noTrace ? "這個模型還沒有預先跑好的 trace（只有部分內建模型有）" : "用 Transformers 實際跑一次 forward，記錄每一步運算",
-      disabled: noTrace, note: app.trace.status === "nofetch" ? "讀取失敗，重新整理再試" : noTrace ? "這個模型沒有" : "" }])]);
-  // 換到沒有 trace 的模型時，從 Trace 分頁切回計算圖
-  $effect(() => { if (noTrace && app.tab === "trace") app.tab = "graph"; });
-  $effect(() => { if (draft && app.tab !== "graph") app.tab = "graph"; });
-  const MODES = [["overview", "高層"], ["default", "預設"], ["all", "全部展開"]];
+  const Page = $derived(pages.views[app.page]), Terms = $derived(pages.views.terms);
+  // 只下載正在看的那一頁；頁面好了再下載術語卡片（提示框和抽屜用）
+  $effect(() => { if (app.page !== "home") preload(app.page); });
+  $effect(() => { if (Page) preload("terms"); });
+  // 卡片下載不到時改開整頁，那裡會顯示原因
+  $effect(() => { const id = app.drawer; if (id && !Terms) loadPage("terms").catch(() => { if (app.drawer === id) openGlossary({ term: id }); }); });
+  /** 滑鼠移到、鍵盤移到或手指碰到按鈕時就先下載 */
+  const early = k => { const f = () => preload(k); return { onpointerenter: f, onfocus: f }; };
 
   loadTraceIndex();
   // 網址決定模型和畫面設定（精度、分頁、context…）；上一頁 / 下一頁照網址重新打開
@@ -55,10 +32,10 @@
     <div class="bar">
       <h1><a href="./" onclick={e => { e.preventDefault(); goHome(); }}>ModelAtlas</a></h1>
       <nav class="top" aria-label="主要頁面">
-        <button type="button" aria-current={app.page === "graph" ? "page" : undefined} onclick={goGraph}>模型計算圖</button>
-        <button type="button" aria-current={app.page === "glossary" ? "page" : undefined} onclick={() => openGlossary(app.page === "glossary" ? app.gSel : {})}>術語百科</button>
-        <button type="button" aria-current={app.page === "papers" ? "page" : undefined} onclick={() => openPapers(app.page === "papers" ? app.gSel : {})}>論文庫</button>
-        <button type="button" aria-current={app.page === "trends" ? "page" : undefined} onclick={() => openTrends(app.page === "trends" ? app.gSel : {})}>最新趨勢</button>
+        <button type="button" {...early("graph")} aria-current={app.page === "graph" ? "page" : undefined} onclick={goGraph}>模型計算圖</button>
+        <button type="button" {...early("glossary")} aria-current={app.page === "glossary" ? "page" : undefined} onclick={() => openGlossary(app.page === "glossary" ? app.gSel : {})}>術語百科</button>
+        <button type="button" {...early("papers")} aria-current={app.page === "papers" ? "page" : undefined} onclick={() => openPapers(app.page === "papers" ? app.gSel : {})}>論文庫</button>
+        <button type="button" {...early("trends")} aria-current={app.page === "trends" ? "page" : undefined} onclick={() => openTrends(app.page === "trends" ? app.gSel : {})}>最新趨勢</button>
       </nav>
       {#if app.page === "graph"}<ModelPicker />{/if}
     </div>
@@ -85,48 +62,14 @@
   <!-- 主要內容：摘要卡 + 計算圖／權重／Trace（和側欄的重點） -->
   {#if app.page === "home"}
     <Home />
-  {:else if app.page === "glossary"}
-    <GlossaryPage />
-  {:else if app.page === "papers"}
-    <PapersPage />
-  {:else if app.page === "trends"}
-    <TrendsPage />
+  {:else if Page}
+    <Page />
   {:else}
-  <main class="content">
-  {#if draft}
-    <section class="draft">
-      <h2>{draft.title}</h2>
-      <p>{draft.caption}</p>
-      <p class="draft-source">架構參考圖，呈現主要算子與資料流。{#if INFO[app.id]?.sources?.[0]} <a href={INFO[app.id].sources[0]} target="_blank" rel="noopener noreferrer">原始資料</a>{/if}</p>
-    </section>
-  {:else if app.spec}<SummaryCard />{/if}
-
-  {#if app.graph}
-  <div class="work" class:draft-work={draft}>
-    <div class="main">
-      <Tabs {tabs} bind:current={app.tab}>
-        {#snippet tools()}
-          {#if app.tab === "graph"}
-            <div class="seg" role="group" aria-label="展開程度">
-              {#each MODES as [k, l]}<button type="button" aria-pressed={app.mode === k} onclick={() => { app.mode = k; app.open.clear(); }}>{l}</button>{/each}
-            </div>
-          {/if}
-        {/snippet}
-      </Tabs>
-      <div id="pane-graph" role="tabpanel" aria-labelledby="tab-graph" class="pane" hidden={app.tab !== "graph"}><GraphView /></div>
-      <div id="pane-tensors" role="tabpanel" aria-labelledby="tab-tensors" hidden={app.tab !== "tensors"}>{#if app.tab === "tensors"}<TensorTable />{/if}</div>
-      <div id="pane-trace" role="tabpanel" aria-labelledby="tab-trace" hidden={app.tab !== "trace"}><TraceView /></div>
-      {#if !draft && !wide}<div id="pane-notes" role="tabpanel" aria-labelledby="tab-notes" hidden={app.tab !== "notes"}><NotesPanel /></div>{/if}
-    </div>
-    {#if !draft && wide}<NotesPanel />{/if}
-  </div>
-  {/if}
-  </main>
+    <PageLoading name={app.page} />
   {/if}
 </div>
 
-<TermPopover />
-<TermDrawer />
+{#if Terms}<Terms />{/if}
 
 <style>
   header{display:flex;flex-direction:column;gap:8px}
@@ -146,21 +89,7 @@
   .nb:hover{text-decoration-color:currentColor}
   .nb:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--r-sm)}
   @media (pointer:coarse){ .nb{display:inline-block;padding-block:8px;margin-block:-8px} }
-  .content{display:flex;flex-direction:column;gap:16px;min-width:0}
-  .draft{border:1px solid var(--line);background:var(--panel);border-radius:var(--r);padding:12px 16px}
-  .draft h2,.draft p{margin:0}
-  .draft p{margin-top:6px}
-  .draft-source{color:var(--muted);font-size:var(--fs-label)}
-  .work{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
-  .main{display:flex;flex-direction:column;gap:12px;min-width:0}
-  .pane{display:flex;flex-direction:column;gap:8px}
-  [hidden]{display:none!important}
   @media (min-width:1180px){
     :global(.wrap){max-width:1560px}
-    /* 計算圖是一條直的流程，用不到很寬；多出來的寬度給側欄的說明 */
-    .work{grid-template-columns:minmax(0,1fr) clamp(380px,36vw,520px)}
-    .draft-work{grid-template-columns:minmax(0,1fr)}
-    .main{grid-column:1;grid-row:1}
-    .work > :global(.notes){grid-column:2;grid-row:1}
   }
 </style>

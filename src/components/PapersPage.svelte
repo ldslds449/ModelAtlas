@@ -9,10 +9,10 @@
   import { app, openPapers, openGlossary, openTerm, openTrends, backToToc, writeLibUrl } from "../lib/app.svelte.js";
   import { LIBRARY, LIB_BY_ID, TOPICS, METHODS, isResearch, papersOf, paperUrl, bibtex, TERM_BY_ID } from "../lib/papers.js";
   import { TAG_GROUPS, TAG_BY_ID } from "../lib/paperTags.js";
-  import { TRENDS } from "../lib/trends.js";
+  import TRENDS from "../lib/trendIndex.js?computed";
+  import { pages, preload } from "../lib/pages.svelte.js";
   import { SECTIONS, groupsOf, shortName, searchGlossary } from "../lib/glossaryNav.js";
-  import TermCard from "./TermCard.svelte";
-  import MathText from "./MathText.svelte";
+  import PageLoading from "./PageLoading.svelte";
   import MindMap from "./MindMap.svelte";
 
   let top = $state(), said = $state("");
@@ -29,6 +29,9 @@
   const mark = $derived(LIB_BY_ID.get(app.gSel.paper));
   const term = $derived(app.gSel.term && isResearch(app.gSel.term) ? TERM_BY_ID.get(app.gSel.term) : null);
   const view = $derived(mark ? "map" : app.lib.view);
+  // 只有「研究中的方法」要用術語卡片和數學式，打開時才載入
+  const parts = $derived(pages.views.card);
+  $effect(() => { if (term || view === "methods") preload("card"); });
   const topic = $derived(view === "map" ? topicOf(mark ? mark.topic : app.lib.topic) : null);
   const ti = $derived(TOPICS.indexOf(topic));
   const show = (set, keep = true) => openPapers({}, { ...(keep ? app.lib : {}), ...set });
@@ -132,7 +135,7 @@
   {#if term}
     <button type="button" class="btn sm back" onclick={backToToc}>← 論文庫</button>
     <div class="crumb">研究中的方法　{term.cat}</div>
-    {#key term.id}<div class="card"><TermCard {term} headingLevel={1} showCat={false} /></div>{/key}
+    {#key term.id}<div class="card">{#if parts}<parts.TermCard {term} headingLevel={1} showCat={false} />{:else}<PageLoading name="card" />{/if}</div>{/key}
     {#if refs.length}<section><h2>論文</h2><ul class="rows">{#each refs as p (p.id)}{@render row(LIB_BY_ID.get(p.id))}{/each}</ul></section>{/if}
     {@render trendLinks()}
   {:else if app.gSel.term}
@@ -215,7 +218,7 @@
           <h3>{c}<span>{l.length}</span></h3>
           <ul class="rows">
             {#each l as m (m.id)}
-              <li><button type="button" class="r" onclick={() => openPapers({ term: m.id })}><span class="yr">{papersOf(m)[0]?.date.slice(0, 7) ?? ""}</span><span class="nm key">{shortName(m)}</span><span class="d"><MathText text={m.summary} /></span></button></li>
+              <li><button type="button" class="r" onclick={() => openPapers({ term: m.id })}><span class="yr">{papersOf(m)[0]?.date.slice(0, 7) ?? ""}</span><span class="nm key">{shortName(m)}</span><span class="d">{#if parts}<parts.MathText text={m.summary} />{:else}{m.summary}{/if}</span></button></li>
             {/each}
           </ul>
         </section>

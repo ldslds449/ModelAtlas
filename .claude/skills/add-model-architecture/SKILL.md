@@ -142,7 +142,7 @@ export default {
    - 官方數值和模板不一致時，**不要改 expect 去配合模板**，要修模板。
 2. **trace**：`"trace": true` 後 push，GitHub Actions 會產生 `public/graphs/<org>__<name>.json`。本機：`python tools/trace_model.py org/name`（Hub 沒有 config 時會自動改用模型檔的 `config`）或 `python tools/trace_model.py --config models/org/name.json`。
 3. **術語**：新概念（新的 attention、新的 norm…）在 `src/lib/glossary.js` 的 `TERMS` 加一筆，並在 `NODE_TERMS` 對應方塊 label。格式見檔案開頭的註解。
-   還沒普及、只有單篇論文提出的方法，再把 id 加進 `src/lib/papers.js` 的 `RESEARCH`：它會列在「論文庫」而不是術語百科，其他寫法都一樣。
+   還沒普及、只有單篇論文提出的方法，再把 id 加進 `src/lib/research.js` 的 `RESEARCH`：它會列在「論文庫」而不是術語百科，其他寫法都一樣。
    一個術語分散在三個檔案，**每一筆都要四樣齊全**（`npm run check` 會檢查）：
 
    | 欄位 | 檔案 | 寫什麼 |
