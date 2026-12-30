@@ -66,9 +66,11 @@ export function keyPoints(s, graph, cfg = null, tensors = null){
       if (v.videoPool > 1) P.infer.push(k("vis", `影片另外壓縮：每 ${v.videoPool}×${v.videoPool} 個 patch 先取平均再合併，同樣解析度的影片 token 數是沒有壓縮時的 1/${v.videoPool ** 2}；圖片不受影響。`));
     }
     else P.infer.push(k("vis", `視覺：${v.name}，${v.depth} 層、hidden ${v.D}；固定 ${v.S}×${v.S}，每張圖 ${v.proj==="gemma3"?v.mmTokens:v.N} 個 token。`));
-    const au = v.audio;
-    if (au?.d_model) P.infer.push(k("vis", `音訊：Whisper 式 encoder ${au.encoder_layers} 層、hidden ${au.d_model}；3 層 stride 2 的卷積把時間縮成 1/8，每秒約 12.5 個 token（1 分鐘的聲音 ≈ 750 個）。`));
   }
+  const au = v?.audio ?? s.audio;
+  if (au?.d_model) P.infer.push(k(v ? "vis" : "arch", au.pool ? `音訊：Whisper encoder ${au.encoder_layers} 層、hidden ${au.d_model}；卷積把時間減半，再每 ${au.pool} 個位置取平均，每秒 ${50 / au.pool} 個 token（1 分鐘的聲音 = ${3000 / au.pool} 個）。`
+    : `音訊：Whisper 式 encoder ${au.encoder_layers} 層、hidden ${au.d_model}；3 層 stride 2 的卷積把時間縮成 1/8，每秒約 12.5 個 token（1 分鐘的聲音 ≈ 750 個）。`));
+  if (s.tts) P.infer.push(k("use", `語音輸出：另有 ${s.tts.L} 層、hidden ${s.tts.H} 的小型 Llama，讀語言模型的文字和 hidden state，逐個產生聲音 token；只輸出文字時不用跑。`));
 
   // 訓練：記憶體估算
   P.train.push(k("mem", `全參數訓練（AdamW + BF16 混合精度）每個參數約 16 bytes（權重 2 + 梯度 2 + FP32 master 4 + Adam 兩個狀態 8）≈ ${kb(total * 16)}，還不含 activation。`));

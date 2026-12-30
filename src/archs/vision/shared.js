@@ -15,6 +15,7 @@ LM_PREFIX.kimi_k3 = "language_model.model.";
 LM_PREFIX.kimi_k25 = "language_model.model.";
 LM_PREFIX.glm_ocr = "model.language_model.";
 LM_PREFIX.minicpmv4_7 = "model.language_model.";
+LM_PREFIX.minicpmo = "llm.model.";
 LM_PREFIX.granite_docling = "model.text_model.";
 LM_PREFIX.lfm3_vl = LM_PREFIX.lfm3_omni = "model.language_model.";
 LM_PREFIX.minimax_m3_vl = "language_model.model.";

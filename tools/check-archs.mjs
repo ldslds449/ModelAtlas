@@ -58,9 +58,9 @@ const shapeBag = list => { const m = new Map(); for (const sh of list) { const k
 const bagDiff = (a, b) => [...new Set([...a.keys(), ...b.keys()])].map(k => [k, (a.get(k) || 0) - (b.get(k) || 0)]).filter(([, d]) => d);
 const normHeader = h => Array.isArray(h) ? h : Object.entries(h).filter(([k]) => k !== "__metadata__").map(([name, v]) => ({ name, shape: v.shape, dtype: v.dtype }));
 
-async function hf(id) {
+async function hf(id, dir = "") {
   const H = process.env.HF_TOKEN ? { Authorization: `Bearer ${process.env.HF_TOKEN}` } : {};
-  const url = f => `https://huggingface.co/${id}/resolve/main/${f}`;
+  const url = f => `https://huggingface.co/${id}/resolve/main/${dir ? dir + "/" : ""}${f}`;
   const get = async (f, extra = {}) => { const r = await fetch(url(f), { headers: { ...H, ...extra } }); if (!r.ok) throw new Error(`${f}: HTTP ${r.status}`); return r; };
   const cfg = await (await get("config.json")).json();
   let files = ["model.safetensors"];
@@ -139,7 +139,7 @@ if (opt.hf) {
   // models/ 已有這個模型時用模型檔的 config（可能補了 joint_head_config、decision_config 等 config.json 沒有的欄位）和 expect
   const local = loadModels().INFO[opt.hf];
   if (local) console.log(C.dim(`（使用 models/ 裡 ${opt.hf} 的 config 和 expect）`));
-  try { const { cfg, tensors } = await hf(opt.hf); check(opt.hf, local?.config || cfg, tensors, local?.expect || null); }
+  try { const { cfg, tensors } = await hf(opt.hf, local?.weightDir); check(opt.hf, local?.config || cfg, tensors, local?.expect || null); }
   catch (e) { console.error(C.bad(`讀不到 ${opt.hf}：${e.message}`)); process.exit(2); }
 } else if (opt.config) {
   const j = JSON.parse(fs.readFileSync(opt.config, "utf8"));

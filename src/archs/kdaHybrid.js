@@ -8,7 +8,7 @@ import { grp, op, par, root } from "../lib/graph/ir.js";
 import { embedding, gatedMlp, layerStack, lin, lmHead, mlaGrp, moeGrp, normGrp } from "../lib/graph/blocks.js";
 import { makeKv } from "../lib/kvcache.js";
 
-/* s.delta：fullGate 輸出 gate 不拆低秩；fullDecay decay 不拆低秩（f_proj）；fusedQkv 合併的 qkv_proj；perHeadDecay A_log 每個 head 一個；outNames = [norm, 輸出投影] */
+/* s.delta：fullGate 輸出 gate 不拆低秩；fullDecay decay 不拆低秩（f_proj）；fusedQkv 合併的 qkv_proj；perHeadDecay A_log 每個 head 一個；right 打草稿時往右看的卷積長度；outNames = [norm, 輸出投影] */
 export function delta(s, x, p) {
   const { heads, dim, kernel, fullGate, fullDecay, fusedQkv, perHeadDecay = !fullGate, outNames: [normName, outName] = ["o_norm", "o_proj"] } = s.delta, width = heads * dim;
   const projected = ["B", "T", width], low = ["B", "T", dim], split = ["B", "T", heads, dim];
@@ -22,6 +22,8 @@ export function delta(s, x, p) {
         lin(name + "_proj", p + "." + name + "_proj", s.H, width, x, false),
         op("Depthwise causal Conv1d + SiLU", { kind: "mm", shape: projected,
           w: [[p + "." + name + "_conv1d.weight", [width, 1, kernel]]] }),
+        s.delta.right && op("+ 往右看的 Depthwise Conv1d", { kind: "mm", shape: projected, sub: `只在打草稿時用，看後面 ${s.delta.right} 個 token`,
+          w: [[p + "." + name + "_conv1d_right.weight", [width, 1, s.delta.right]]] }),
       ],
     }))),
     fullDecay ? lin("f_proj", p + ".f_proj", s.H, width, x, false) : [
@@ -31,7 +33,7 @@ export function delta(s, x, p) {
     op("Forget gate", { kind: "ew", shape: split,
       w: [[p + ".dt_bias", [width]], [p + ".A_log", [perHeadDecay ? heads : dim]]] }),
     lin("b_proj", p + ".b_proj", s.H, heads, x, false),
-    op("正規化 Q、K，依 decay 和 β 更新 delta state", { kind: "mm", shape: split }),
+    op("正規化 Q、K，依 decay 和 β 更新 delta state", { kind: "mm", shape: split, sub: s.delta.right ? "打草稿時再從區塊結尾往回掃一次，兩個方向相加" : undefined }),
     fullGate ? lin("g_proj", p + ".g_proj", s.H, width, x, false) : [
       lin("g_a_proj", p + ".g_a_proj", s.H, dim, x, false),
       lin("g_b_proj", p + ".g_b_proj", dim, width, low, false),

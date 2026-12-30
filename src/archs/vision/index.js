@@ -1,6 +1,7 @@
 /*
  * 多模態：視覺編碼器的註冊表。新增一種視覺編碼器 = 在 ENCODERS 加一個檔案：
- *   { id, match(vision_config, cfg), spec(vision_config, cfg, s, model_type) → v, build(s) → 圖片分支的節點陣列 }
+ *   { id, match(vision_config, cfg), spec(vision_config, cfg, s, model_type) → v, build(s) → 圖片分支的節點陣列,
+ *     audio?(s) → 聲音分支的節點陣列（有 v.audio 時）, output?(root, s) 改語言模型後面的輸出（例如語音） }
  * spec 回傳的 v 會放在 s.vis，build 可以從 s.vis 讀。
  */
 import { op, par } from "../../lib/graph/ir.js";
@@ -55,6 +56,7 @@ export function addVision(root,s){
     return root;
   }
   root.c[0].sub = "文字裡有 <image> 佔位 token";
+  ENCODERS.find(e => e.id === s.vis.encoder).output?.(root, s);   // 語音輸出
   const ds = s.vis.deepstack && s.vis.deepstack.length;
   const audio = s.vis.audio && ENCODERS.find(e => e.id === s.vis.encoder).audio;
   root.c.splice(0, i+1,

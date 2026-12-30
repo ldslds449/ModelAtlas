@@ -179,7 +179,7 @@ export async function loadModel(raw, dir = null) {
   const rev = info?.sha || "main";
   // 權重版本：指定的資料夾 > 根目錄 > 第一個子資料夾。子資料夾有自己的 config.json 時用它的（量化版本常改 quantization_config）
   const sets = weightSets(info?.files);
-  if (sets) { app.weightSets = sets; app.weightDir = dir != null && sets.includes(dir) ? dir : sets.includes("") ? "" : sets[0] ?? ""; }
+  if (sets) { app.weightSets = sets; app.weightDir = dir != null && sets.includes(dir) ? dir : sets.includes(INFO[id]?.weightDir) ? INFO[id].weightDir : sets.includes("") ? "" : sets[0] ?? ""; }
   const wd = app.weightDir;
   const cfgPath = wd && info.files.includes(wd + "/config.json") ? wd + "/config.json" : "config.json";
   try { cfg = await withDecision(id, await (await hfFetch(id, cfgPath, {}, rev)).json(), info?.files, rev); app.configSrc = "hf"; if (info?.sha) app.repo = { sha: info.sha, lastModified: info.lastModified }; }

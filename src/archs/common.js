@@ -25,7 +25,8 @@ export const TEXT_TYPE = {qwen2_vl:"qwen2",qwen2_vl_text:"qwen2",qwen2_5_vl:"qwe
 export function mergeText(cfg) {
   const tc = withDefaults(cfg.text_config);
   const c = tc ? { ...cfg, ...tc } : cfg;
-  let mt = String(c.model_type || "").toLowerCase();
+  // MiniCPM-o：語言模型的欄位直接寫在最外層，種類寫在 text_model_type
+  let mt = String((!tc && cfg.text_model_type) || c.model_type || "").toLowerCase();
   mt = TEXT_TYPE[mt] || mt;
   return { c, mt };
 }

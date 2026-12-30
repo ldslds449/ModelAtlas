@@ -5,6 +5,8 @@
  *     （w_kc 把 query 投影到 KV latent、w_vc 把結果投影回 head，取代 kv_b_proj；數學上和 MLA 相同）。layer_group_size 是每層一個值的陣列，0 = CSA
  *   - MLA 的輸出 gate 每個 head 一個值；KDA 的 decay 和 gate 都是完整的 Linear（no_kda_lora）
  *   - MoE：sigmoid + 分組路由，偏差（gate.expert_bias）只用於選擇 expert；最後幾層的 SwiGLU 有上限（expert_swiglu_limit_list）
+ *   - LLaDA3.0-Live 的 Thinker（llada3_live_text）是同一個架構的小模型，外加聲音編碼器，並且能自己打草稿：
+ *     KDA 多一組往右看的卷積和反向掃描，一次猜一個區塊，再用原本的 causal 路徑驗證。Talker（語音合成）是另一個模型，不畫
  *   - 權重名稱：attention 不是 self_attn，embedding 是 word_embeddings，MLA 的輸出投影叫 dense
  */
 import { grp, op, par, renamePaths, res, root } from "../lib/graph/ir.js";
@@ -12,6 +14,7 @@ import { embedding, gatedMlp, layerStack, lin, lmHead, mlaGrp, moeGrp, normGrp, 
 import { makeKv } from "../lib/kvcache.js";
 import { k } from "../lib/keypointTopics.js";
 import { delta } from "./kdaHybrid.js";
+import { qwenAudio } from "./audio.js";
 
 /* [0,0,…,10,10] → { from: 起始層, values: [10] }；全部是 0 時是 null */
 const limits = list => {
@@ -70,11 +73,12 @@ function csa(s, x, path) {
 export default {
   id: "ling",
   name: "Ling（KDA + MLA）",
-  modelTypes: ["bailing_hybrid"],
+  modelTypes: ["bailing_hybrid", "llada3_live_text"],
   spec(c, cfg) {
     const L = c.num_hidden_layers, group = c.layer_group_size, I = c.moe_intermediate_size, heads = c.num_attention_heads;
     const csaOn = (c.index_compress_ratio ?? 1) > 1;
     const lora = c.no_kda_lora === false || !!c.use_kda_lora;
+    const live = c.model_type === "llada3_live_text";
     return { H: c.hidden_size, L, I: c.intermediate_size, V: c.vocab_size, nh: heads, nkv: c.num_key_value_heads, hd: c.head_dim, maxPos: c.max_position_embeddings,
       norm: "rms", eps: c.rms_norm_eps, tie: c.tie_word_embeddings ?? cfg.tie_word_embeddings ?? false, act: c.hidden_act ?? "silu",
       ropeTheta: c.rope_theta, mrope: c.mrope_section ? { section: c.mrope_section } : undefined,
@@ -85,12 +89,18 @@ export default {
       indexer: csaOn ? { heads: c.index_n_heads, dim: c.index_head_dim, ratio: c.index_compress_ratio, topk: c.index_topk, pooled: !!c.index_weighted_pooling,
         norm: c.index_k_norm_type === "LayerNorm" ? "layer" : "rms", eps: c.index_k_norm_eps ?? c.rms_norm_eps } : null,
       gate: c.gated_attention_proj_granularity_type ?? null,
-      delta: { heads, dim: c.head_dim, kernel: c.short_conv_kernel_size, fullGate: !lora, fullDecay: !lora, perHeadDecay: true, lower: c.kda_lower_bound },
+      delta: { heads, dim: c.head_dim, kernel: c.short_conv_kernel_size, fullGate: !lora, fullDecay: !lora, perHeadDecay: true, lower: c.kda_lower_bound, right: live ? c.short_conv_kernel_size - 1 : 0 },
+      ...(live && { lmPrefix: "thinker.language_model.model.", lmHead: "thinker.language_model.lm_head.weight", audio: cfg.audio_config, selfSpec: c.self_spec_config?.block_size }),
       limit: limits(c.expert_swiglu_limit_list), sharedLimit: limits(c.share_expert_swiglu_limit_list),
       moe: { E: c.num_experts, k: c.num_experts_per_tok, I, sharedI: c.moe_shared_expert_intermediate_size ?? I * (c.num_shared_experts ?? 1), sharedN: c.num_shared_experts ?? 1,
         sharedName: ".shared_experts", sharedGate: false, router: c.score_function ?? "sigmoid", normTopk: c.norm_topk_prob ?? true,
         nGroup: c.n_group, topkGroup: c.topk_group, scale: c.routed_scaling_factor, auxCoef: null,
         correctionBias: c.moe_router_enable_expert_bias ?? true, correctionPath: ".gate.expert_bias" } };
+  },
+  audio(s) {
+    const c = s.audio, q = "thinker.multi_modal_projector.projector";
+    return qwenAudio(c, { p: "thinker.audio_encoder", conv: "conv", post: "layer_norm", position: `固定的 sinusoidal，每一塊從 0 重新算（每塊 ${c.max_position_embeddings} 個位置），沒有權重`,
+      projector: [[q + ".0", c.d_model, c.adapter_hidden_dim], [q + ".2", c.adapter_hidden_dim, c.adapter_output_dim]] });
   },
   build(s) {
     const x = ["B", "T", s.H];
@@ -121,6 +131,8 @@ export default {
       k("cost", `MoE：先從 ${m.nGroup} 組 expert 選 ${m.topkGroup} 組，再從裡面選 ${m.k} 個（共 ${m.E} 個），加 1 個 shared expert。`),
       s.indexer && k("cost", `CSA：${s.L - linear} 層 MLA 先用壓縮索引（每 ${s.indexer.ratio} 個 token 一個 key）選出 ${s.indexer.topk} 個 token，再直接在 ${s.mla.kvRank} 維的 KV latent 上算 attention，不用先解壓縮。`),
       k("arch", "MLA 的輸出 gate 每個 head 只有一個值，可以整個 head 一起關掉。"),
+      s.selfSpec && k("cost", `自己打草稿：同一份權重先一次猜 ${s.selfSpec} 個 token（KDA 多看區塊裡後面的 token），再用原本的 causal 路徑驗證，不用另外的草稿模型。`),
+      s.selfSpec && k("use", "圖上只畫負責聽和想的 Thinker；把文字唸出來的 Talker 是同一個 repo 裡的另一個模型，沒有畫。"),
     ].filter(Boolean), train: [
       k("stable", "Router 用 sigmoid，偏差只影響選哪些 expert，不影響 expert 的權重。"),
       (s.limit || s.sharedLimit) && k("stable", `最後幾層的 SwiGLU 限制 gate 和 up 的大小（${[s.limit && `expert ${limitText(s.limit)}`, s.sharedLimit && `shared ${limitText(s.sharedLimit)}`].filter(Boolean).join("；")}），避免少數 expert 輸出太大的數值。`),

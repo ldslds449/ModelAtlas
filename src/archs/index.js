@@ -9,6 +9,7 @@
  *     kv?(s) → {perTok, full, ...}               KV cache（bf16、每 token 的 bytes）
  *     keyPoints?(s, {kv, graph, total, active, moe}) → {infer: [], train: []}   重點整理（推論 / 訓練），每點用 k(子分類, 文字)，子分類見 lib/keypointTopics.js
  *     runs?(s, 權重名稱) → 每產生 1 個 token 這個權重用幾次（預設 1；有 s.loop 時核心層是輪數），用在計算量
+ *     audio?(s) → 聲音分支的節點（只有聲音、沒有圖片的模型，s.audio 是編碼器的設定）
  *     layers?(s) → 每層類型條（預設由 src/lib/layers.js 從 s.layerTypes / s.ffnTypes 產生）
  *     sections?(s, helpers) → [[標題, [[k, v], ...]], ...]   架構細節（不給就用通用的）
  *   }
@@ -16,6 +17,7 @@
  */
 import { mergeText } from "./common.js";
 import { configDtype } from "../lib/tensors.js";
+import { addAudio } from "./audio.js";
 import { withVision, addVision } from "./vision/index.js";
 import qwen4 from "./qwen4.js";
 import qwenHybrid from "./qwenHybrid.js";
@@ -145,6 +147,7 @@ export function buildGraph(s) {
   if (s.joint) swapJointHead(g, s);
   if (s.decision) swapReadout(g, s);
   if (s.vis) addVision(g, s);
+  else if (s.audio) addAudio(g, s, archOf(s).audio(s));
   if (s.mt === "mistral_large4_text" || s.mt === "nemochonk") renamePaths(g, mistralWeights);
   return g;
 }

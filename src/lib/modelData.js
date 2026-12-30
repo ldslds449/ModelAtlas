@@ -8,6 +8,7 @@
  *     trace     GitHub Actions 要不要跑實際 trace（public/graphs）
  *     note      config 裡有推測的數值時，說明哪些是推測的（選填；頁面上會顯示）
  *     revision  config 快照取自的 Hugging Face commit（40 字元 sha；選填）。有寫時 trace 也固定讀這個 commit
+ *     weightDir config 和權重放在 repo 的哪個子資料夾（選填；一個 repo 放好幾個模型時用，例如 LLaDA3.0-Live 的 thinker）
  *     sources   數值的來源（網址或文件名稱）
  *     expect    {params, from}：預期的參數量，npm run check 會比對；from = trace | header | official | template
  *     config    config.json 的快照（只保留畫圖需要的欄位 + torch_dtype + quantization_config）
@@ -80,7 +81,7 @@ const SERIES = {
   inkling: /^(Inkling(?:-\d+)?)/i,
   ling: /^(Ling-\d+\.\d+)/i,
   baidu: /^(ERNIE-\d+\.\d+|Unlimited|PaddleOCR-VL)/i,
-  minicpm: /^(MiniCPM(?:-V|\d+))/i,
+  minicpm: /^(MiniCPM(?:-V|-o|\d+))/i,
   intern: /^(Intern|Sage)(?=-)/i,
   granite: /^(granite-(?:docling|vision))/i,
   clef: /^(clairic)/i,

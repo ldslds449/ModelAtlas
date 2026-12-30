@@ -3,13 +3,15 @@
  *   paddleocr_vl      attention 加 2D RoPE；2×2 patch 合併 → 兩層 MLP
  *   granite_docling   2×2 patch 合併 → 單一線性投影 + 三次 LayerNorm；另有 DeepStack
  *   minicpmv4_7       在 ViT 中間先合併一次 2×2（vit_merger），最後再合併一次，共 16 個 patch → 1 個 token
+ *   minicpmo          視覺和 minicpmv4_7 相同（權重名稱不同），另有 Whisper 聲音編碼器和語音輸出（見 ../audio.js）
  *   granite4_vision   8 個 QFormer projector，把 ViT 不同深度的特徵送到語言模型的不同層
  */
 import { op, grp, par, res } from "../../lib/graph/ir.js";
 import { attnGrp, lin, mlp2 } from "../../lib/graph/blocks.js";
+import { addSpeech, ttsSpec, whisperAudio } from "../audio.js";
 import { siglipSpec, siglipEmbed, siglipLayers, ln } from "./siglip.js";
 
-const TYPES = ["paddleocr_vl", "granite_docling", "minicpmv4_7", "granite4_vision"];
+const TYPES = ["paddleocr_vl", "granite_docling", "minicpmv4_7", "minicpmo", "granite4_vision"];
 const P2 = "P/4", merge2 = (shape, sub) => op("2×2 相鄰 patch 接起來", { kind: "sh", shape, sub });
 
 function paddle(s, v) {
@@ -39,8 +41,8 @@ function graniteDocling(s, v) {
 }
 
 function minicpm(s, v) {
-  const p = "model.vision_tower", g = p + ".vit_merger", x = ["I", "P", v.D], y = ["I", P2, v.D], m = ["I", P2, 4 * v.D], z = ["I", "P/16", 4 * v.D], I = 4 * v.I;
-  const first = v.insertAt + 1, q = "model.merger.mlp.0";
+  const omni = v.type === "minicpmo", p = omni ? "vpm" : "model.vision_tower", g = p + ".vit_merger", x = ["I", "P", v.D], y = ["I", P2, v.D], m = ["I", P2, 4 * v.D], z = ["I", "P/16", 4 * v.D], I = 4 * v.I;
+  const first = v.insertAt + 1, q = omni ? "resampler.mlp.0" : "model.merger.mlp.0";
   return [...siglipEmbed(v, p, x), siglipLayers(v, p, x, { count: first }),
     grp("ViT Merger", { kind: "emb", shape: y, sub: "在 ViT 中間先把 2×2 個 patch 併成 1 個，後面的層只算 1/4 的 token" }, [
       res(ln("LayerNorm", g + ".layer_norm1", x, v.eps),
@@ -91,7 +93,15 @@ export default {
       s.unused = ["visual.vision_model.head.", "visual.vision_model.embeddings.packing_position_embedding."];   // checkpoint 有存，但執行時不用
     }
     if (mt === "granite_docling") v.deepstack = vc.deepstack_visual_indexes ?? [];
-    if (mt === "minicpmv4_7") v.insertAt = cfg.insert_layer_id ?? 6;
+    if (mt === "minicpmv4_7" || mt === "minicpmo") v.insertAt = cfg.insert_layer_id ?? 6;
+    if (mt === "minicpmo") {
+      s.lmHead = "llm.lm_head.weight";
+      s.mtp = 0;   // config 有寫，但 checkpoint 沒有 MTP 權重
+      if (cfg.init_audio !== false && cfg.audio_config) v.audio = { ...cfg.audio_config, pool: cfg.audio_pool_step ?? 1, chunk: cfg.audio_chunk_length ?? 0 };
+      if (cfg.init_tts !== false && cfg.tts_config) s.tts = ttsSpec(cfg.tts_config);
+      // checkpoint 有存，但執行時不用：沒有語者向量（num_spk_embs = 0），投影後用 L2 正規化，Llama 直接吃 embedding
+      s.unused = ["tts.projector_spk.", "tts.projector_spk_norm.", "tts.projector_semantic_norm.", "tts.model.embed_tokens."];
+    }
     if (mt === "granite4_vision") {
       const q = cfg.qformer_config, layer = i => i < 0 ? vc.num_hidden_layers + 1 + i : i;   // hidden_states[0] 是 embedding
       [v.side, v.win] = cfg.downsample_rate.split("/").map(Number);
@@ -102,5 +112,7 @@ export default {
     }
     return v;
   },
-  build: s => ({ paddleocr_vl: paddle, granite_docling: graniteDocling, minicpmv4_7: minicpm, granite4_vision: granite4Vision })[s.vis.type](s, s.vis),
+  build: s => ({ paddleocr_vl: paddle, granite_docling: graniteDocling, minicpmv4_7: minicpm, minicpmo: minicpm, granite4_vision: granite4Vision })[s.vis.type](s, s.vis),
+  audio: s => whisperAudio(s, s.vis.audio),
+  output: (root, s) => s.tts && addSpeech(root, s),
 };

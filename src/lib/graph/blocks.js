@@ -44,7 +44,7 @@ export function ropeGrp(s,shape){
 }
 export function headSplit(n,hd,shape0){ const [B,T]=shape0; return op("reshape + transpose",{kind:"sh",shape:[B,n,T,hd],sub:`${n*hd} → ${n} heads × ${hd}`}); }
 
-/* attention：o = {P, names:{q,k,v,o}, rope, causal, bias:{qkv,o}, conv1d, fused:"c_attn"|"qkv_proj", oPath（o_proj 不在 P 底下時）, title, mask:[label, sub]、indexer（先選 token 的節點）+ keys（選中的 token 數）、prefixKv（K、V 前面接上另一趟算好的 cache，值是它的長度）} */
+/* attention：o = {P, names:{q,k,v,o}, rope, causal, bias:{qkv,o,k（K 和 Q、V 不同時）}, conv1d, fused:"c_attn"|"qkv_proj", oPath（o_proj 不在 P 底下時）, title, mask:[label, sub]、indexer（先選 token 的節點）+ keys（選中的 token 數）、prefixKv（K、V 前面接上另一趟算好的 cache，值是它的長度）} */
 export function attnGrp(s,x,o){
   const [B,T,H]=x, {nh,nkv,hd}=s, qD=nh*hd, kD=nkv*hd, P=o.P, h4=[B,nh,T,hd];
   const memory = o.memory || x, S = o.prefixKv ? `${o.prefixKv}+${memory[1]}` : memory[1], scores = [B,nh,T,o.keys ?? S];
@@ -58,7 +58,7 @@ export function attnGrp(s,x,o){
       steps.push(op("Reuse KV", {kind:"sh",shape:sh}));
     } else {
       if (!o.fused) steps.push(isV && o.tiedKv ? op("Reuse K projection", {kind:"sh",shape:[B,length,d]})
-        : lin(`${name}`,P+"."+name,input[2],isQ && o.qGate ? 2*d : d,input,o.bias.qkv,o.conv1d));
+        : lin(`${name}`,P+"."+name,input[2],isQ && o.qGate ? 2*d : d,input,isQ || isV ? o.bias.qkv : o.bias.k ?? o.bias.qkv,o.conv1d));
       if (isQ && o.qGate) steps.push(op("split → query, gate", {kind:"sh",shape:[B,T,d],sub:`各 ${d} 維`}));
       if (!isV && s.qkNorm && o.qkNormBeforeSplit)
         steps.push(normGrp(s, normName + " (RMSNorm)", P + "." + normName, [B,T,d]));

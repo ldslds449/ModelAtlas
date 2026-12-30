@@ -8,7 +8,7 @@ export const PCATS = [
   ["ffn","FFN / MoE","mlp"],
   ["vision","視覺編碼器 + projector","rope"],
   ["other","Norm 與其他","norm"]];
-const isVision = name => /(^|\.)(visual|vision|vision_tower|vision_model|vision_encoder|vision_embedder|embed_vision|multi_modal_projector|mm_projector|patch_merger|patch_merge_mlp|vision_language_adapter|vision_adapter|vision_projection|aligner|vit|visual_model|visual_bridge_model|image_tower|sam_model|mlp_AR|connector|layerwise_projectors|spatial_projectors|vit_large_projector|vit_merger)\.|^pre_mm_projector_norm\.|^linear_proj\.|^model\.(?:projector|merger|subpatch_\w+|build_subpatch_embeddings)\.|(?:^|\.)image_(start|end|newline)$|\.view_seperator$/.test(name);
+const isVision = name => /(^|\.)(visual|vision|vision_tower|vision_model|vision_encoder|vision_embedder|embed_vision|multi_modal_projector|mm_projector|patch_merger|patch_merge_mlp|vision_language_adapter|vision_adapter|vision_projection|aligner|vit|visual_model|visual_bridge_model|image_tower|sam_model|mlp_AR|connector|layerwise_projectors|spatial_projectors|vit_large_projector|vit_merger)\.|^pre_mm_projector_norm\.|^linear_proj\.|^(?:vpm|resampler)\.|^model\.(?:projector|merger|subpatch_\w+|build_subpatch_embeddings)\.|(?:^|\.)image_(start|end|newline)$|\.view_seperator$/.test(name);
 const isExpert = name => /\.experts\.|^model\.layers\.\d+\.moe\.(gate_proj|up_proj|down_proj)\.weight$|^layers\.\d+\.feed_forward\.(up_proj|down_proj|expert_output_norm\.scale)$/.test(name) && !/shared/.test(name);
 const isLookup = name => /ngram_embedding|(?:^|\.)oe_embed_tokens\d+\.|\.engram\.embed\.weight$|\.engram_layer\.multi_head_embedding\./.test(name);
 export function pcat(name){
@@ -98,6 +98,8 @@ export function dimsOf(s){
     ["vocab", s.V?.toLocaleString?.() ?? s.V], s.maxPos && ["context", k(s.maxPos)]];
   if (s.lin) d.splice(3, 0, ["DeltaNet", `${s.lin.nv} heads × ${s.lin.dv}`]);
   if (s.vis) d.push(["視覺", s.vis.depth ? `${s.vis.depth} 層 × ${s.vis.D ?? s.vis.H}` : s.vis.name, s.vis.name]);
+  const au = s.vis?.audio ?? s.audio;
+  if (au?.d_model) d.push(["聲音", `${au.encoder_layers} 層 × ${au.d_model}`, "聲音編碼器"]);
   return d.filter(r => r && r[1]!=null && !String(r[1]).includes("undefined"));
 }
 
@@ -124,7 +126,7 @@ export function moeStats(s, list) {
   let experts = 0, shared = 0, router = 0, total = 0, lookup = 0;
   for (const t of list) {
     const n = prod(t.shape); total += n;
-    if (isExtraTensor(t.name, s, { vision: true }) || /^(audio_encoder|speech_embeddings)\.|(^|\.)audio_tower\./.test(t.name)) { total -= n; continue; }
+    if (isExtraTensor(t.name, s, { vision: true }) || /^(speech_embeddings|apm|audio_projection_layer|tts)\.|(^|\.)audio_(tower|encoder)\./.test(t.name)) { total -= n; continue; }
     if (isExpert(t.name)) experts += n;
     else if (/share[d]?_expert/.test(t.name)) shared += n;
     else if (/\.(gate|router)\.weight$|block_sparse_moe\.gate|\.gate_kernel$/.test(t.name)) router += n;

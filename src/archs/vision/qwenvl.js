@@ -1,4 +1,5 @@
 /* Qwen-VL 系列的視覺編碼器（qwen2_vl、qwen2_5_vl、qwen3_vl、qwen4）：動態解析度，patch 攤平成一串，最後每 2×2 patch 合併成 1 個 token */
+import { qwenAudio } from "../audio.js";
 import { op, grp, res } from "../../lib/graph/ir.js";
 import { lin, normGrp, attnGrp, gatedMlp, actName, layerStack } from "../../lib/graph/blocks.js";
 
@@ -76,28 +77,10 @@ export default {
         : merger(pre+"merger","Patch Merger",false),
       op("影像 token",{kind:"io",shape:[Pm,v.outerProj?s.H:v.out],sub:`每張圖 P/${m4} 個 token`})];
   },
-  /* Qwen3-Omni 的音訊 encoder（AuT）：Whisper 式，3 個 stride 2 的 Conv2d 把時間軸縮成 1/8，再接 pre-LN transformer */
+  /* Qwen3-Omni 的音訊 encoder（AuT） */
   audio(s) {
-    const c = s.vis.audio, D = c.d_model, nh = c.encoder_attention_heads, F = c.encoder_ffn_dim, C = c.downsample_hidden_size;
-    const mel = c.num_mel_bins, p = "thinker.audio_tower", l = p + ".layers.{i}", A = "A", x = ["B", A, D], flat = C * Math.ceil(mel / 8);
-    const a = { norm: "layer", eps: 1e-5, nh, nkv: nh, hd: D / nh };
-    return [
-      op("input_features", { kind: "io", shape: ["B", mel, "frames"], sub: `${mel} 維 log-mel 頻譜，每秒 100 幀；每 ${c.n_window * 2} 幀切成一塊` }),
-      ...[1, 2, 3].map(i => op(`Conv2d ${i}（stride 2）+ GELU`, { kind: "mm", shape: ["B", C, `${mel}/${2 ** i}`, `frames/${2 ** i}`], sub: `3×3 · ${i === 1 ? 1 : C} → ${C}`,
-        w: [[`${p}.conv2d${i}.weight`, [C, i === 1 ? 1 : C, 3, 3]], [`${p}.conv2d${i}.bias`, [C]]] })),
-      lin("conv_out", p + ".conv_out", flat, D, ["B", A, flat], false),
-      op("+ 正弦位置編碼", { kind: "rope", shape: x, sub: `固定的 sinusoidal，最多 ${c.max_source_positions} 個位置，沒有權重` }),
-      grp("Audio Encoder Layer", { kind: "layer", shape: x, repeat: c.encoder_layers, rvar: "i", sub: `${nh} heads · 只在同一個視窗內互相看` }, [
-        res(normGrp(a, "LayerNorm", l + ".self_attn_layer_norm", x),
-          attnGrp(a, x, { P: l + ".self_attn", names: { q: "q_proj", k: "k_proj", v: "v_proj", o: "out_proj" }, rope: false, causal: false, bias: { qkv: true, o: true },
-            title: "Audio Attention", mask: ["+ 視窗 mask", `每 ${c.n_window_infer} 幀一個視窗，視窗內雙向`] })),
-        res(normGrp(a, "LayerNorm", l + ".final_layer_norm", x),
-          lin("fc1", l + ".fc1", D, F, x, true), op("GELU", { kind: "ew", shape: ["B", A, F] }), lin("fc2", l + ".fc2", F, D, ["B", A, F], true)),
-      ]),
-      normGrp(a, "LayerNorm", p + ".ln_post", x),
-      lin("proj1", p + ".proj1", D, D, x, true), op("GELU", { kind: "ew", shape: x }),
-      lin("proj2", p + ".proj2", D, c.output_dim, x, true),
-      op("音訊 token", { kind: "io", shape: [A, c.output_dim], sub: "約每秒 12.5 個 token（時間軸縮成 1/8）" }),
-    ];
+    const c = s.vis.audio, p = "thinker.audio_tower";
+    return qwenAudio(c, { p, conv: "conv2d", post: "ln_post", position: `固定的 sinusoidal，最多 ${c.max_source_positions} 個位置，沒有權重`,
+      projector: [[p + ".proj1", c.d_model, c.d_model], [p + ".proj2", c.d_model, c.output_dim]] });
   },
 };
