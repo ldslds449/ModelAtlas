@@ -23,6 +23,8 @@ const ATTN = s => ({
   lightning_attention: { name: "Lightning Attention", color: "attn-3", find: /^Lightning Decoder Layer$/ },
   minimax_sparse_attention: { name: "區塊稀疏注意力", color: "attn-3", find: /^Sparse Decoder Layer$/ },
   indexed_attention: { name: s.qsa ? "Qwen Sparse Attention" : "Gated Attention", color: "attn", find: /^QSA Layer$|^Attention Layer$/ },
+  modal_attention: { name: "雙向 attention（各模態分開的權重）", color: "attn-2", find: /^Modality Layer$/ },
+  joint_attention: { name: "雙向 attention（共用權重）", color: "attn", find: /^Shared Layer$/ },
   conv: { name: "Short Convolution", color: "attn-3", find: /^Convolution Layer$/ },
   chunked_attention: { name: `Chunked attention ${s.chunk}`, color: "attn-2", find: /^Decoder Layer（local）/ },
   no_rope: { name: "Global Attention（NoPE）", color: "attn", find: /^Decoder Layer（global）/ },

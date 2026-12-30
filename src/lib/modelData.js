@@ -64,6 +64,7 @@ export const FAMILIES = [
   { id: "clef", title: "Cloudflare Clef" },
   { id: "vllm-sr", title: "vLLM Semantic Router" },
   { id: "ergo", title: "Amazon Ergo" },
+  { id: "video-gen", title: "影片生成" },
   { id: "other", title: "其他" },
   { id: "draft", title: "草稿模型" },
 ];

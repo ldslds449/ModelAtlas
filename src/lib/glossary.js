@@ -11,7 +11,7 @@
  *    反斜線多的式子用 String.raw`...` 寫；formula 一行整個是 $...$ 時用大一點的 display 排版，後面隔兩個以上空白可以接說明。
  */
 import { fmtP, fmtEps, fmtBytes } from "./format.js";
-import { actName, ngramVocab, paramsOf } from "./model.js";
+import { actName, archOf, ngramVocab, paramsOf } from "./model.js";
 import { kvInfo } from "./keypoints.js";
 import { kvAt } from "./kvcache.js";
 import { TRADEOFFS } from "./tradeoffs.js";
@@ -21,6 +21,8 @@ import { RESEARCH } from "./research.js";
 const kb = b => fmtBytes(b);
 const isQ4 = s => s.family === "qwen4";
 const isHybrid = s => isQ4(s) || s.family === "qwen-hybrid";
+/** expert 的輸入 → 中間 → 輸出；multi-head MoE 的 expert 只處理一個 head 的維度 */
+const expertSize = s => { const d = s.moe.heads ? s.moe.inner / s.moe.heads : s.H; return `${d} → ${s.moe.I} → ${d}`; };
 const gdnLayers = s => s.layerTypes.filter(t => t === "linear_attention").length;
 const attnLayers = s => s.L - gdnLayers(s);
 
@@ -50,7 +52,7 @@ export const TERMS = [
     formula: [String.raw`$\mathrm{Attention}(Q,K,V)=\mathrm{softmax}\!\left(\frac{QK^\top}{\sqrt{d}}+M\right)V$`, String.raw`$\mathrm{MultiHead}(x)=W_o\,[\,\mathrm{head}_1;\dots;\mathrm{head}_h\,]$`],
     applies: s => s.family !== "qwen4" || attnLayers(s) > 0,
     find: /^Self-Attention$|^Gated Attention$|^Qwen Sparse Attention$/,
-    params: s => [["heads", `${s.nh} × ${s.hd} 維`], ["mask", s.family === "bert" ? "無（雙向）" : "causal"]],
+    params: s => [["heads", `${s.nh} × ${s.hd} 維`], ["mask", s.family === "bert" || s.media ? "無（雙向）" : "causal"]],
     notes: ["√d 的縮放讓內積的變異數不隨 head_dim 變大；Gemma 系列改用 query_pre_attn_scalar。"],
     related: ["gqa", "kvcache", "rope"],
   },
@@ -240,7 +242,7 @@ export const TERMS = [
     what: "傳統 FFN 是 W₂·act(W₁x)。GLU 類的 FFN 多一個矩陣：act(W_gate x) ⊙ W_up x，再用 W_down 投影回 hidden。激活函數用 SiLU 叫 SwiGLU，用 GELU 叫 GeGLU。同樣參數量下效果較好，所以 intermediate 通常取約 8/3 × hidden 而不是 4 ×。",
     formula: [String.raw`$\mathrm{FFN}(x)=W_{down}\big(\,\mathrm{act}(W_{gate}x)\odot W_{up}x\,\big)$`],
     applies: s => s.family === "decoder" || isHybrid(s), find: /^MLP$|^Expert$|^Shared Expert/,
-    params: s => s.moe ? [["激活", actName(s.act)], ["expert", `${s.H} → ${s.moe.I} → ${s.H}`]]
+    params: s => s.moe ? [["激活", actName(s.act)], ["expert", expertSize(s)]]
       : [["激活", actName(s.act)], ["hidden → intermediate", `${s.H} → ${s.I}`], ["倍數", (s.I / s.H).toFixed(2)], ["每層參數", fmtP(3 * s.H * s.I)]],
     notes: [],
     related: ["moe", "ffn", "activation-fn", "relu2"],
@@ -283,8 +285,8 @@ export const TERMS = [
     what: "許多 MoE 讓 router 替每個 token 打分，用 top-k routing 選出分數最高的 k 個 expert，再依 router 權重加總這些 expert 的輸出。Shared expert 是每個 token 都會執行的共用 FFN，輸出也會加進結果。「A3B」這類名稱指每個 token 實際啟用的參數量。載入整個模型時，還要為所有 expert 的權重保留空間。",
     formula: [String.raw`$p=\mathrm{softmax}(W_{router}x)$`, String.raw`$\{e_1,\dots,e_k\}=\mathrm{TopK}(p)$    權重重新歸一`, String.raw`$y=\sum_j p_{e_j}\,\mathrm{Expert}_{e_j}(x)\;\big(+\,\sigma(W_g x)\,\mathrm{Shared}(x)\big)$`],
     applies: s => !!s.moe, find: /^MoE$/,
-    params: (s, c) => { const m = s.moe; const ex = isQ4(s) || (s.family === "qwen-hybrid" && !s.fusedGdn) ? c.pOf(/^Experts$/) * s.L : c.pOf(/^Expert$/) * m.E * s.L;
-      return [["expert 數", m.E], ["每 token", `${m.k} 個`], ["expert 大小", `${s.H} → ${m.I} → ${s.H}`], m.sharedI && ["shared expert", `${s.H} → ${m.sharedI} → ${s.H}`],
+    params: (s, c) => { const m = s.moe; const ex = m.heads ? m.E * 3 * m.inner * m.I * s.ffnTypes.filter(f => f === "moe").length : isQ4(s) || (s.family === "qwen-hybrid" && !s.fusedGdn) ? c.pOf(/^Experts$/) * s.L : c.pOf(/^Expert$/) * m.E * s.L;
+      return [["expert 數", m.heads ? `${m.heads} 個 head × ${m.E}` : m.E], ["每 token", m.heads ? `每個 head ${m.k} 個` : `${m.k} 個`], ["expert 大小", expertSize(s)], m.sharedI && ["shared expert", `${s.H} → ${m.sharedI} → ${s.H}`],
         ["全部 expert", fmtP(ex)], ["每 token 用到的 expert", fmtP(ex * m.k / m.E)]]; },
     notes: ["Mixtral 用 8 選 2；Qwen3 / Qwen4 系列用上百個小 expert 選 8～10 個，讓組合更細。"],
     related: ["glu", "moe-router", "shared-expert", "fine-grained-moe", "upcycling", "expert-offload", "ffn"],
@@ -328,7 +330,7 @@ export const TERMS = [
     what: "Mixtral 有 8 個大 expert、每個 token 選 2 個。DeepSeek MoE 提出把每個 expert 切成更小的幾份，同時讓每個 token 選更多個：總參數和每個 token 的計算量不變，但可以組合的方式從 28 種變成天文數字，每個 expert 也能學得更專門。之後的 MoE 幾乎都採用這個方向：Qwen3 128 選 8、DeepSeek V3 256 選 8、Kimi K2 384 選 8、Qwen3.5 最多 512 選 10。代價是 expert 很小時矩陣乘法的效率較差，需要專門的 kernel。",
     formula: [String.raw`$\binom{8}{2}=28\quad\text{vs.}\quad\binom{256}{8}\approx 4\times10^{14}$`],
     applies: s => (s.moe?.E ?? 0) >= 64, find: /^MoE$/,
-    params: s => [["expert", `${s.moe.E} 個選 ${s.moe.k} 個`], ["每個 expert", `${s.H} → ${s.moe.I} → ${s.H}`]],
+    params: s => [["expert", `${s.moe.E} 個選 ${s.moe.k} 個`], ["每個 expert", expertSize(s)]],
     related: ["moe", "shared-expert", "peer"],
   },
   {
@@ -3169,12 +3171,11 @@ export function splitTerms(text, seen = new Set()) {
 /** 目前模型套用到這個術語時的數值；術語不適用或算不出來回傳 null */
 export function termParams(t, s, graph, pOfFn) {
   if (!s) return null;
-  let ok = false; try { ok = !!t.applies(s); } catch (_) {}
-  if (!ok) return null;
+  if (!applies(t, s)) return null;
   try { return (t.params(s, { graph, pOf: pOfFn, total: paramsOf(graph) }) || []).filter(r => r && r[1] != null && r[1] !== "" && !String(r[1]).includes("undefined") && !String(r[1]).includes("NaN")); }
   catch (_) { return null; }
 }
-export function applies(t, s) { if (!s) return false; try { return !!t.applies(s); } catch (_) { return false; } }
+export function applies(t, s) { if (!s) return false; const only = archOf(s).terms; if (only) return only.includes(t.id); try { return !!t.applies(s); } catch (_) { return false; } }
 
 /* 計算圖方塊旁的「?」：label → 依序嘗試的術語（第一個適用的） */
 const NODE_TERMS = [

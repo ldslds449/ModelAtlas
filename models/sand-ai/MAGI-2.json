@@ -1,0 +1,92 @@
+{
+  "id": "sand-ai/MAGI-2",
+  "family": "video-gen",
+  "modalities": [
+    "text",
+    "image",
+    "video",
+    "audio"
+  ],
+  "trace": false,
+  "revision": "b2622a9d6c127c66ca73d28a73fdd7050f9e171c",
+  "sources": [
+    "https://huggingface.co/sand-ai/MAGI-2/blob/b2622a9d6c127c66ca73d28a73fdd7050f9e171c/config.json",
+    "https://huggingface.co/sand-ai/MAGI-2/blob/b2622a9d6c127c66ca73d28a73fdd7050f9e171c/README.md",
+    "https://github.com/SandAI-org/MAGI-2/blob/7d76568cc97cae2c9788b4173a9a31cbf7e2f91c/inference/model/magi2.py"
+  ],
+  "expect": {
+    "params": 482259460480,
+    "from": "header"
+  },
+  "config": {
+    "model_type": "magi2",
+    "torch_dtype": "bfloat16",
+    "num_layers": 40,
+    "hidden_size": 6144,
+    "head_dim": 128,
+    "num_heads_q": 64,
+    "num_heads_kv": 8,
+    "video_in_channels": 48,
+    "audio_in_channels": 64,
+    "text_in_channels": 5120,
+    "intermediate_size": 16384,
+    "mm_layers": [
+      0,
+      1,
+      38,
+      39
+    ],
+    "use_multimodal_rope": true,
+    "mhc_config": {
+      "num_stream": 4
+    },
+    "moe_config": {
+      "num_experts": 256,
+      "top_k": 8,
+      "route_scale": 5.16,
+      "num_heads": 16,
+      "moe_layers": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37
+      ],
+      "expert_intermediate_size": 2048,
+      "shared_expert_intermediate_size": 2048,
+      "modality_specific_expert_intermediate_size": 2048,
+      "split_merge_intermediate_size": 8192
+    }
+  }
+}

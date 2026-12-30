@@ -12,12 +12,12 @@
   const pct = (a, b) => `${(a / b * 100).toFixed(1)}%`;
   const rows = $derived.by(() => {
     if (!m || !st) return [];
-    const H = s.H;
+    const H = s.H, h = m.heads ? m.inner / m.heads : H;   // multi-head MoE：expert 只處理一個 head 的維度
     return [
-      ["Routing", `每個 token 從 ${m.E} 個 expert 選 ${m.k} 個${m.sharedI ? `，另外 ${m.sharedN > 1 ? m.sharedN + " 個" : ""} shared expert 每個 token 都用` : ""}`],
-      ["Expert size", `${H} → ${m.I} → ${H}（gate / up / down）· 每個 ${fmtP(st.perExpert)} 參數`],
+      ["Routing", `${m.heads ? `向量切成 ${m.heads} 個 head，每個 head 從自己的` : "每個 token 從"} ${m.E} 個 expert 選 ${m.k} 個${m.sharedI ? `，另外 ${m.sharedN > 1 ? m.sharedN + " 個" : ""} shared expert 每個 token 都用` : ""}`],
+      ["Expert size", `${h} → ${m.I} → ${h}（gate / up / down）· 每個 ${fmtP(st.perExpert / (m.heads ?? 1))} 參數`],
       m.sharedI && ["Shared expert", `${H} → ${m.sharedI} → ${H}${m.sharedGate ? " · 有 sigmoid gate" : ""} · 每層 ${fmtP(st.shared / st.nMoe)}`],
-      ["Router", `Linear ${H} → ${m.E} · ${m.router === "sigmoid" ? "sigmoid" : "softmax"}${m.normTopk === true ? " · top-k 權重重新正規化" : m.normTopk === false ? " · top-k 權重不重新正規化" : ""}${m.scale ? ` · × ${m.scale}` : ""}`],
+      ["Router", `Linear ${h} → ${m.E} · ${m.router === "sigmoid" ? "sigmoid" : "softmax"}${m.normTopk === true ? " · top-k 權重重新正規化" : m.normTopk === false ? " · top-k 權重不重新正規化" : ""}${m.scale ? ` · × ${m.scale}` : ""}`],
       m.nGroup && ["Group routing", `${m.E} 個 expert 分成 ${m.nGroup} 組，先選 ${m.topkGroup} 組，再從裡面選 ${m.k} 個`],
       ["Layers", st.nDense ? `${st.nMoe} 層 MoE、${st.nDense} 層 dense FFN（${s.I}）` : `${st.nMoe} 層全部是 MoE`],
       ["Expert params", `${fmtP(st.experts)}，佔全部的 ${pct(st.experts, st.total)}`],

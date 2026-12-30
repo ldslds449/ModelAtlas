@@ -50,7 +50,8 @@ export function keyPoints(s, graph, cfg = null, tensors = null){
       k("cost", `每個輸入 token 約 2 × ${fmtP(computed)} ≈ ${gflops(computed)} GFLOPs${s.loop ? `（循環的層算 ${s.loop.num_passes} 輪）` : ""}，沒有逐字 decode；${d.many ? "文字只讀一次，後面可以接很多個問題，問題之間互相看不到。" : "只算一次（prefill），一次 forward 回答一題。"}`));
     if (d.bidirectional) P.infer.push(k("arch", `Full attention 層改成雙向（${d.many ? "文字看整段文字，問題看文字和自己這一題" : "每個位置都看整段 prompt"}），${s.lin ? "Gated DeltaNet" : "sliding window"} 層維持 causal。`));
     P.train.unshift(k("obj", "Readout 輸出答案代碼的 logit，訓練目標應是正確代碼的 cross-entropy（model card 沒寫訓練細節）。"));
-  } else P.infer.unshift(k("cost", s.family === "bert" ? `每個輸入 token 約 2 × ${fmtP(active)} ≈ ${gf} GFLOPs，另加 attention 兩兩比對的計算（和長度平方成正比）。`
+  } else P.infer.unshift(k("cost", s.media ? `每一步去噪、每個 token 約 2 × ${fmtP(active)} ≈ ${gf} GFLOPs（只算啟用的 expert），另加所有 token 兩兩比對的 attention；總計算量再乘上 token 數和步數。`
+    : s.family === "bert" ? `每個輸入 token 約 2 × ${fmtP(active)} ≈ ${gf} GFLOPs，另加 attention 兩兩比對的計算（和長度平方成正比）。`
     : s.canvas ? `一次 forward 同時處理 ${s.canvas} 個 token，每個約 2 × ${fmtP(active)} ≈ ${gf} GFLOPs；要重複好幾個去噪步驟才定案，每個輸出 token 的計算量是這個數字乘上步數。`
     : `每產生 1 個 token 約 2 × ${fmtP(computed)} ≈ ${gflops(computed)} GFLOPs${ms ? "（只算啟用的 expert）" : ""}${s.loop ? `，循環的層以跑滿 ${s.loop.num_passes} 輪計算` : ""}，另加 attention 對前文的計算（隨 context 變長）。`));
   const q = quantInfo(cfg), sp = splitQuantizable(list, q);
