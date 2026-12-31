@@ -7,6 +7,9 @@
  *   - MoE：sigmoid + 分組路由，偏差（gate.expert_bias）只用於選擇 expert；最後幾層的 SwiGLU 有上限（expert_swiglu_limit_list）
  *   - LLaDA3.0-Live 的 Thinker（llada3_live_text）是同一個架構的小模型，外加聲音編碼器，並且能自己打草稿：
  *     KDA 多一組往右看的卷積和反向掃描，一次猜一個區塊，再用原本的 causal 路徑驗證。Talker（語音合成）是另一個模型，不畫
+ *   - LLaDA3.0-Air（llada3_moe）：同樣能自己打草稿，沒有聲音。模型最後多兩個小 head，都讀 final norm 之後的 hidden：
+ *     p_head（SOLDIFF 的 Order Prior，決定區塊裡先填哪個位置）和 correction_head（草稿修正，用前一個草稿 token 替下一個位置的候選重新打分）。
+ *     Transformers 的程式沒有這兩個 head，照 model card 指定的 SGLang 分支（asahi/llada3_moe）畫
  *   - 權重名稱：attention 不是 self_attn，embedding 是 word_embeddings，MLA 的輸出投影叫 dense
  */
 import { grp, op, par, renamePaths, res, root } from "../lib/graph/ir.js";
@@ -70,15 +73,55 @@ function csa(s, x, path) {
   ]);
 }
 
+/* SOLDIFF 的 Order Prior：一次猜一整塊時，替每個位置打一個分數，分數高的先填 */
+function orderPrior(s, x) {
+  const [B, T, H] = x, I = s.prior.I, z = [B, T, I];
+  return grp("Order Prior", { kind: "mlp", shape: [B, T], sub: `${H} → ${I} → 1 · 每個位置一個分數` }, [
+    normGrp({ norm: "rms", eps: s.prior.eps }, "RMSNorm", "p_head.norm", x),
+    lin("gate_up", "p_head.gate_up", H, 2 * I, x, false),
+    op("SwiGLU", { kind: "ew", shape: z, sub: "分成 gate 和 up：SiLU(gate) × up" }),
+    lin("score", "p_head.score", I, 1, z, false),
+    op("分數高的位置先填", { kind: "io", shape: [B, T], sub: "只在區塊擴散時用" }),
+  ]);
+}
+
+/* 草稿修正：草稿的每個位置只留前 20 個候選，GRU 照順序讀前面抽到的 token，替候選重新打分（Self-Spec 取樣時才用） */
+function correctionHead(s, x) {
+  const [B, , H] = x, P = "correction_head", { gru: G, key: K, pool, strength: M } = s.correction, state = [B, "D", G], q = [B, "D", K], c = [B, "D", pool];
+  return grp("Correction Head", { kind: "attn", shape: c, sub: `GRU ${G} · 每個位置 ${pool} 個候選 · FP32 · D = 草稿長度` }, [
+    par([
+      { label: "前面的草稿", c: [
+        op("接起：前一個 token、正規化 hidden × embedding 長度", { kind: "sh", shape: [B, "D", 2 * H], sub: "前一個 token 的 embedding（和主模型共用），和前一個位置的 hidden" }),
+        op("GRU", { kind: "mm", shape: state, sub: "一個 token 一個 token 往後讀，記住前面抽到什麼", w: [[P + ".gru.weight_ih_l0", [3 * G, 2 * H]], [P + ".gru.weight_hh_l0", [3 * G, G]]] }),
+        lin("proj", P + ".proj", G, K, state, false),
+      ] },
+      { label: "這個位置", c: [lin("gate", P + ".gate", H, K, [B, "D", H], true), op("2 · sigmoid", { kind: "sm", shape: q })] },
+      { label: "候選", c: [op(`取前 ${pool} 個候選的 embedding`, { kind: "sh", shape: [B, "D", pool, H], sub: "和主模型共用 embedding，再做 RMS 正規化（沒有權重）" }), lin("key", P + ".key", H, K, [B, "D", pool, H], false)] },
+      { label: "修正強度", c: [
+        op("位置、第一二名差距、前一個 token 的機率和名次", { kind: "sh", shape: [B, "D", 4] }),
+        lin("strength.0", P + ".strength.0", 4, M, [B, "D", 4], true), op("SiLU", { kind: "ew", shape: [B, "D", M] }),
+        par([
+          { label: "η", c: [lin("strength.2", P + ".strength.2", M, 1, [B, "D", M], true), op("2 · sigmoid", { kind: "sm", shape: [B, "D", 1] })] },
+          { label: "α", c: [op("exp(scale_weight · 特徵 + preview · hidden)", { kind: "mm", shape: [B, "D", 1], sub: "限制在 0.25～8", w: [[P + ".scale_weight", [M]], [P + ".preview", [1, H]]] })] },
+        ]),
+      ] },
+    ]),
+    op("候選 · (proj × gate)", { kind: "mm", shape: c, sub: "每個候選一個修正量" }),
+    op("log p + η × 修正量", { kind: "ew", shape: c, sub: "p 是主模型打草稿時的機率" }),
+    op("× α / temperature → softmax", { kind: "sm", shape: c, sub: "抽出這個位置的草稿 token，再處理下一個位置" }),
+  ]);
+}
+
 export default {
   id: "ling",
   name: "Ling（KDA + MLA）",
-  modelTypes: ["bailing_hybrid", "llada3_live_text"],
+  modelTypes: ["bailing_hybrid", "llada3_live_text", "llada3_moe"],
   spec(c, cfg) {
     const L = c.num_hidden_layers, group = c.layer_group_size, I = c.moe_intermediate_size, heads = c.num_attention_heads;
     const csaOn = (c.index_compress_ratio ?? 1) > 1;
     const lora = c.no_kda_lora === false || !!c.use_kda_lora;
-    const live = c.model_type === "llada3_live_text";
+    const live = c.model_type === "llada3_live_text", air = c.model_type === "llada3_moe", right = live || air;
+    const prior = air && cfg.soldiff_config?.prior;
     return { H: c.hidden_size, L, I: c.intermediate_size, V: c.vocab_size, nh: heads, nkv: c.num_key_value_heads, hd: c.head_dim, maxPos: c.max_position_embeddings,
       norm: "rms", eps: c.rms_norm_eps, tie: c.tie_word_embeddings ?? cfg.tie_word_embeddings ?? false, act: c.hidden_act ?? "silu",
       ropeTheta: c.rope_theta, mrope: c.mrope_section ? { section: c.mrope_section } : undefined,
@@ -89,8 +132,10 @@ export default {
       indexer: csaOn ? { heads: c.index_n_heads, dim: c.index_head_dim, ratio: c.index_compress_ratio, topk: c.index_topk, pooled: !!c.index_weighted_pooling,
         norm: c.index_k_norm_type === "LayerNorm" ? "layer" : "rms", eps: c.index_k_norm_eps ?? c.rms_norm_eps } : null,
       gate: c.gated_attention_proj_granularity_type ?? null,
-      delta: { heads, dim: c.head_dim, kernel: c.short_conv_kernel_size, fullGate: !lora, fullDecay: !lora, perHeadDecay: true, lower: c.kda_lower_bound, right: live ? c.short_conv_kernel_size - 1 : 0 },
+      delta: { heads, dim: c.head_dim, kernel: c.short_conv_kernel_size, fullGate: !lora, fullDecay: !lora, perHeadDecay: true, lower: c.kda_lower_bound, right: right ? c.short_conv_kernel_size - 1 : 0 },
       ...(live && { lmPrefix: "thinker.language_model.model.", lmHead: "thinker.language_model.lm_head.weight", audio: cfg.audio_config, selfSpec: c.self_spec_config?.block_size }),
+      ...(air && { selfSpec: c.llada3_config?.block_size, prior: prior ? { I: prior.intermediate_size, eps: prior.rms_norm_eps } : null,
+        correction: cfg.correction_head_config ? { gru: 512, key: 1024, pool: 20, strength: 32 } : null }),   // 寬度寫死在 SGLang 的 CorrectionHead，config 沒有
       limit: limits(c.expert_swiglu_limit_list), sharedLimit: limits(c.share_expert_swiglu_limit_list),
       moe: { E: c.num_experts, k: c.num_experts_per_tok, I, sharedI: c.moe_shared_expert_intermediate_size ?? I * (c.num_shared_experts ?? 1), sharedN: c.num_shared_experts ?? 1,
         sharedName: ".shared_experts", sharedGate: false, router: c.score_function ?? "sigmoid", normTopk: c.norm_topk_prob ?? true,
@@ -116,7 +161,12 @@ export default {
     };
     return root(op("input_ids", { kind: "io", shape: ["B", "T"] }), embedding(s, x, "model.word_embeddings.weight"),
       layerStack(s.layerTypes.map((t, i) => `${t}|${s.ffnTypes[i]}`), layer, { x }),
-      normGrp(s, "Final RMSNorm", "model.norm", x), lmHead(s, x), op("logits", { kind: "io", shape: ["B", "T", s.V] }));
+      normGrp(s, "Final RMSNorm", "model.norm", x),
+      s.prior || s.correction ? par([
+        { label: "主模型", c: [lmHead(s, x), op("logits", { kind: "io", shape: ["B", "T", s.V] })] },
+        s.prior && { label: "填字順序（區塊擴散）", c: [orderPrior(s, x)] },
+        s.correction && { label: "修正草稿（Self-Spec 取樣）", c: [correctionHead(s, x)] },
+      ].filter(Boolean)) : [lmHead(s, x), op("logits", { kind: "io", shape: ["B", "T", s.V] })]);
   },
   kv(s) {
     const linear = s.layerTypes.filter(t => t === "linear_attention").length, { heads, dim, kernel } = s.delta;
@@ -131,8 +181,10 @@ export default {
       k("cost", `MoE：先從 ${m.nGroup} 組 expert 選 ${m.topkGroup} 組，再從裡面選 ${m.k} 個（共 ${m.E} 個），加 1 個 shared expert。`),
       s.indexer && k("cost", `CSA：${s.L - linear} 層 MLA 先用壓縮索引（每 ${s.indexer.ratio} 個 token 一個 key）選出 ${s.indexer.topk} 個 token，再直接在 ${s.mla.kvRank} 維的 KV latent 上算 attention，不用先解壓縮。`),
       k("arch", "MLA 的輸出 gate 每個 head 只有一個值，可以整個 head 一起關掉。"),
-      s.selfSpec && k("cost", `自己打草稿：同一份權重先一次猜 ${s.selfSpec} 個 token（KDA 多看區塊裡後面的 token），再用原本的 causal 路徑驗證，不用另外的草稿模型。`),
-      s.selfSpec && k("use", "圖上只畫負責聽和想的 Thinker；把文字唸出來的 Talker 是同一個 repo 裡的另一個模型，沒有畫。"),
+      s.selfSpec && k("cost", `自己打草稿：同一份權重先一次猜一個區塊（config 的區塊長度是 ${s.selfSpec} 個 token；KDA 多看區塊裡後面的 token），再用原本的 causal 路徑驗證，不用另外的草稿模型。`),
+      s.correction && k("cost", `草稿是整塊一起猜的，彼此沒對過。Correction Head 用一個小 GRU 讀前面抽到的 token，替下一個位置的 ${s.correction.pool} 個候選重新打分，不用再跑一次主模型；貪婪解碼時不用。`),
+      s.prior && k("arch", "Order Prior 替區塊裡每個位置打分數，決定區塊擴散時先填哪裡。"),
+      s.audio && k("use", "圖上只畫負責聽和想的 Thinker；把文字唸出來的 Talker 是同一個 repo 裡的另一個模型，沒有畫。"),
     ].filter(Boolean), train: [
       k("stable", "Router 用 sigmoid，偏差只影響選哪些 expert，不影響 expert 的權重。"),
       (s.limit || s.sharedLimit) && k("stable", `最後幾層的 SwiGLU 限制 gate 和 up 的大小（${[s.limit && `expert ${limitText(s.limit)}`, s.sharedLimit && `shared ${limitText(s.sharedLimit)}`].filter(Boolean).join("；")}），避免少數 expert 輸出太大的數值。`),

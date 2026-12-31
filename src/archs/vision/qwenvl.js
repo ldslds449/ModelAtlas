@@ -9,6 +9,7 @@ export default {
   spec(vc, cfg, s, mt) {
     const H = s.H;
     const variant = mt==="qwen2_vl" ? "v2" : mt==="qwen2_5_vl" ? "v25" : "v3";
+    const ling = mt === "bailing_moe_v3_vl" || mt === "llada3_moe_vl";
     const omni = /^qwen3_omni/.test(mt);
     // 只存 base model（architectures 是 Qwen3_5Model，例如 vllm-sr/d3）：權重名稱沒有 model. 前綴，也沒有 lm_head
     const base = /Model$/.test(cfg.architectures?.[0] || "");   // Qwen3-Omni thinker：權重在 thinker. 底下，merger 沿用 ln_q / mlp.0 / mlp.2 的命名
@@ -25,8 +26,8 @@ export default {
       audio: omni ? cfg.audio_config : null,
       // Ling：merger 只做 norm 和接合，投影另外放在最外層的 linear_proj
       outerProj: vc.disable_merger_proj ? "linear_proj" : null,
-      name: mt === "bailing_moe_v3_vl" ? "Ling ViT" : omni ? "Qwen3-Omni ViT" : {v2:"Qwen2-VL ViT",v25:"Qwen2.5-VL ViT",v3:/^qwen4/.test(mt)?"Qwen4 ViT":/^qwen3_5/.test(mt)?"Qwen3.5 ViT":"Qwen3-VL ViT"}[variant]};
-    s.lmPrefix = mt === "quokka" ? null : omni ? "thinker.model." : base ? "language_model." : mt === "bailing_moe_v3_vl" ? null : variant==="v3" ? "model.language_model." : null;
+      name: ling ? "Ling ViT" : omni ? "Qwen3-Omni ViT" : {v2:"Qwen2-VL ViT",v25:"Qwen2.5-VL ViT",v3:/^qwen4/.test(mt)?"Qwen4 ViT":/^qwen3_5/.test(mt)?"Qwen3.5 ViT":"Qwen3-VL ViT"}[variant]};
+    s.lmPrefix = mt === "quokka" ? null : omni ? "thinker.model." : base ? "language_model." : ling ? null : variant==="v3" ? "model.language_model." : null;
     if (omni) s.lmHead = "thinker.lm_head.weight";
     return v;
   },

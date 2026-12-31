@@ -54,8 +54,8 @@ import renamedDecoder from "./renamedDecoder.js";
 import draft from "./draft.js";
 import draftReference from "./draftReference.js";
 import { mistralWeights } from "./mistralWeights.js";
-import { renamePaths, op } from "../lib/graph/ir.js";
-import { jointSchemaHead } from "../lib/graph/blocks.js";
+import { grp, op, par, renamePaths } from "../lib/graph/ir.js";
+import { jointSchemaHead, lin, normGrp } from "../lib/graph/blocks.js";
 
 export const ARCHS = [draft, magi2, qwen4, qwenHybrid, gpt2, bert, lfm, nemotron, deepseek4, hyv4, gemma4, t5, classicDecoder, step, mimo, kdaHybrid, ling, youtu, ernie55, longcat, minimax, inkling, ergo, draftReference, nemochonk, olmicro, zaya, glmLoop, dory2, sageNcp, renamedDecoder, decoder];
 export const archOf = s => ARCHS.find(a => a.id === s.family) || decoder;
@@ -83,13 +83,22 @@ function fromMistralParams(cfg) {
       head_dim: v.hidden_size / v.num_attention_heads, num_hidden_layers: v.num_hidden_layers, patch_size: v.patch_size, num_channels: v.num_channels,
       image_size: v.image_size, rope_theta: v.rope_theta, hidden_act: "silu" } };
 }
+/** SenseNova-Decision：主幹是整份 Qwen3.5 config（backbone_config），LM Head 換成 num_classes 列；框和時間的 head 寬度在 sensenova_decision/config.json（模型檔放進 decision_config.head） */
+function fromBackbone(cfg) {
+  if (cfg.model_type !== "sensenova_decision") return cfg;
+  const { backbone_config, ...top } = cfg, d = cfg.decision_config || {}, h = d.head || {};
+  return { ...top, ...backbone_config, tie_word_embeddings: false, text_config: { ...backbone_config.text_config, tie_word_embeddings: false },
+    decision_config: { ...d, codes: { length: cfg.num_classes ?? 255 }, attention_mode: "noncausal_full_attention" },
+    outer: { type: cfg.model_type, arch: cfg.architectures?.[0], prefix: "model.", readout: "lm_head.weight", noHead: !d.head,
+      locate: [["bbox", "框的座標", 4, h.bbox], ["temporal", "開始和結束時間", 2, h.temporal]].map(([name, what, n, w]) => ({ name, what, n, I: w?.intermediate_size ?? 640, conf: w?.confidence_size ?? 256 })) } };
+}
 /** LongCat 的視覺設定叫 visual_config */
 const fromVisualConfig = cfg => cfg.model_type === "pro_v" && cfg.visual_config && !cfg.vision_config ? { ...cfg, vision_config: cfg.visual_config } : cfg;
 /** config 裡的 MTP 模組數；各家欄位名稱不同。Inkling 2 的 mtp_config 是 DSpark 類的區塊草稿器，沒有 num_nextn_predict_layers，不算 */
 export const mtpCount = c => c.use_mtp === false ? 0
   : c.mtp_num_hidden_layers ?? c.mtp_num_layers ?? c.mtp?.n_layers ?? c.num_mtp_modules ?? c.num_mtp_layers ?? c.num_nextn_predict_layers ?? c.mtp_config?.num_nextn_predict_layers ?? 0;
 export function toSpec(cfg) {
-  cfg = fromVisualConfig(fromMistralParams(flattenThinker(cfg)));
+  cfg = fromVisualConfig(fromMistralParams(flattenThinker(fromBackbone(cfg))));
   const { c, mt } = mergeText(cfg);
   const arch = (cfg.architectures || [])[0] || mt || "unknown";
   const A = ARCHS.find(a => a.match ? a.match(mt, c, cfg) : (a.modelTypes || []).includes(mt));
@@ -111,6 +120,10 @@ export function toSpec(cfg) {
     s.bidirectional = s.decision.bidirectional;
     s.mtp = 0;   // checkpoint 沒有 MTP 權重
   }
+  if (cfg.outer) {
+    s.outer = cfg.outer; s.arch = cfg.outer.arch || arch; s.cfgType = cfg.outer.type; s.decision.locate = cfg.outer.locate;
+    if (cfg.outer.noHead) s.warnings.push("框和時間 head 的寬度不在 config.json，先用 SenseNova-Decision-4B 的數值（640 / 256）。");
+  }
   return withVision(s, cfg);
 }
 /** 把 LM Head 和 logits 換成 Joint Schema Head（lm_head.weight 保留，用來查選項詞向量） */
@@ -130,11 +143,23 @@ function swapReadout(g, s) {
   const pre = d.many ? ["B", "Q"] : ["B"], out = [...pre, d.codes], mult = d.transform?.multiplier ?? 1, cap = d.transform?.softcap;
   g.c.splice(i, end - i,
     op("取最後一個 token", { kind: "sh", shape: [...pre, s.H], sub: d.many ? "每個問題的最後一個位置（Q = 問題數）" : "prompt 的最後一個位置（pooling = last）" }),
-    op("Code Readout", { kind: "emb", shape: out, sub: `Linear ${s.H} → ${d.codes}${d.dtype === "float32" ? " · FP32" : ""} · 每個答案代碼一列`, w: [["readout.weight", [d.codes, s.H]]] }),
+    op("Code Readout", { kind: "emb", shape: out, sub: `Linear ${s.H} → ${d.codes}${d.dtype === "float32" ? " · FP32" : ""} · 每個答案代碼一列`, w: [[s.outer?.readout ?? "readout.weight", [d.codes, s.H]]] }),
     ...(mult === 1 ? [] : [op("× output multiplier", { kind: "ew", shape: out, sub: `logit × ${+mult.toFixed(4)}` })]),
     ...(cap ? [op("logit soft-cap", { kind: "ew", shape: out, sub: `${cap} · tanh(x / ${cap})` })] : []),
     op(d.temperature === 1 ? "softmax" : `÷ ${d.temperature === "依題型" ? "temperature（依題型校正）" : d.temperature} → softmax`, { kind: "sm", shape: out, sub: "沒用到的代碼先遮成 −∞" }),
     op("每個選項一個機率", { kind: "io", shape: out, sub: d.many ? "讀一次文字，同時回答 Q 個問題，不生成文字" : "一次 forward 回答一題，不生成文字" }));
+  if (d.locate) g.c.push(par([{ label: "選擇、是非、評分", c: g.c.splice(i) }, ...d.locate.map(t => ({ label: t.what, c: locateHead(s, t) }))]));
+}
+/** 定位 head（SenseNova-Decision）：prompt 最後放幾個標記 token，每個標記讀出一個 0～1 的座標，全部標記合起來讀出把握 */
+function locateHead(s, { name, what, n, I, conf }) {
+  const mark = ["B", n, s.H], head = (path, width, slots, title, shape, sub) => grp(title, { kind: "mlp", shape, sub }, [
+    normGrp({ norm: "layer", eps: 1e-5 }, "LayerNorm", path + ".norm", mark),
+    slots > 1 && op(`接起 ${slots} 個標記`, { kind: "sh", shape: ["B", slots * s.H] }),
+    lin("in_proj", path + ".in_proj", slots * s.H, width, slots > 1 ? ["B", slots * s.H] : mark, true), op("SiLU", { kind: "ew", shape: slots > 1 ? ["B", width] : ["B", n, width] }),
+    lin("out_proj", path + ".out_proj", width, 1, slots > 1 ? ["B", width] : ["B", n, width], true), op("sigmoid", { kind: "sm", shape })]);
+  return [op(`取 ${n} 個標記 token`, { kind: "sh", shape: mark, sub: `${what}各有一個專用 token` }),
+    par([{ label: "位置", c: [head(`${name}_head`, I, 1, "座標 head", ["B", n], "每個標記一個 0～1 的值")] },
+      { label: "把握", c: [head(`${name}_confidence_head`, conf, n, "信心 head", ["B", 1], "預測和正確答案的重疊程度（IoU）")] }])];
 }
 export function buildGraph(s) {
   const g = archOf(s).build(s);
@@ -152,5 +177,6 @@ export function buildGraph(s) {
   if (s.vis) addVision(g, s);
   else if (s.audio) addAudio(g, s, archOf(s).audio(s));
   if (s.mt === "mistral_large4_text" || s.mt === "nemochonk") renamePaths(g, mistralWeights);
+  if (s.outer) renamePaths(g, p => s.outer.prefix + p);
   return g;
 }

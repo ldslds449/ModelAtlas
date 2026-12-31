@@ -48,6 +48,7 @@ export function keyPoints(s, graph, cfg = null, tensors = null){
     const d = s.decision;
     P.infer.unshift(k("use", `不生成文字：LM Head 換成 ${d.codes} 個答案代碼的 Code Readout，選項寫在 prompt 裡、各掛一個代碼，最後一個 token 讀出每個代碼的分數，只在這題用到的代碼之間做 softmax。`),
       k("cost", `每個輸入 token 約 2 × ${fmtP(computed)} ≈ ${gflops(computed)} GFLOPs${s.loop ? `（循環的層算 ${s.loop.num_passes} 輪）` : ""}，沒有逐字 decode；${d.many ? "文字只讀一次，後面可以接很多個問題，問題之間互相看不到。" : "只算一次（prefill），一次 forward 回答一題。"}`));
+    if (d.locate) P.infer.push(k("use", `另外有兩組小 head：圖片用 ${d.locate[0].n} 個標記 token 讀出框的座標，影片用 ${d.locate[1].n} 個讀出開始和結束時間，各自附一個把握分數。`));
     if (d.bidirectional) P.infer.push(k("arch", `Full attention 層改成雙向（${d.many ? "文字看整段文字，問題看文字和自己這一題" : "每個位置都看整段 prompt"}），${s.lin ? "Gated DeltaNet" : "sliding window"} 層維持 causal。`));
     P.train.unshift(k("obj", "Readout 輸出答案代碼的 logit，訓練目標應是正確代碼的 cross-entropy（model card 沒寫訓練細節）。"));
   } else P.infer.unshift(k("cost", s.media ? `每一步去噪、每個 token 約 2 × ${fmtP(active)} ≈ ${gf} GFLOPs（只算啟用的 expert），另加所有 token 兩兩比對的 attention；總計算量再乘上 token 數和步數。`

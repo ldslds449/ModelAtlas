@@ -1,0 +1,174 @@
+{
+  "id": "sensenova/SenseNova-Decision-4B",
+  "family": "qwen3.5",
+  "modalities": [
+    "text",
+    "image",
+    "video"
+  ],
+  "trace": false,
+  "note": "config.decision_config 是從 sensenova_decision/config.json 摘錄的（定位 head 的寬度和標記 token），不是 config.json 的欄位。",
+  "revision": "e45a98aeb216903eb96e8f0b446b93a2e1d4a454",
+  "sources": [
+    "https://huggingface.co/sensenova/SenseNova-Decision-4B/blob/e45a98aeb216903eb96e8f0b446b93a2e1d4a454/config.json",
+    "https://huggingface.co/sensenova/SenseNova-Decision-4B/blob/e45a98aeb216903eb96e8f0b446b93a2e1d4a454/sensenova_decision/config.json",
+    "https://huggingface.co/sensenova/SenseNova-Decision-4B/blob/e45a98aeb216903eb96e8f0b446b93a2e1d4a454/sensenova_decision/model.py"
+  ],
+  "expect": {
+    "params": 4547151364,
+    "from": "header"
+  },
+  "config": {
+    "model_type": "sensenova_decision",
+    "architectures": [
+      "SenseNovaDecisionModel"
+    ],
+    "dtype": "bfloat16",
+    "num_classes": 255,
+    "backbone_config": {
+      "architectures": [
+        "Qwen3_5ForConditionalGeneration"
+      ],
+      "image_token_id": 248056,
+      "model_type": "qwen3_5",
+      "text_config": {
+        "attention_bias": false,
+        "attention_dropout": 0.0,
+        "attn_output_gate": true,
+        "dtype": "bfloat16",
+        "eos_token_id": 248044,
+        "full_attention_interval": 4,
+        "head_dim": 256,
+        "hidden_act": "silu",
+        "hidden_size": 2560,
+        "initializer_range": 0.02,
+        "intermediate_size": 9216,
+        "layer_types": [
+          "linear_attention",
+          "linear_attention",
+          "linear_attention",
+          "full_attention",
+          "linear_attention",
+          "linear_attention",
+          "linear_attention",
+          "full_attention",
+          "linear_attention",
+          "linear_attention",
+          "linear_attention",
+          "full_attention",
+          "linear_attention",
+          "linear_attention",
+          "linear_attention",
+          "full_attention",
+          "linear_attention",
+          "linear_attention",
+          "linear_attention",
+          "full_attention",
+          "linear_attention",
+          "linear_attention",
+          "linear_attention",
+          "full_attention",
+          "linear_attention",
+          "linear_attention",
+          "linear_attention",
+          "full_attention",
+          "linear_attention",
+          "linear_attention",
+          "linear_attention",
+          "full_attention"
+        ],
+        "linear_conv_kernel_dim": 4,
+        "linear_key_head_dim": 128,
+        "linear_num_key_heads": 16,
+        "linear_num_value_heads": 32,
+        "linear_value_head_dim": 128,
+        "mamba_ssm_dtype": "float32",
+        "max_position_embeddings": 262144,
+        "mlp_only_layers": [],
+        "model_type": "qwen3_5_text",
+        "num_attention_heads": 16,
+        "num_hidden_layers": 32,
+        "num_key_value_heads": 4,
+        "pad_token_id": 248044,
+        "rms_norm_eps": 1e-06,
+        "rope_parameters": {
+          "mrope_interleaved": true,
+          "mrope_section": [
+            11,
+            11,
+            10
+          ],
+          "partial_rotary_factor": 0.25,
+          "rope_theta": 10000000,
+          "rope_type": "default"
+        },
+        "tie_word_embeddings": true,
+        "use_cache": false,
+        "vocab_size": 248320
+      },
+      "tie_word_embeddings": true,
+      "video_token_id": 248057,
+      "vision_config": {
+        "deepstack_visual_indexes": [],
+        "depth": 24,
+        "dtype": "bfloat16",
+        "hidden_act": "gelu_pytorch_tanh",
+        "hidden_size": 1024,
+        "in_channels": 3,
+        "initializer_range": 0.02,
+        "intermediate_size": 4096,
+        "model_type": "qwen3_5",
+        "num_heads": 16,
+        "num_position_embeddings": 2304,
+        "out_hidden_size": 2560,
+        "patch_size": 16,
+        "spatial_merge_size": 2,
+        "temporal_patch_size": 2
+      },
+      "vision_end_token_id": 248054,
+      "vision_start_token_id": 248053
+    },
+    "tasks": [
+      "choice",
+      "noul",
+      "score",
+      "bbox",
+      "temporal_grounding"
+    ],
+    "loader": "inference.load_model",
+    "safetensors_file": "model.safetensors",
+    "decision_config": {
+      "head": {
+        "num_classes": 255,
+        "bbox": {
+          "markers": [
+            "<|bbox_x1|>",
+            "<|bbox_y1|>",
+            "<|bbox_x2|>",
+            "<|bbox_y2|>"
+          ],
+          "marker_token_ids": [
+            248077,
+            248078,
+            248079,
+            248080
+          ],
+          "intermediate_size": 640,
+          "confidence_size": 256
+        },
+        "temporal": {
+          "markers": [
+            "<|time_start|>",
+            "<|time_end|>"
+          ],
+          "marker_token_ids": [
+            248081,
+            248082
+          ],
+          "intermediate_size": 640,
+          "confidence_size": 256
+        }
+      }
+    }
+  }
+}
