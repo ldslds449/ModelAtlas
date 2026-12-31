@@ -7,7 +7,7 @@
  *   count：要在內建模型裡統計的術語（頁面會現算有幾個模型用到）
  *   terms、papers、models：相關連結（npm run check 會檢查 id 是否存在）
  */
-export const UPDATED = "2026-12-30";
+export const UPDATED = "2026-12-31";
 export const STAGES = { spread: "已經普及", rising: "正在擴散", early: "還在早期" };
 /** 面向：頁面的分頁，順序就是顯示順序。[名稱, 這一面在看什麼] */
 export const AREAS = {
@@ -49,10 +49,10 @@ export const ALL = [
   { id: "built-in-drafter", area: "infer", stage: "rising", title: "模型自帶草稿器，而且一次猜一整塊",
     one: "推測解碼從外掛的小模型，變成模型內建的 MTP，再走向平行產生整塊草稿。",
     why: "decode 一次只出一個 token，算力閒著等記憶體。草稿猜得越準、產生得越快，加速越多，而讀得到主模型 hidden 的草稿器猜得比較準。",
-    now: "許多開放權重模型的 config 直接帶有 MTP 模組。更新的 DFlash 用 diffusion 平行猜一整塊，論文報告加速超過 6 倍；DSpark 再依信心和系統負載決定猜多長，和上線的 MTP-1 相比，每位使用者的速度快 60–85%。前文很長時，草稿器只看最近一小段就容易猜錯；LEND 和 DSparse 都發現主模型有少數 head 會去找相關的前文，於是讓草稿器直接借用主模型的 KV cache。DSparse 在三個模型上，平均接受長度比 DFlash 2 多 14.9–21.2%。",
+    now: "許多開放權重模型的 config 直接帶有 MTP 模組。更新的 DFlash 用 diffusion 平行猜一整塊，論文報告加速超過 6 倍；DSpark 再依信心和系統負載決定猜多長，和上線的 MTP-1 相比，每位使用者的速度快 60–85%。前文很長時，草稿器只看最近一小段就容易猜錯；LEND 和 DSparse 都發現主模型有少數 head 會去找相關的前文，於是讓草稿器直接借用主模型的 KV cache。DSparse 在三個模型上，平均接受長度比 DFlash 2 多 14.9–21.2%。也有模型不再另外帶草稿器：124.9B 的 LLaDA3.0-Air-Preview 用同一份權重一次猜一整塊，再自己逐字驗證，官方測試在一般任務上是逐字生成的 3.27 倍，agent 任務是 2.44 倍。",
     open: "加速幅度很看任務、批次大小和框架。論文數字是在各自的條件下量的，不能直接互相比較。",
     count: ["mtp"], terms: ["mtp", "dflash", "dspark", "eagle3", "speculative"], papers: ["2404.19737", "2602.06036", "2607.05147", "2612.45079", "2612.45354"],
-    models: ["deepseek-ai/DeepSeek-V3", "Qwen/Qwen3.5-27B"], sources: [ax("DFlash", "2602.06036"), ax("DSpark", "2607.05147"), ax("LEND", "2612.45079"), ax("DSparse", "2612.45354")] },
+    models: ["deepseek-ai/DeepSeek-V3", "Qwen/Qwen3.5-27B", "inclusionAI/LLaDA3.0-Air-Preview"], sources: [ax("DFlash", "2602.06036"), ax("DSpark", "2607.05147"), ax("LEND", "2612.45079"), ax("DSparse", "2612.45354"), ["LLaDA3.0-Air-Preview 的 model card（官方測試）", "https://huggingface.co/inclusionAI/LLaDA3.0-Air-Preview"]] },
   { id: "fp4", area: "infer", stage: "rising", title: "4-bit 浮點數從壓縮手段變成原生格式",
     one: "模型直接以 FP4 發布，不再是下載後才自己量化。",
     why: "新的 GPU 直接支援 FP4 矩陣乘法。讀取權重常是 decode 的瓶頸，權重小一半，速度就有機會快很多。",
@@ -408,10 +408,10 @@ export const ALL = [
   { id: "loop-steps", area: "arch", stage: "early", title: "多跑一圈，不等於多想一步",
     one: "後面幾圈多半只是更確定原本的答案，很少改變它。",
     why: "大家期待 looped 模型能把思考藏在內部，不必寫出來。但訓練只要求最後答對，沒有要求每一圈都做出新的一步。",
-    now: "一份 2026 年 12 月的研究檢查公開模型：後面的圈只換掉 3–22% 的 token，更多時候是把原本的答案變得更確定。計算量相同時，寫出更長的思考過程比多跑幾圈有用。另一份研究發現，模型記得兩個事實，多跑幾圈卻串不起來。",
+    now: "一份 2026 年 12 月的研究檢查公開模型：後面的圈只換掉 3–22% 的 token，更多時候是把原本的答案變得更確定。計算量相同時，寫出更長的思考過程比多跑幾圈有用。另一份研究發現，模型記得兩個事實，多跑幾圈卻串不起來。還有一篇論文把計算量控制成一樣：不共用權重的版本在 7 組比較裡都比較準，回答也比較短，所以重複用同一批層省到的是參數，進步來自多出來的計算。",
     open: "這可能是訓練方式的問題，不是結構的極限。Marlin 替每一圈加上記憶位置，同樣的題目就能答對；另外，限制思考長度時，多跑幾圈仍然有幫助，也能少寫一些 token。",
-    count: [], terms: ["looped", "reasoning"], papers: ["2612.25599", "2612.17704", "2612.39723", "2507.02199", "2612.12889", "2604.07822"],
-    models: [], sources: [ax("Do Loops Count as Reasoning Steps?", "2612.25599"), ax("Depth Without Composition", "2612.17704"), ax("Marlin", "2612.39723")] },
+    count: [], terms: ["looped", "reasoning"], papers: ["2612.25599", "2612.17704", "2612.39723", "2507.02199", "2612.12889", "2604.07822", "2612.45939"],
+    models: [], sources: [ax("Do Loops Count as Reasoning Steps?", "2612.25599"), ax("Depth Without Composition", "2612.17704"), ax("Marlin", "2612.39723"), ax("Does Looping Really Reduce Chain-of-Thought Length?", "2612.45939")] },
   { id: "looped-draft", area: "infer", stage: "rising", title: "Looped 模型能替自己寫草稿，但不一定最快",
     one: "多跑幾圈會變慢，但前幾圈的答案通常已經很接近，正好拿來加速。",
     why: "同一批權重跑一圈就能先給答案，不必另外準備草稿模型。跑完全部圈數再驗證，結果和原本一樣。",
@@ -422,10 +422,10 @@ export const ALL = [
   { id: "looped-kv", area: "infer", stage: "rising", title: "Looped 模型不必每一圈都存 KV cache",
     one: "跑幾圈就要存幾份 KV，所以大家在找哪幾份可以不要。",
     why: "權重可以共用，每一圈算出來的 K、V 卻不同。讀很長的 prompt 時，時間和記憶體都會跟著圈數變成好幾倍。",
-    now: "LoopExit 讀 prompt 只跑一半的圈數，回答時再跑滿，128K prompt 的等待時間縮短到約一半。SinkLoop 用淺層的 KV 代替大部分前文，只加深和問題有關的 10% token，省下 63–68% 的前文 KV 和計算。",
+    now: "LoopExit 讀 prompt 只跑一半的圈數，回答時再跑滿，128K prompt 的等待時間縮短到約一半。SinkLoop 用淺層的 KV 代替大部分前文，只加深和問題有關的 10% token，省下 63–68% 的前文 KV 和計算。每一圈共用同一份 KV 的模型，也能少讀幾次：ROLM 在 32 圈裡只有 3 圈讀完全部前文，論文報告 Huginn 的每一步 decode 快 3.3 倍，準確率差不到 1 分。",
     open: "省過頭會傷到能力：直接拿淺層的 KV 代替深層，會擾亂 attention 對開頭 token 的依賴。理論分析也指出，只存一份固定的 KV，有些需要連續追蹤的問題就得多跑很多圈。",
-    count: ["looped"], terms: ["looped", "kvcache", "kv-quant", "ttft"], papers: ["2612.17080", "2612.26528", "2612.12433", "2611.19446", "2612.41143", "2611.29092"],
-    models: ["zai-org/GLM-5.4"], sources: [ax("LoopExit", "2612.17080"), ax("SinkLoop", "2612.26528"), ax("Expressivity Gains and Frozen-KV Bottlenecks", "2612.12433")] },
+    count: ["looped"], terms: ["looped", "kvcache", "kv-quant", "ttft"], papers: ["2612.17080", "2612.26528", "2612.12433", "2611.19446", "2612.41143", "2611.29092", "2612.46794"],
+    models: ["zai-org/GLM-5.4"], sources: [ax("LoopExit", "2612.17080"), ax("SinkLoop", "2612.26528"), ax("Expressivity Gains and Frozen-KV Bottlenecks", "2612.12433"), ax("Read Once, Loop Many", "2612.46794")] },
   { id: "fewer-experts", area: "infer", stage: "rising", title: "推論時少跑幾個 expert，縮放比例是關鍵",
     one: "少跑一半的 expert 也能幾乎不掉分，但不能只看每秒幾個 token。",
     why: "router 選出的 expert 裡，有些貢獻很小。直接少選幾個，剩下的權重會被重新放大，輸出就跟著變形。",
