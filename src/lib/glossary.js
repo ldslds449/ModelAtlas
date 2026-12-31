@@ -625,7 +625,7 @@ export const TERMS = [
     notes: [],
   },
   {
-    id: "deepstack", name: "DeepStack", abbr: "Qwen3-VL", cat: "多模態", diagram: "deepstack",
+    id: "deepstack", name: "DeepStack", abbr: "", cat: "多模態", diagram: "deepstack",
     aliases: ["DeepStack"],
     summary: "視覺編碼器中間層的特徵也送進語言模型，加到前幾層的影像 token 上。",
     what: "除了最後一層，ViT 中間幾層的輸出也各自經過一個 merger，分別加到語言模型前幾層的影像 token 上，讓 LLM 拿到不同深度（細節 → 語意）的視覺特徵，而不只是最後一層。",

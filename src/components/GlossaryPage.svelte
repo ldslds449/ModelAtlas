@@ -10,6 +10,8 @@
   import { SECTIONS, CAT_COLOR, groupsOf, shortName, searchGlossary, sectionOf } from "../lib/glossarySections.js";
   import { isResearch, paperUrl } from "../lib/research.js";
   import papers from "../lib/termPapers.js?computed";
+  import usage from "../lib/termModels.js?computed";
+  import TermModels from "./TermModels.svelte";
   import PageLoading from "./PageLoading.svelte";
   import Toggle from "./Toggle.svelte";
   import { tick } from "svelte";
@@ -49,6 +51,10 @@
   const toggleCat = c => { const s = new Set(openCats); s.has(c) ? s.delete(c) : s.add(c); openCats = s; };
   const count = c => list.filter(t => t.cat === c).length;
 
+  // 依技術找模型：類別 → 術語，用到的模型多的在前
+  const TECHS = SECTIONS.flatMap(x => x.cats).map(c => [c, CORE_TERMS.filter(t => t.cat === c && usage[t.id]).sort((a, b) => usage[b.id].n - usage[a.id].n)]).filter(([, l]) => l.length);
+  let models = $state();
+
   // 同一類別裡的上一個 / 下一個
   const siblings = $derived(term ? groupsOf(term.cat, CORE_TERMS).flatMap(([, l]) => l) : []);
   const idx = $derived(term ? siblings.findIndex(t => t.id === term.id) : -1);
@@ -57,6 +63,11 @@
 
   // 換內容時捲回頂端；窄螢幕上目錄和內容是兩頁
   $effect(() => { app.gSel; if (detail && detail.getBoundingClientRect().top < 0) detail.scrollIntoView({ block: "start" }); });
+
+  /** 打開術語並直接捲到模型名單。卡片的內文到了之後高度才會定下來，所以等它畫好再捲 */
+  let toModels = $state(false);
+  function openModels(id) { toModels = true; openGlossary({ term: id }); }
+  $effect(() => { if (toModels && term && !waiting && models) { toModels = false; tick().then(() => models?.scrollIntoView({ block: "start" })); } });
 
   function pick(r) {
     if (!r) return;
@@ -147,8 +158,10 @@
     {#if has}<button type="button" class="btn sm back" onclick={backToToc}>← 目錄</button>{/if}
     {#if term}
       {@const sec = sectionOf(term.cat)}
-      <div class="crumb"><span>{sec?.title}</span><span aria-hidden="true">›</span><span style:color="var(--{CAT_COLOR[term.cat]})">{term.cat}</span></div>
+      <div class="crumb"><span>{sec?.title}</span><span aria-hidden="true">›</span><span style:color="var(--{CAT_COLOR[term.cat]})">{term.cat}</span>
+        {#if usage[term.id]}<button type="button" class="link jump" onclick={() => models?.scrollIntoView({ block: "start" })}>{usage[term.id].n} 個內建模型用到</button>{/if}</div>
       {#if waiting}<PageLoading name={waiting} />{:else}{#key term.id}<div class="card"><card.TermCard term={text} variant="full" headingLevel={1} showCat={false} /></div>{/key}{/if}
+      {#if usage[term.id]}<div class="um" bind:this={models}>{#key term.id}<TermModels name={shortName(term)} use={usage[term.id]} />{/key}</div>{/if}
       {#if tables.length}
         <div class="also">
           <span>放在一起比：</span>
@@ -176,6 +189,15 @@
         <p>{CORE_TERMS.length} 個成熟、常用或正熱門的術語，{COMPARISONS.length} 張比較表，每個都有白話說明、圖解和優缺點。還在研究階段的方法放在<button type="button" class="link" onclick={() => openPapers({})}>論文庫</button>。在任何頁面按 <kbd>/</kbd> 搜尋。</p>
         {#if app.spec}<p class="cur">目前載入的模型是 <b>{app.id}</b>；目錄裡粗體的術語是它用到的。<button type="button" class="link" onclick={goGraph}>回到計算圖</button></p>{/if}
       </header>
+      <details class="tech">
+        <summary>依技術找模型<span>選一個技術，看哪些內建模型用到它</span></summary>
+        <dl>
+          {#each TECHS as [c, l]}
+            <dt>{c}</dt>
+            <dd class="chips" style:--cc="var(--{CAT_COLOR[c]})">{#each l as t (t.id)}<button type="button" class="chip" title={t.summary} onclick={() => openModels(t.id)}>{shortName(t)}<span class="cn">{usage[t.id].n}</span></button>{/each}</dd>
+          {/each}
+        </dl>
+      </details>
       {#each SECTIONS as s}
         <section class="ov">
           <h2>{s.title}<span>{s.desc}</span></h2>
@@ -262,6 +284,16 @@
   .card :global(.figs){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:10px;align-items:start}
   .card :global(.figs figure){max-width:520px}
   .also{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:var(--fs-label);color:var(--muted)}
+  .um{scroll-margin-top:12px}
+  .jump{margin-left:auto}
+  .tech{border-block:1px solid var(--line);padding:10px 0}
+  .tech summary{cursor:pointer;font-weight:600}
+  .tech summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .tech summary span{margin-left:10px;font-size:var(--fs-label);font-weight:400;color:var(--muted)}
+  .tech dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px 16px;margin:12px 0 4px}
+  .tech dt{font-size:var(--fs-label);color:var(--muted);padding-top:3px}
+  .tech dd{margin:0}
+  .cn{margin-left:5px;color:var(--muted);font-size:var(--fs-meta);font-variant-numeric:tabular-nums}
   .pn{display:flex;justify-content:space-between;gap:8px}
   .miss{color:var(--muted)}
 
@@ -298,6 +330,8 @@
     .gp:not(.has) .toc{display:none}
     .back{display:inline-flex}
     .card{padding:12px 14px}
+    .tech dl{grid-template-columns:minmax(0,1fr);gap:4px}
+    .tech dd{margin-bottom:8px}
   }
   @media (min-width:821px){ .gp:not(.has) .detail{padding-top:2px} }
 </style>
