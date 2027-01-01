@@ -1,4 +1,5 @@
-/* Qwen4 / Qwen3.8-Flash-Next（qwen4、qwen4_moe、qwen4_exp）
+/* Qwen4 / Qwen3.8-Flash-Next（qwen4、qwen4_moe、qwen4_exp），以及結構相同的 Agnes 3.1（agnes_moe、agnes_pro；
+   官方 modeling 檔註明是改名的版本，層的種類叫 agnes_delta_attention / agnes_global_attention）
    依照 Transformers 的 modeling_qwen4*.py：
    - residual 拆成 hc_count 條 stream，每個 block 前用 Gated Residual (GR) 讀、後面寫回
    - layer_types：linear_attention = Gated DeltaNet，indexed_attention = (Qwen Sparse) Attention
@@ -61,7 +62,7 @@ export function q4Gdn(s,P,x){
 }
 export function q4Attn(s,P,x){
   const [B,T,H]=x, {nh,nkv,hd}=s, rep=nh/nkv, q=s.qsa, K = q ? "K" : "T";
-  const rope = (sh)=>op(`RoPE（前 ${s.rotaryDim} 維）`,{kind:"rope",shape:sh,sub:`θ = ${s.ropeTheta}${s.rotaryDim<hd?" · partial RoPE":""}${s.mrope?` · M-RoPE ${s.mrope.section.join("/")}`:""}`});
+  const rope = (sh)=>op(`RoPE（前 ${s.rotaryDim} 維）`,{kind:"rope",shape:sh,sub:`θ = ${s.ropeTheta}${s.ropeType?` · ${s.ropeType} scaling`:""}${s.rotaryDim<hd?" · partial RoPE":""}${s.mrope?` · M-RoPE ${s.mrope.section.join("/")}`:""}`});
   const branches = [
     {label:"Q",c:[lin("q_proj",P+".q_proj",H,nh*hd*2,x,s.attnBias),
       op("split → query, gate",{kind:"sh",shape:[B,nh,T,hd],sub:`各 ${nh}×${hd}`}),
@@ -164,13 +165,14 @@ function qwen4Spec(c,cfg,mt){
   const hd=c.head_dim ?? H/c.num_attention_heads;
   let types=c.layer_types;
   if (!types){ const iv=c.full_attention_interval??4; types=Array.from({length:L},(_,i)=>(i+1)%iv?"linear_attention":"indexed_attention"); }
-  types=types.map(t=>t==="full_attention"?"indexed_attention":t);
+  types=types.map(t=>({full_attention:"indexed_attention",agnes_global_attention:"indexed_attention",agnes_delta_attention:"linear_attention"})[t]??t);
   const isMoe = mt.startsWith("qwen4_moe") || mt.startsWith("qwen4_exp") || c.num_experts>0;
   const hasQsa = c.indexer_n_heads!=null || mt.startsWith("qwen4_moe") || (mt.startsWith("qwen4") && !mt.startsWith("qwen4_exp"));
   const pleIds = (c.ple_layer_ids||[]).slice().sort((a,b)=>a-b);
   return {H, L, V:c.vocab_size, nh:c.num_attention_heads, nkv:c.num_key_value_heads, hd,
     act:c.hidden_act||"silu", outGate:c.output_gate_type||c.hidden_act||"silu", eps:c.rms_norm_eps??1e-6, norm:"rms",
-    ropeTheta: rp.rope_theta ?? c.rope_theta ?? 10000, rotaryDim: Math.round(hd*(rp.partial_rotary_factor ?? c.partial_rotary_factor ?? 1)),
+    qwenReport: mt.startsWith("qwen4"),
+    ropeType: [rp.rope_type].find(t=>t&&t!=="default")??null, ropeTheta: rp.rope_theta ?? c.rope_theta ?? 10000, rotaryDim: Math.round(hd*(rp.partial_rotary_factor ?? c.partial_rotary_factor ?? 1)),
     attnBias:!!c.attention_bias, tie: c.tie_word_embeddings ?? cfg.tie_word_embeddings ?? false, maxPos:c.max_position_embeddings,
     layerTypes:types,
     lin:{nk:c.linear_num_key_heads??16, nv:c.linear_num_value_heads??32, dk:c.linear_key_head_dim??128, dv:c.linear_value_head_dim??128, conv:c.linear_conv_kernel_dim??4},
@@ -188,7 +190,7 @@ const kb = fmtBytes;
 export default {
   id: "qwen4",
   name: "Qwen4（GR + Gated DeltaNet + QSA）",
-  match: mt => /^qwen4/.test(mt),
+  match: mt => /^(qwen4|agnes_)/.test(mt),
   spec: (c, cfg, { mt }) => qwen4Spec(c, cfg, mt),
   build: buildQwen4,
   /** KV cache 明細（見 lib/kvcache.js）。Gated DeltaNet 層沒有 KV cache，只有固定大小的狀態：
@@ -209,17 +211,17 @@ export default {
     // 推論
     I.push(k("arch", `${s.L} 層裡 ${Lg} 層是 Gated DeltaNet（線性，固定大小的狀態），只有 ${La} 層 ${s.qsa ? "Qwen Sparse Attention" : "Gated Attention"} 需要 KV cache。`));
     I.push(k("mem", `128K context 時 KV cache ≈ ${kb(kvAt(kv, C))}（每 token ${kb(kv.perTok)}）；如果 ${s.L} 層都是 full attention 會是 ${kb(kv.full * C)}。GDN 另有固定的狀態 ${kb(kv.stateTotal)}（每個序列），不隨長度增加。`));
-    if (s.qsa) I.push(k("ctx", `QSA 讓每個 query 最多看 ${s.qsa.budget} 個 token；技術報告在 1M context 測到 attention prefill 快 7.6×、decode 快 4.9×。`));
+    if (s.qsa) I.push(k("ctx", `QSA 讓每個 query 最多看 ${s.qsa.budget} 個 token${s.qwenReport ? "；技術報告在 1M context 測到 attention prefill 快 7.6×、decode 快 4.9×" : ""}。`));
     if (s.moe) I.push(k("cost", `MoE：${s.moe.E} 個 expert，每個 token 用 ${s.moe.k} 個 + 1 個 shared expert。`));
     if (s.ple.length) { const t = s.ple.reduce((a, _, i) => a + ngramVocab(s, i) * s.pleDim / ((s.ngram - 1) * s.headsPerNgram), 0);
       I.push(k("mem", `第 ${s.ple.join("、")} 層有 N-gram Embedding，查表參數 ${fmtP(t)}。每個 token 只讀幾列，所以表可以放在 CPU 記憶體、非同步預取。`)); }
     if (s.mtp) I.push(k("cost", `有 ${s.mtp} 層 MTP，可以做 speculative decoding（一次猜好幾個 token 再驗證），會重用 QSA 選出的 token。`));
     I.push(k("arch", `Residual 是 ${s.hc} 條 stream，每層之間傳的 hidden state 是 ${s.hc} × ${s.H}。`));
     // 訓練
-    T.push(k("stable", `Gated Residual（${s.hc} 條 stream）取代 pre-norm；技術報告說 GR 裡的 gate 是訓練穩定性的主要來源。最後由 GR Mixer 合併，沒有 final norm。`));
+    T.push(k("stable", `Gated Residual（${s.hc} 條 stream）取代 pre-norm${s.qwenReport ? "；技術報告說 GR 裡的 gate 是訓練穩定性的主要來源" : ""}。最後由 GR Mixer 合併，沒有 final norm。`));
     T.push(k("stable", "所有 RMSNorm 都是 zero-centered（× (1 + w)，w 從 0 開始），搭配 weight decay 時增益會被拉回 1 附近。"));
     T.push(k("arch", `attention 只旋轉前 ${s.rotaryDim} 維（partial RoPE）。`));
-    T.push(k("obj", "優化器（技術報告）：2D 線性權重用 Muon，embedding、n-gram 表、LM head、router 和 GR 的低秩投影用 AdamW。"));
+    if (s.qwenReport) T.push(k("obj", "優化器（技術報告）：2D 線性權重用 Muon，embedding、n-gram 表、LM head、router 和 GR 的低秩投影用 AdamW。"));
     if (s.mtp) T.push(k("obj", `MTP 也是額外的訓練目標：每個位置多預測後面 ${s.mtp} 個 token。`));
     return { infer: I, train: T };
   },
@@ -231,7 +233,7 @@ export default {
       ["序列混合", [["Attention", `${attnKind(s.nh, s.nkv)} · ${s.nh} Q / ${s.nkv} KV · head_dim ${s.hd}`], ["輸出 gate", actName(s.outGate)],
         s.qsa && ["QSA indexer", `${s.qsa.nh} heads × ${s.qsa.hd} · 每個 query 選 ${s.qsa.budget} 個 token · 壓縮 ${s.qsa.ratio}×`],
         ["Gated DeltaNet", `${s.lin.nk} K / ${s.lin.nv} V heads · ${s.lin.dk}/${s.lin.dv} 維 · conv ${s.lin.conv}`],
-        ["RoPE", `θ = ${s.ropeTheta} · 旋轉前 ${s.rotaryDim} 維`]]],
+        ["RoPE", `θ = ${s.ropeTheta}${s.ropeType ? ` · ${s.ropeType}` : ""} · 旋轉前 ${s.rotaryDim} 維`]]],
       ["FFN", [...ffn, ["激活", actName(s.act)]]],
       ["其他", [["Norm", `zero-centered RMSNorm（× (1 + w)）· ε = ${fmtEps(s.eps)}`],
         s.ple.length && ["N-gram embedding", `第 ${s.ple.join("、")} 層 · ${s.ngram}-gram · ${s.pleDim} 維`], s.mtp && ["MTP", `${s.mtp} 層（speculative decoding）`]]]];

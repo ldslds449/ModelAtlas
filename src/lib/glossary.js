@@ -34,6 +34,7 @@ const nopeLayers = s => {
   if (s.family === "kda-hybrid" || (s.family === "youtu" && s.nope)) return count(t => t !== "linear_attention");
   if (s.family === "nemotron") return count(t => t === "*");
   if (s.family === "nemochonk") return count(t => t === "sparse_attention");
+  if (s.family === "river1") return count(t => t === "mla_attention");
   if (s.muse || s.family === "dory2" || (s.family === "olmicro" && !s.rope)) return count(t => t === "full_attention");
   return count(t => t === "no_rope" || t.includes("/no-rope/"));
 };
@@ -207,7 +208,7 @@ export const TERMS = [
     summary: "只對每個 head 的前一部分維度做 RoPE，其餘維度不帶位置資訊。",
     what: "沒有旋轉的維度可以純粹比對內容（不受距離影響），也讓模型在超出訓練長度時比較穩。Qwen3-Next 之後的模型只旋轉 head_dim 的 1/4。",
     formula: [String.raw`$x_{[:r]}\leftarrow x\cos(m\theta)+\mathrm{rotate\_half}(x)\sin(m\theta)$`, String.raw`$x_{[r:]}$ 不變`],
-    applies: s => isHybrid(s) && s.rotaryDim < s.hd, find: /^RoPE/,
+    applies: s => (isHybrid(s) || s.family === "river1") && s.rotaryDim < s.hd, find: /^RoPE/,
     params: s => [["θ", s.ropeTheta], ["旋轉維度 r", `${s.rotaryDim} / ${s.hd}`]],
     notes: ["QSA 的 indexer 也只旋轉一部分維度，和 core attention 一致。"],
     related: ["rope"],
@@ -837,7 +838,7 @@ export const TERMS = [
     summary: "讓多條 residual stream 在層與層之間交換資訊，並控制混合權重。",
     what: "模型先從多條 stream 加權讀出單一向量，交給 attention 或 FFN。該模組的輸出再按權重寫回各條 stream。舊 stream 也會相互混合，Sinkhorn 迭代交替正規化矩陣的列與欄，讓總和接近 1，控制訊號在深層堆疊中的放大。",
     formula: ["$u=H_{\\mathrm{pre}}X,\\quad X'=H_{\\mathrm{res}}X+H_{\\mathrm{post}}F(u)$","$H_{\\mathrm{res}}\\mathbf{1}\\approx\\mathbf{1},\\quad H_{\\mathrm{res}}^\\top\\mathbf{1}\\approx\\mathbf{1}$    混合矩陣的列與欄總和接近 1"],
-    applies: s => s.family === "deepseek4" || s.family === "hyv4", find: /^mHC 讀取與混合$|^Hyper-Connection 讀取$/,
+    applies: s => s.family === "deepseek4" || s.family === "hyv4" || s.family === "river1", find: /^mHC 讀取與混合$|^Hyper-Connection 讀取$/,
     params: s => s.family === "hyv4" ? [["Residual streams", s.hc], ["Stream 之間的混合", "沒有（identity Hyper-Connections，相當於 $H_{\\mathrm{res}}=I$）"]] : [["Residual streams", s.hc], ["Sinkhorn 次數", s.sinkhorn]],
     related: ["residual","gr", "hyper-conn", "attnres"],
   },
@@ -867,7 +868,7 @@ export const TERMS = [
     summary: "每次只讀目前和前面幾個 token，以短視窗混合附近的資訊。",
     what: "因果卷積沿序列滑動，每個位置讀取自己和前面數個位置。Depthwise 表示各個通道獨立使用自己的 kernel。LFM 的 Short Convolution 在卷積前後另有 gate，讓模型能按當前輸入調整寫入與輸出的訊號。",
     formula: ["$y_{t,c}=\\sum_{i=0}^{k-1}w_{i,c}x_{t-i,c}$    $k$ 是 kernel 的長度"],
-    applies: s => s.family === "lfm" || !!s.lin?.conv, find: /^Short Convolution$|^ShortConv/,
+    applies: s => s.family === "lfm" || s.family === "river1" || !!s.lin?.conv, find: /^Short Convolution$|^ShortConv/,
     params: s => [["Kernel 長度", s.kernel ?? s.lin?.conv]],
     related: ["sliding","gdn","mamba2", "hyena"],
   },

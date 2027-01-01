@@ -1,0 +1,88 @@
+{
+  "id": "riverai-org/River-1-Base",
+  "family": "other",
+  "trace": false,
+  "revision": "89ec1a28776df17cd27a4289a83b4ff00e93e298",
+  "sources": [
+    "https://huggingface.co/riverai-org/River-1-Base/blob/89ec1a28776df17cd27a4289a83b4ff00e93e298/config.json"
+  ],
+  "expect": {
+    "params": 2661500656025,
+    "from": "header"
+  },
+  "config": {
+    "architectures": [
+      "River1ForCausalLM"
+    ],
+    "bos_token_id": 128000,
+    "dense_layers": 0,
+    "dtype": "bfloat16",
+    "engram_config": {
+      "dim": 160,
+      "heads": 8,
+      "layers": [
+        1,
+        30
+      ],
+      "max_ngram": 4,
+      "table_rows": {
+        "1": 733337300,
+        "30": 733351712
+      }
+    },
+    "eos_token_id": 128001,
+    "exclusive_self_attention_eps": 1e-06,
+    "expert_intermediate_size": 2048,
+    "final_layer_global": true,
+    "gated_norm_rank": 128,
+    "gated_norm_sites": [
+      "embedding",
+      "attention",
+      "mlp",
+      "readout"
+    ],
+    "global_every": 4,
+    "global_kv_heads": 8,
+    "global_mla_head_dim": 128,
+    "global_mla_kv_heads": 32,
+    "global_mla_latent_dim": 512,
+    "global_mla_projected": true,
+    "global_ssmax": true,
+    "global_ssmax_clipped": true,
+    "head_dim": 128,
+    "hidden_size": 8192,
+    "latent_dim": 4096,
+    "layer_norm_eps": 1e-05,
+    "local_kv_heads": 16,
+    "max_position_embeddings": 1048576,
+    "mhc_eps": 1e-06,
+    "mhc_post_softcap": 3.0,
+    "mhc_pre_simplex": true,
+    "mhc_pre_softcap": null,
+    "mhc_sinkhorn_iters": 20,
+    "mhc_streams": 4,
+    "model_type": "river_1",
+    "num_attention_heads": 64,
+    "num_experts": 1536,
+    "num_experts_per_token": 16,
+    "num_hidden_layers": 62,
+    "num_key_value_heads": 16,
+    "num_shared_experts": 2,
+    "pad_token_id": 128001,
+    "qk_mult": 1.3,
+    "qk_norm_eps": 1e-06,
+    "rope_on_global_layers": false,
+    "rope_theta": 10000.0,
+    "rotary_dim": 64,
+    "rotary_pairs": "adjacent",
+    "router_combine_eps": 1e-09,
+    "router_combine_sum": 2.5,
+    "router_fp32_first_layers": 1,
+    "shared_expert_intermediate_size": 4096,
+    "short_conv_kernel": 4,
+    "sliding_window": 2048,
+    "tie_word_embeddings": false,
+    "torch_dtype": "bfloat16",
+    "vocab_size": 128256
+  }
+}

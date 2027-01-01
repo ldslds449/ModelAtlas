@@ -28,7 +28,7 @@ export const VARIANTS = {
   phi3: { fused: true }, starcoder2: { norm: "layer" }, stablelm: { norm: "layer" }, ministral3: {},
   deepseek_v2: { mla: true }, deepseek_v3: { mla: true }, kimi_k2: { mla: true },
   glm_moe_dsa: { mla: true, dsa: true }, mistral_large4_text: { mla: true, dsa: true }, mistral4: { mla: true },
-  deepseek_v32: { mla: true, dsa: true }, olmo3: { qkNorm: true },
+  deepseek_v32: { mla: true, dsa: true }, xing4_1_flash: { mla: true, dsa: true }, olmo3: { qkNorm: true },
   hunyuan_v1_dense: { qkNorm: true }, hunyuan_v1_moe: { qkNorm: true },
   gpt_oss: {}, glm4_moe: {}, minimax_m2: { qkNorm: true, moeNames: "mixtral" }, llama4_text: {},
   muse_glimmer_text: { sandwich: true, centeredNorm: true },

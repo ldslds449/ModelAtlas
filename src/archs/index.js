@@ -47,6 +47,7 @@ import nemochonk from "./nemochonk.js";
 import olmicro from "./olmicro.js";
 import zaya from "./zaya.js";
 import glmLoop from "./glmLoop.js";
+import river1 from "./river1.js";
 import dory2 from "./dory2.js";
 import sageNcp from "./sageNcp.js";
 import magi2 from "./magi2.js";
@@ -57,7 +58,7 @@ import { mistralWeights } from "./mistralWeights.js";
 import { grp, op, par, renamePaths } from "../lib/graph/ir.js";
 import { jointSchemaHead, lin, normGrp } from "../lib/graph/blocks.js";
 
-export const ARCHS = [draft, magi2, qwen4, qwenHybrid, gpt2, bert, lfm, nemotron, deepseek4, hyv4, gemma4, t5, classicDecoder, step, mimo, kdaHybrid, ling, youtu, ernie55, longcat, minimax, inkling, ergo, draftReference, nemochonk, olmicro, zaya, glmLoop, dory2, sageNcp, renamedDecoder, decoder];
+export const ARCHS = [draft, magi2, qwen4, qwenHybrid, gpt2, bert, lfm, nemotron, deepseek4, hyv4, gemma4, t5, classicDecoder, step, mimo, kdaHybrid, ling, youtu, ernie55, longcat, minimax, inkling, ergo, draftReference, nemochonk, olmicro, zaya, glmLoop, river1, dory2, sageNcp, renamedDecoder, decoder];
 export const archOf = s => ARCHS.find(a => a.id === s.family) || decoder;
 
 /** 量化方法的簡稱（術語「這個模型用到」用）：gptq、awq、nf4、fp4、int8（bitsandbytes）、fp8、mxfp4、compressed-tensors…；沒有量化是 null */

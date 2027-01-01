@@ -9,13 +9,13 @@ export const PCATS = [
   ["vision","視覺編碼器 + projector","rope"],
   ["other","Norm 與其他","norm"]];
 const isVision = name => /(^|\.)(visual|vision|vision_tower|vision_model|vision_encoder|vision_embedder|embed_vision|multi_modal_projector|mm_projector|patch_merger|patch_merge_mlp|vision_language_adapter|vision_adapter|vision_projection|aligner|vit|visual_model|visual_bridge_model|image_tower|sam_model|mlp_AR|connector|layerwise_projectors|spatial_projectors|vit_large_projector|vit_merger)\.|^pre_mm_projector_norm\.|^linear_proj\.|^(?:vpm|resampler)\.|^model\.(?:projector|merger|subpatch_\w+|build_subpatch_embeddings)\.|(?:^|\.)image_(start|end|newline)$|\.view_seperator$/.test(name);
-const isExpert = name => /\.experts\.|\.moe_mlp\.W_|^model\.layers\.\d+\.moe\.(gate_proj|up_proj|down_proj)\.weight$|^layers\.\d+\.feed_forward\.(up_proj|down_proj|expert_output_norm\.scale)$/.test(name) && !/shared/.test(name);
-const isLookup = name => /ngram_embedding|(?:^|\.)oe_embed_tokens\d+\.|\.engram\.embed\.weight$|\.engram_layer\.multi_head_embedding\./.test(name);
+const isExpert = name => /\.experts\.|\.expert_mlp\.|\.moe_mlp\.W_|^model\.layers\.\d+\.moe\.(gate_proj|up_proj|down_proj)\.weight$|^layers\.\d+\.feed_forward\.(up_proj|down_proj|expert_output_norm\.scale)$/.test(name) && !/shared/.test(name);
+const isLookup = name => /ngram_embedding|(?:^|\.)oe_embed_tokens\d+\.|\.engram\.embed\.weight$|\.engram\.table$|\.engram_layer\.multi_head_embedding\./.test(name);
 export function pcat(name){
   if (isVision(name)) return "vision";
   const parts = name.split("."), mod = parts.slice(0,-1).join(".");
   if (/(^|\.)[^.]*(norm|ln_\w*|layernorm)[^.]*$/i.test(mod)) return "other";
-  if (/embed|lm_head|wte|wpe|cls\.predictions|ngram|ple_|^(shared|output|head)\.weight$/.test(name)) return "vocab";
+  if (/embed|lm_head|wte|wpe|cls\.predictions|ngram|ple_|^output_proj$|^(shared|output|head)\.weight$/.test(name)) return "vocab";
   if (/self_attn|\.attn\.|attention|Attention|linear_attn|indexer|deltanet/.test(name)) return "attn";
   if (/mlp|expert|ffn|feed_forward|DenseReluDense|intermediate|\.output\.dense|moe|router|\.gate\./.test(name)) return "ffn";
   return "other";
@@ -130,8 +130,8 @@ export function moeStats(s, list) {
     if (isExtraTensor(t.name, s, { vision: true }) || /^(speech_embeddings|apm|audio_projection_layer|tts)\.|(^|\.)audio_(tower|encoder)\./.test(t.name)) { total -= n; continue; }
     if (share) idle += n * (1 - share(s, t.name));   // 每種模態各一份的權重，一個 token 只用一份
     if (isExpert(t.name)) experts += n;
-    else if (/share[d]?_expert|\.shared_(?:gate_up|down)_proj/.test(t.name)) shared += n;
-    else if (/\.(gate|router)\.weight$|block_sparse_moe\.gate|\.gate_kernel$/.test(t.name)) router += n;
+    else if (/share[d]?_expert|^layers\.\d+\.shared\.\d+\.|\.shared_(?:gate_up|down)_proj/.test(t.name)) shared += n;
+    else if (/\.(gate|router)\.weight$|block_sparse_moe\.gate|\.mlp\.router$|\.gate_kernel$/.test(t.name)) router += n;
     if (isLookup(t.name)) lookup += n;
   }
   const perExpert = experts / (m.E * nMoe || 1);

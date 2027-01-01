@@ -26,7 +26,7 @@ export default {
       audio: omni ? cfg.audio_config : null,
       // Ling：merger 只做 norm 和接合，投影另外放在最外層的 linear_proj
       outerProj: vc.disable_merger_proj ? "linear_proj" : null,
-      name: ling ? "Ling ViT" : omni ? "Qwen3-Omni ViT" : {v2:"Qwen2-VL ViT",v25:"Qwen2.5-VL ViT",v3:/^qwen4/.test(mt)?"Qwen4 ViT":/^qwen3_5/.test(mt)?"Qwen3.5 ViT":"Qwen3-VL ViT"}[variant]};
+      name: ling ? "Ling ViT" : omni ? "Qwen3-Omni ViT" : {v2:"Qwen2-VL ViT",v25:"Qwen2.5-VL ViT",v3:/^qwen4/.test(mt)?"Qwen4 ViT":/^agnes_/.test(mt)?"Agnes ViT":/^qwen3_5/.test(mt)?"Qwen3.5 ViT":"Qwen3-VL ViT"}[variant]};
     s.lmPrefix = mt === "quokka" ? null : omni ? "thinker.model." : base ? "language_model." : ling ? null : variant==="v3" ? "model.language_model." : null;
     if (omni) s.lmHead = "thinker.lm_head.weight";
     return v;
