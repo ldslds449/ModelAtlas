@@ -7,7 +7,7 @@
  *   count：要在內建模型裡統計的術語（頁面會現算有幾個模型用到）
  *   terms、papers、models：相關連結（npm run check 會檢查 id 是否存在）
  */
-export const UPDATED = "2026-12-31";
+export const UPDATED = "2027-01-01";
 export const STAGES = { spread: "已經普及", rising: "正在擴散", early: "還在早期" };
 /** 面向：頁面的分頁，順序就是顯示順序。[名稱, 這一面在看什麼] */
 export const AREAS = {
@@ -70,10 +70,10 @@ export const ALL = [
   { id: "residual", area: "arch", stage: "rising", title: "十年沒變的 residual 開始被改寫",
     one: "一條直接相加的路，變成多條 stream，或讓每層自己挑要讀哪一層。",
     why: "模型越來越深，所有層都往同一條 residual 相加，早期的資訊會被沖淡，後面的層也只能拿到混在一起的結果。",
-    now: "Hyper-Connections 用多條 stream，mHC 加上限制後能穩定放大，DeepSeek V4 採用；Kimi 團隊的 Attention Residuals 則改用 attention 選擇要讀前面哪些層。",
-    open: "會增加記憶體和實作的複雜度，目前採用的模型還不多。",
+    now: "Hyper-Connections 用多條 stream，mHC 加上限制後能穩定放大，1.6T 的 DeepSeek-V4-Pro 和 2.66T 的 River-1 都採用；Agnes 3.1 也是 4 條 stream，改用 gate 決定讀寫多少。Kimi 團隊的 Attention Residuals 則改用 attention 選擇要讀前面哪些層。",
+    open: "會增加記憶體和實作的複雜度，而且各家的讀寫方式都不同，還看不出哪一種會勝出。",
     count: ["mhc", "hyper-conn", "attnres"], terms: ["residual", "hyper-conn", "mhc", "attnres"], papers: ["2409.19606", "2512.24880", "2603.15031"],
-    models: ["deepseek-ai/DeepSeek-V4-Pro"], sources: [ax("mHC", "2512.24880"), ax("Attention Residuals", "2603.15031")] },
+    models: ["deepseek-ai/DeepSeek-V4-Pro", "riverai-org/River-1-Base", "Agnes-AI/Agnes-3.1-Flash"], sources: [ax("mHC", "2512.24880"), ax("Attention Residuals", "2603.15031"), ax("DeepSeek-V4", "2606.19348"), ["River-1 Base 的 model card", "https://huggingface.co/riverai-org/River-1-Base"], ["Agnes 3.1 Flash 的 model card", "https://huggingface.co/Agnes-AI/Agnes-3.1-Flash"]] },
   { id: "lookup-memory", area: "arch", stage: "early", title: "把知識放進查表，而不是全部用算的",
     one: "用最近幾個 token 直接查一張大表，省下 GPU 的計算和記憶體。",
     why: "人名、片語這類固定的知識，用好幾層網路去回想很浪費。查表幾乎不用計算，而且表可以放在比較便宜的記憶體裡。",
@@ -176,11 +176,11 @@ export const ALL = [
   { id: "big-open", area: "models", stage: "spread", title: "開放模型破兆參數，但每次只用一小部分",
     one: "總參數一年半變成四倍，每個 token 實際用到的只有百分之幾。",
     why: "MoE 讓總參數和計算量分開算：參數多可以記更多東西，每個 token 卻只經過少數 expert，生成速度不會等比例變慢。",
-    now: "依各家論文，DeepSeek-V3 是 671B（每次用 37B），Kimi K2 是 1T（32B），DeepSeek-V4-Pro 是 1.6T（49B），Kimi K3 到了 2.8T（104B）。也就是每次只動用約 3–6%。",
-    chart: { title: "總參數（兆）", unit: "兆", rows: [["DeepSeek-V3（2024-12）", 0.67], ["Kimi K2（2025-07）", 1], ["DeepSeek-V4-Pro（2026-04）", 1.6], ["Kimi K3（2026-07）", 2.8]] },
+    now: "依各家論文，DeepSeek-V3 是 671B（每次用 37B），Kimi K2 是 1T（32B），DeepSeek-V4-Pro 是 1.6T（49B），Kimi K3 到了 2.8T（104B）。新公司也加入了：River-1 Base 是 2.66T（官方算法不含 embedding，每次用 52.8B）。也就是每次只動用約 2–6%。",
+    chart: { title: "總參數（兆）", unit: "兆", rows: [["DeepSeek-V3（2024-12）", 0.67], ["Kimi K2（2025-07）", 1], ["DeepSeek-V4-Pro（2026-04）", 1.6], ["Kimi K3（2026-07）", 2.8], ["River-1 Base（2026-12）", 2.66]] },
     open: "權重公開，不代表自己跑得動：2.8T 個參數用 4-bit 存也要約 1.4 TB。多數人會用到的，可能還是 API 或較小的版本。",
     count: ["moe", "latent-moe"], terms: ["moe", "latent-moe", "expert-offload"], papers: ["2412.19437", "2507.20534", "2606.19348", "2607.24653"],
-    models: ["moonshotai/Kimi-K3", "deepseek-ai/DeepSeek-V4-Pro"], sources: [ax("DeepSeek-V3", "2412.19437"), ax("Kimi K2", "2507.20534"), ax("DeepSeek-V4", "2606.19348"), ax("Kimi K3", "2607.24653")] },
+    models: ["moonshotai/Kimi-K3", "riverai-org/River-1-Base", "deepseek-ai/DeepSeek-V4-Pro"], sources: [ax("DeepSeek-V3", "2412.19437"), ax("Kimi K2", "2507.20534"), ax("DeepSeek-V4", "2606.19348"), ax("Kimi K3", "2607.24653"), ["River-1 Base 的 model card", "https://huggingface.co/riverai-org/River-1-Base"]] },
   { id: "open-gap", area: "models", stage: "spread", title: "最強的開放模型，大約落後閉源 4 個月",
     one: "差距以月計算，不是以年計算，但也沒有完全追上。",
     why: "做法很快就會寫成論文、放出權重，後來的團隊可以直接從已知有效的配方開始。",
@@ -878,10 +878,10 @@ export const ALL = [
   { id: "retrofit-loop", area: "train", stage: "early", title: "一般模型也能改成 looped，不必從頭訓練",
     one: "讓現有模型的中間層多跑一次，再用後訓練教它怎麼用。",
     why: "從頭訓練大模型太貴。既然中間的層已經會推理，也許多跑一次就能想得更深。",
-    now: "一份 2026 年 12 月的研究只用後訓練，就讓 9B 和 27B 的混合架構模型學會跑兩次。同樣用 1,024 個思考 token 時，數學和科學題各多對 4.8 和 4.7 個百分點；放寬長度後，27B 的成績從 86.0% 升到 88.3%，思考 token 平均少一半。ReDAPT 也在 1.7B 到 30B 的六個模型上做到：先用 SFT 教模型適應重複，再做蒸餾，和改造前相比，競賽數學平均多 13.4 個百分點，寫程式多 19.3 個；用同樣方法訓練但不重複的模型，進步比較少。也開始有公開的模型這樣做：MOBIUS-1 Flash 從 Qwen3.5-9B 改造，32 層裡有 12 層跑兩次，用來做選擇題式的判斷。",
+    now: "一份 2026 年 12 月的研究只用後訓練，就讓 9B 和 27B 的混合架構模型學會跑兩次。同樣用 1,024 個思考 token 時，數學和科學題各多對 4.8 和 4.7 個百分點；放寬長度後，27B 的成績從 86.0% 升到 88.3%，思考 token 平均少一半。ReDAPT 也在 1.7B 到 30B 的六個模型上做到：先用 SFT 教模型適應重複，再做蒸餾，和改造前相比，競賽數學平均多 13.4 個百分點，寫程式多 19.3 個；用同樣方法訓練但不重複的模型，進步比較少。也開始有公開的模型這樣做：MOBIUS-1 Flash 從 Qwen3.5-9B 改造，32 層裡有 12 層跑兩次，用來做選擇題式的判斷。Agnes 3.1 Flash 則把同一組 4 層連跑三次，再當成一般的 48 層模型存檔，推論框架不用改就能跑，代價是重複的權重也占空間。",
     open: "反過來把模型壓成 looped 就沒那麼順利：把 Qwen3-4B 摺成共用層之後，數學能力很難補回來。也有人走相反的路，把 looped 模型展開成一般模型，用更多權重換速度。",
-    count: [], terms: ["looped", "sft", "distillation"], papers: ["2612.35102", "2608.11233", "2612.34239", "2612.26865", "2605.23872", "2612.44397", "2612.41726"],
-    models: ["vllm-sr/mobius-1-flash"], sources: [ax("Post-Training Loops Work in Hybrid LLMs", "2612.35102"), ax("ReDAPT", "2612.44397"), ["MOBIUS-1 Flash 的 model card", "https://huggingface.co/vllm-sr/mobius-1-flash"], ["MOBIUS-1 Flash 的 NOTICE（基礎模型）", "https://huggingface.co/vllm-sr/mobius-1-flash/blob/4b60ab29d4ad62381f4af3deffca7c731031cc88/NOTICE"], ax("Where Does Capability Go?", "2612.34239"), ax("Trading Loops for Layers", "2612.26865")] },
+    count: [], terms: ["looped", "sft", "distillation"], papers: ["2612.35102", "2608.11233", "2612.34239", "2612.26865", "2605.23872", "2612.44397", "2612.41726", "2612.48999"],
+    models: ["vllm-sr/mobius-1-flash", "Agnes-AI/Agnes-3.1-Flash"], sources: [ax("Post-Training Loops Work in Hybrid LLMs", "2612.35102"), ax("ReDAPT", "2612.44397"), ["MOBIUS-1 Flash 的 model card", "https://huggingface.co/vllm-sr/mobius-1-flash"], ["MOBIUS-1 Flash 的 NOTICE（基礎模型）", "https://huggingface.co/vllm-sr/mobius-1-flash/blob/4b60ab29d4ad62381f4af3deffca7c731031cc88/NOTICE"], ax("Where Does Capability Go?", "2612.34239"), ax("Trading Loops for Layers", "2612.26865"), ["Agnes 3.1 Flash 的 model card", "https://huggingface.co/Agnes-AI/Agnes-3.1-Flash"]] },
   { id: "moe-training", area: "train", stage: "rising", title: "MoE 越稀疏，越需要自己的訓練方法",
     one: "照搬 dense 模型的設定，expert 可能悄悄失效。",
     why: "每個 expert 只看到一部分資料，而且這部分還會一直變。越稀疏，每個 expert 分到的訓練訊號就越少。",
