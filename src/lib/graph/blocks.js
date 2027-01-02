@@ -78,6 +78,8 @@ export function attnGrp(s,x,o){
           steps.push(op("Concat rotary + passthrough", {kind:"sh",shape:sh,sub:`${rotary} + ${hd - rotary}`}));
         } else steps.push(ropeGrp(s,sh));
       }
+      if (isQ && o.queryScale) steps.push(op("依位置調整 query 尺度", {kind:"ew",shape:sh,
+        w:[[P+".softmax_scaling.scale",[nh]],[P+".softmax_scaling.bias",[nh]]]}));
       if (!isV && o.weightlessQkNorm) steps.push(op("RMSNorm（無權重）", {kind:"norm",shape:sh}));
     }
     if (!isQ && o.prefixKv) steps.push(op("接上 encoder 的 KV", {kind:"sh",shape:[B,n,S,dim],sub:"encoder 算好的 KV cache，只讀不寫"}));

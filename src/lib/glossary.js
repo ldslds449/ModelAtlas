@@ -35,7 +35,7 @@ const nopeLayers = s => {
   if (s.family === "nemotron") return count(t => t === "*");
   if (s.family === "nemochonk") return count(t => t === "sparse_attention");
   if (s.family === "river1") return count(t => t === "mla_attention");
-  if (s.muse || s.family === "dory2" || (s.family === "olmicro" && !s.rope)) return count(t => t === "full_attention");
+  if (s.muse || s.family === "dory2" || s.family === "afmoe" || (s.family === "olmicro" && !s.rope)) return count(t => t === "full_attention");
   return count(t => t === "no_rope" || t.includes("/no-rope/"));
 };
 /** 沿用較早層 KV 的層數：Gemma 4 的 shared、DeepSeek V4.1 的 kvSources、Mistral Large 4 的 layerTypes */
@@ -197,7 +197,7 @@ export const TERMS = [
     summary: "把 Q、K 每兩維當成平面，依 token 位置旋轉一個角度；內積只和相對距離有關。",
     what: "第 i 組維度的旋轉頻率是 θᵢ = base^(−2i/d)：前面的維度轉得快（看近距離），後面的轉得慢（看遠距離）。兩個 token 的 q·k 只取決於位置差。延長 context 的方法（linear、NTK、YaRN、llama3）多半是在調整這些頻率。",
     formula: [String.raw`$\theta_i=\text{base}^{-2i/d}$`, String.raw`$\begin{pmatrix}x'_{2i}\\x'_{2i+1}\end{pmatrix}=\begin{pmatrix}\cos m\theta_i&-\sin m\theta_i\\\sin m\theta_i&\cos m\theta_i\end{pmatrix}\begin{pmatrix}x_{2i}\\x_{2i+1}\end{pmatrix}$    m = 位置`],
-    applies: s => s.family === "decoder" || isHybrid(s) || s.family === "ergo", find: /^RoPE/,
+    applies: s => s.family === "decoder" || isHybrid(s) || s.family === "ergo" || s.family === "afmoe", find: /^RoPE/,
     params: s => [["base θ", s.ropeTheta], s.ropeType && ["延長方式", s.ropeType], ["最長位置", s.maxPos], isQ4(s) && ["旋轉維度", `${s.rotaryDim} / ${s.hd}`]],
     notes: ["llama3 scaling：高頻維度不動、低頻維度拉長，中間平滑過渡，用來從 8K 延長到 128K。", "θ 越大，低頻維度轉得越慢，越適合長 context。"],
     related: ["partial-rope", "mrope"],
