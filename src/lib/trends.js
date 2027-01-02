@@ -7,7 +7,7 @@
  *   count：要在內建模型裡統計的術語（頁面會現算有幾個模型用到）
  *   terms、papers、models：相關連結（npm run check 會檢查 id 是否存在）
  */
-export const UPDATED = "2027-01-01";
+export const UPDATED = "2027-01-02";
 export const STAGES = { spread: "已經普及", rising: "正在擴散", early: "還在早期" };
 /** 面向：頁面的分頁，順序就是顯示順序。[名稱, 這一面在看什麼] */
 export const AREAS = {
@@ -84,11 +84,11 @@ export const ALL = [
   { id: "looped", area: "arch", stage: "rising", title: "同一批層跑好幾次",
     one: "Looped transformer 重複使用中間的層，用時間換參數。",
     why: "多想幾步通常靠寫出更長的思考過程。讓資料在模型內部多繞幾圈，也能增加計算，又不必多存參數。",
-    now: "2026 年底有三家公司發布這種模型。Inkling 2 Mini 有 24 層，中間 12 層跑 3 次；智譜的旗艦 GLM-5.4 有 78 層，中間 28 層跑 2 次，等於執行 106 層；NVIDIA 的 Dory2.0 4B 讓每個請求自己選 1 到 4 圈。NVIDIA 自己的測試（每個設定只跑一次）裡，Dory2.0 從 1 圈加到 4 圈，AIME25 從 74.8 升到 94.6，所有測驗平均少輸出 44% 的 token。",
+    now: "2026 年底有三家公司發布這種模型。Inkling 2 Mini 有 24 層，中間 12 層跑 3 次；智譜的旗艦 GLM-5.4 有 78 層，中間 28 層跑 2 次，等於執行 106 層；NVIDIA 的 Dory2.0 4B 讓每個請求自己選 1 到 4 圈。NVIDIA 自己的測試（每個設定只跑一次）裡，Dory2.0 從 1 圈加到 4 圈，AIME25 從 74.8 升到 94.6，所有測驗平均少輸出 44% 的 token。2027 年 1 月 Arcee 也加入，而且規模更大：426B 的 Neo-Flash 有 48 層，中間 24 層跑 3 次，等於 96 層；它先照一般模型訓練，預訓練最後的 7.5 兆 token 才開始重複。",
     open: "每多跑一圈就更慢：Raschka 在 DGX Spark 上實測，跑 1、2、3 圈分別是每秒 68、48.6、37.8 個 token。KV cache 也可能跟著圈數變大，所以 GLM-5.4 第 2 圈只多留最近 128 個 token，Dory2.0 可以只留最後一圈。靠記憶的問答不一定變好：Raschka 引用的實驗裡，12 層跑兩次的模型比一般 24 層的多解出一些數學題（34.3% 對 29.3%），閉卷問答卻較差。",
     count: ["looped"], terms: ["looped", "reasoning"], papers: ["2610.12582", "2612.35519"],
-    models: ["zai-org/GLM-5.4", "nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-BF16", "thinkingmachines/Inkling-2-Mini", "thinkingmachines/TML-d24-varloop-research"],
-    sources: [ROUNDUP, ["GLM-5.4 config.json（層數、輪數、KV window）", "https://huggingface.co/zai-org/GLM-5.4/blob/e123c583d8cea643b7fec941d9b4b925a4ca4c2b/config.json"], ["SGLang cookbook：GLM-5.4", "https://github.com/sgl-project/sglang/blob/main/docs/cookbook/autoregressive/GLM/GLM-5.4.mdx"], ["Dory2.0 4B model card（NVIDIA 自己的測試）", "https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-BF16"], ax("Elastic Latent Recurrence", "2610.12582")] },
+    models: ["zai-org/GLM-5.4", "arcee-ai/Neo-Flash-Base", "nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-BF16", "thinkingmachines/Inkling-2-Mini", "thinkingmachines/TML-d24-varloop-research"],
+    sources: [ROUNDUP, ["GLM-5.4 config.json（層數、輪數、KV window）", "https://huggingface.co/zai-org/GLM-5.4/blob/e123c583d8cea643b7fec941d9b4b925a4ca4c2b/config.json"], ["SGLang cookbook：GLM-5.4", "https://github.com/sgl-project/sglang/blob/main/docs/cookbook/autoregressive/GLM/GLM-5.4.mdx"], ["Dory2.0 4B model card（NVIDIA 自己的測試）", "https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-BF16"], ["Neo-Flash-Base 的 model card", "https://huggingface.co/arcee-ai/Neo-Flash-Base/blob/577797b0fe24bd596185f374d58cc0faa6445119/README.md"], ax("Elastic Latent Recurrence", "2610.12582")] },
   { id: "rl", area: "train", stage: "spread", title: "RL 成為後訓練的主角，問題轉向穩定和工程",
     one: "用可以自動檢查對錯的任務做 RL，已經是推理和 agent 模型的標準做法。",
     why: "人寫的示範有限，而數學、程式、工具使用可以自動判斷成敗，能無限產生練習題。",
@@ -408,10 +408,10 @@ export const ALL = [
   { id: "loop-steps", area: "arch", stage: "early", title: "多跑一圈，不等於多想一步",
     one: "後面幾圈多半只是更確定原本的答案，很少改變它。",
     why: "大家期待 looped 模型能把思考藏在內部，不必寫出來。但訓練只要求最後答對，沒有要求每一圈都做出新的一步。",
-    now: "一份 2026 年 12 月的研究檢查公開模型：後面的圈只換掉 3–22% 的 token，更多時候是把原本的答案變得更確定。計算量相同時，寫出更長的思考過程比多跑幾圈有用。另一份研究發現，模型記得兩個事實，多跑幾圈卻串不起來。還有一篇論文把計算量控制成一樣：不共用權重的版本在 7 組比較裡都比較準，回答也比較短，所以重複用同一批層省到的是參數，進步來自多出來的計算。",
-    open: "這可能是訓練方式的問題，不是結構的極限。Marlin 替每一圈加上記憶位置，同樣的題目就能答對；另外，限制思考長度時，多跑幾圈仍然有幫助，也能少寫一些 token。",
-    count: [], terms: ["looped", "reasoning"], papers: ["2612.25599", "2612.17704", "2612.39723", "2507.02199", "2612.12889", "2604.07822", "2612.45939"],
-    models: [], sources: [ax("Do Loops Count as Reasoning Steps?", "2612.25599"), ax("Depth Without Composition", "2612.17704"), ax("Marlin", "2612.39723"), ax("Does Looping Really Reduce Chain-of-Thought Length?", "2612.45939")] },
+    now: "一份 2026 年 12 月的研究檢查公開模型：後面的圈只換掉 3–22% 的 token，更多時候是把原本的答案變得更確定。計算量相同時，寫出更長的思考過程比多跑幾圈有用。另外兩份研究發現，模型記得兩個事實，多跑幾圈卻串不起來；同一段算術能力也很少在後面的圈再用一次。還有一篇論文把計算量控制成一樣：不共用權重的版本在 7 組比較裡都比較準，回答也比較短，所以重複用同一批層省到的是參數，進步來自多出來的計算。",
+    open: "這可能是訓練方式的問題，不是結構的極限。Marlin 替每一圈加上記憶位置，同樣的題目就能答對；Circuit Reuse 調整一個 3B 模型後，四步的算術查表題從 10.0% 升到 80.8%。另外，限制思考長度時，多跑幾圈仍然有幫助，也能少寫一些 token，但一項用 RL 壓縮長度的實驗發現，模型還是把每一步都寫出來，只是寫得更短。",
+    count: [], terms: ["looped", "reasoning"], papers: ["2612.25599", "2612.17704", "2612.39723", "2507.02199", "2612.12889", "2604.07822", "2612.45939", "2612.46180", "2612.51096"],
+    models: [], sources: [ax("Do Loops Count as Reasoning Steps?", "2612.25599"), ax("Depth Without Composition", "2612.17704"), ax("Marlin", "2612.39723"), ax("Does Looping Really Reduce Chain-of-Thought Length?", "2612.45939"), ax("From Weight Sharing to Circuit Reuse", "2612.46180"), ax("Scaffolding Compression, Not Latent Composition", "2612.51096")] },
   { id: "looped-draft", area: "infer", stage: "rising", title: "Looped 模型能替自己寫草稿，但不一定最快",
     one: "多跑幾圈會變慢，但前幾圈的答案通常已經很接近，正好拿來加速。",
     why: "同一批權重跑一圈就能先給答案，不必另外準備草稿模型。跑完全部圈數再驗證，結果和原本一樣。",
